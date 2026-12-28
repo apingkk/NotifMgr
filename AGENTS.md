@@ -1,0 +1,136 @@
+# AGENTS.md — 给以后维护 / 修 bug 的说明
+
+本文件是给未来的自己（或协作者 / AI 助手）看的工程交接：怎么编、怎么装、怎么验、踩过哪些坑。
+
+## 仓库与产物
+
+- 源码唯一真相：本目录（`/workspace/NotifMgr`）。它和 GitHub `Apingkk/NotifMgr` 的 `main` 同步。
+- 构建产物（不进仓库）：`NotifMgr-debug.apk`（调试签名）、`NotifMgr-release.apk`（发布签名）、`build/`。
+- 发布签名材料在仓库**外**：`/workspace/NotifMgr-signing/`
+  - `notifmgr.jks`：PKCS12，RSA 4096，别名 `notifmgr`，DN `CN=NotifMgr, O=Apingkk, C=CN`，有效到 2054-05-15
+  - `password.txt`：keystore 口令（`-storepass` 与 `-keypass` 同一个）
+  - 证书 SHA-256：`4474c0d188e79546755330fcba21b76fdb22d6016a9223e34d5e170bad12a384`
+  - **不要提交进仓库、不要外传**；丢了就没法再用同一签名升级。
+
+## 构建
+
+```sh
+cd /workspace/NotifMgr
+
+# 发布版（和 GitHub Release 同签名）
+PW=$(cat /workspace/NotifMgr-signing/password.txt)
+KS=/workspace/NotifMgr-signing/notifmgr.jks KS_PASS="$PW" KS_KEY_PASS="$PW" KS_ALIAS=notifmgr \
+  OUT=$PWD/NotifMgr-release.apk sh build.sh
+
+# 调试版（默认，不传 KS 就行）
+sh build.sh
+```
+
+- 流程：aapt2 compile → aapt2 link → javac(R.java) → kotlinc(-jvm-target 1.8) → d8（含 kotlin-stdlib + 4 个 Shizuku classes.jar）→ zipalign → apksigner（v1/v2/v3）。
+- `build.sh` 会自动探测 `/workspace/apkbuild` 下的 SDK / kotlinc / Shizuku classes.jar / debug.keystore；换机器时用环境变量 `SDK` `AJ` `TOOLS` `D8` `SIGNER` `KOTLIN` `SHIZUKU` `KS` `KS_PASS` `KS_KEY_PASS` `KS_ALIAS` `OUT` 指定。
+- 首次克隆后若没有 Shizuku classes.jar：`sh tools/get-shizuku-jars.sh`（下载 API 13.1.5 的 4 个 aar 并解出 classes.jar 到 `./.shizuku`）。
+- d8 会打一堆 "kotlin metadata version 2.5.0 … max 2.2.0" 的警告，退出码 0，可忽略。
+- 改版本号：`AndroidManifest.xml` 的 `android:versionCode` / `android:versionName`（`AboutActivity` 的版本信息是从 PackageManager 读的，不用改代码）。
+
+## 安装 / 换签名后必做
+
+```sh
+# 1) 装包（经 /data/local/tmp，注意 chmod 644）
+cp NotifMgr-release.apk /data/local/tmp/ && chmod 644 /data/local/tmp/NotifMgr-release.apk
+pm install -r /data/local/tmp/NotifMgr-release.apk      # 换签名时先 pm uninstall com.eta.notifmgr
+
+# 2) 重新绑定通知监听器（覆盖安装/重装后经常不自动连）
+cmd notification disallow_listener com.eta.notifmgr/com.eta.notifmgr.ListenerService
+sleep 1
+cmd notification allow_listener com.eta.notifmgr/com.eta.notifmgr.ListenerService
+# 首次 allow 前最好先 am start 打开一次 App（新装应用是 stopped 状态）
+
+# 3) 换签名 / 卸载重装后，KernelSU 里要在「超级用户 → 通知管理器」详情页重新打开「超级用户」开关
+#    （.allowlist 里要有 notifmgr，否则 Sh.kt 读 dumpsys 全部失败，主页类别数会变少）
+
+# 4) 检查
+dumpsys notification | grep -c com.eta.notifmgr                # 监听器在 Live 列表里
+abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 request_listeners /data/local/tmp/p.xml
+#   应看到 <allowed types="15" />（默认类型过滤 = 全类型）
+```
+
+- 换签名后如需保留配置：`shared_prefs/{cfg,hidden}.xml` 可先备份、卸载、重装后写回。
+  写回时三件事都要做：`chown <新uid>:<新uid>`、`chcon u:object_r:app_data_file:s0:<新 categories>`（照该目录原本的上下文，如 `app_data_file:s0:c10,c257,c512,c768`）、`chmod 660`。备份位置 `/data/local/tmp/notifmgr_bak2`。
+
+## 代码地图（src/com/eta/notifmgr/）
+
+| 文件 | 职责 |
+|---|---|
+| `MainActivity.kt` | 主页：按应用的通知列表、顶栏胶囊（权限方式 / ▶ 运行）、⋮ 菜单（运行中应用 / 设置 / 通知使用权 / 测试通知 / 关于…） |
+| `ChannelsActivity.kt` | 应用通知类别页（开关状态、类别列表、展开类别下的活跃通知） |
+| `RunningActivity.kt` | 正在运行的应用（内存卡、过滤、RSS/PSS 切换、懒加载卡片、详情 Dialog、强制停止/杀进程） |
+| `Running.kt` | 运行中数据的读取与解析（dumpsys activity lru / services / ps / smaps_rollup） |
+| `SettingsActivity.kt` | 设置：权限方式单选、已隐藏通知管理、重读类别 |
+| `AboutActivity.kt` | 关于页 |
+| `ListenerService.kt` | NotificationListenerService；维护 items（按 key 幂等）、隐藏渠道自动 cancel、`files/listener.log` 调试日志 |
+| `Actions.kt` | 单条通知的操作对话框（关闭当前 / 延时 / 隐藏此类） |
+| `Channels.kt` | `Chan`、`ChanStore`（dumpsys 解析 + 60s 缓存）、`AppMeta`（label/version） |
+| `Sh.kt` | 三种权限方式（NORMAL / SHIZUKU / ROOT）执行 shell；`trySetMode` 先实测再写入 `cfg` 的 `mode` |
+| `Hidden.kt` | 隐藏规则（`hidden` prefs：`set` = 包名\|渠道ID；`seen` = 见过的渠道） |
+| `M3.kt` | Material 3 动态配色（CIELAB 近似 tone） |
+| `Ui.kt` | dp/tint/blend/lp/rounded/text/chip/tag/button/card/topBar/m3Input/optionsDialog/inputDialog/m3Window/pill/m3Switch/appIcon |
+
+## 数据与坑（实测）
+
+### 通知
+- 重要度来自 `RankingMap`（`onNotificationPosted(sbn, rankingMap)` / `currentRanking`），不需要 root。
+- 类别全集 + 「允许通知」总开关：`dumpsys notification --noredact`（root / Shizuku）。
+  解析在 `ChanStore.all()`：`AppSettings: pkg (uid)` 块里 `importance=NONE`⇒总开关关；只取 uid < 100000（主用户）；缩进 ≤ 6 的行视为块结束；`mId=''` `mName=` `mImportance=` `mDeleted=`。
+- **Honor / Android 15+ 的监听器类型过滤**：`/data/system/notification_policy.xml`（ABX 二进制，设备上用 `abx2xml` / `xml2abx` 转）里 `<request_listeners><listener …><allowed types="N" /></listener>`。
+  `types` 位：对话 1 / 提醒 2 / 静默 4 / 常驻 8。我们靠 service 上的
+  `android.service.notification.default_filter_types = CONVERSATIONS|ALERTING|SILENT|ONGOING`
+  + **全新安装** 才拿到 15；已存在的记录只会在卸载（`removingPackage`）时清掉。`cmd notification allow/disallow_listener` 不动它。本机 Honor 的系统「通知使用权」页没有类型过滤 UI。
+- 常驻通知（`FLAG_ONGOING_EVENT`，如代理软件的常驻通知）能被列出但 `cancelNotification` 会被系统直接拒绝。
+- `cmd notification post` 发的测试通知不会进监听器；测试就用 App 自己 `postTest()`。
+
+### 正在运行
+- 进程：`dumpsys activity lru`（~9 ms，`#154: prcp IMPB -------T 8970:proc/u0a429 act:…`，正则 `^\s*#\s*(\d+):\s+(\S+)\s+(\S+)\s+(\S+)\s+(\d+):(.+)/([^/\s]+)`），只取主用户（uid `u0a*`/`u0i*`/纯数字），过滤 user 128。
+- 服务：`dumpsys activity services` 在设备端用 `/system/bin/awk` 精简成 `组件|包|pid:进程/uid|isForeground|startForegroundCount`（原始 700KB，别整段传回）。
+- 内存：
+  - RSS：`ps -A -o pid,rss`（RSS 字段可能是 `513m` 或 KB 数字）
+  - PSS：`/system/bin/grep -H '^Pss:' /proc/[0-9]*/smaps_rollup 2>/dev/null`（toybox grep 多文件 ~440 ms，340 行）
+  - ⚠ `dumpsys meminfo` 在 Honor 上要 6~10 秒；`procrank` 全量 26 秒；awk 多文件读 smaps 会因进程消失报错中断 —— 都别用于轮询。
+- **内存占用大**：`pm.getApplicationLabel/getApplicationIcon` 会把各应用的 APK 资源 mmap 进来（每个 5~14 MB）。所以：`Running.load()` 不预取名字（`A.name` 初始为 pkg），界面 `RunningActivity.displayName()` 按需解析并缓存；列表 `CHUNK=12` 卡片/批懒加载 + 末尾「上滑加载更多」footer + 每批后 `Runtime.gc()`；搜索兜底中文名时每 8 个 gc 一次。别改回「一次解析所有名字」。
+- 刷新策略：进入页面（onResume）自动读一次，之后只手动点 ⟳。没有定时器。
+- 顶栏过滤 chips 与 `RSS|PSS` 分段开关在同一行（`HorizontalScrollView` 包 chips + 右侧固定 toggle），选择存 `cfg` 的 `mem_pss`。
+
+### 权限方式
+- `Sh.mode(c)` 取 `cfg` 的 `mode`：`normal` / `shizuku` / `root`；`Sh.run(c, cmd)` 按模式执行；`Sh.trySetMode` 会先试（`id -u` 或 Shizuku 权限）再写入，失败返回原因。
+- Shizuku：`IShizukuService.Stub.asInterface(ShizukuBinderWrapper(Shizuku.getBinder())).newProcess(arrayOf("sh","-c",cmd),null,null)`，权限用 `Shizuku.checkSelfPermission()/requestPermission(1001)`；manifest 里有 `moe.shizuku.manager.permission.API_V23`、`V3_SUPPORT` meta-data、`rikka.shizuku.ShizukuProvider`（authorities `com.eta.notifmgr.shizuku`）。
+- 普通模式：`Sh.run` 直接返回空串（`ChanStore` 返回空、`Running.load` 给出提示）。
+
+### UI 约定
+- M3 配色全部来自 `M3.of(ctx)`（Android 12+ 系统动态色，缺的 tone 用 CIELAB 的 L* 插值；否则 M3 baseline）。
+- `m3Window(c)` 必须 `setContentView` 之后调（之前 `insetsController` 为 null）。
+- 竖 LinearLayout 里带 weight 的 ScrollView 必须 `lp(MATCH_PARENT, 0, 1f)`。
+- `chips.addView(view, lp())` 默认 MATCH_PARENT 会拉满宽，标签要显式 `WRAP_CONTENT`。
+- 应用图标 `appIcon(pm, pkg, dp)`；标签 `tag(label, baseColor, isDark)`（配色 `TAG_GREEN/BLUE/PURPLE/GRAY`）；胶囊 `pill()`。
+- 页面文字语言：简体中文，语气务实。
+
+## 排查工具
+
+- 监听器日志：`/data/user/0/com.eta.notifmgr/files/listener.log`（`ListenerService.dbg()` 写：CONNECTED active=N …、HANDLE pkg key、REM pkg key）。Eta 终端里读 App 私有目录用 `/proc/1/root/data/user/0/com.eta.notifmgr/...`（不同 mount namespace）。
+- 审批状态：`dumpsys notification | sed -n '/Live notification listeners/,/Snoozed/p'`；`settings get secure enabled_notification_listeners`。
+- 签名核对：`java -jar $SDK/…/apksigner.jar verify --print-certs 你的.apk` 看 `Signer #1 certificate SHA-256 digest` 是不是 `4474c0d1…`。
+- 内存：`/proc/<pid>/smaps_rollup` 的 `Rss:` / `Pss:`。
+- 截图 / 示意图：`python3 tools/make_screens.py`（Pillow，字体默认 `/workspace/apkbuild/fonts/NotoSansCJK-Regular.ttc`，ttc index 2 = SC），产物 `docs/screenshots/`。
+
+## 已知限制 / 待办
+
+- 常驻通知不能取消（系统限制）。
+- 普通模式读不到类别全集与运行中应用。
+- 隐藏规则只存本机，未做导入导出。
+- 「延时到自定义时间」未做。
+- 列表里的服务数可能把同组多个实例算在一起（按 `ServiceRecord` 计数）；`Running.A.procs`/`svcs` 是聚合后的。
+- 待办想法：把「强制停止 / 杀进程」的结果 toast 改成带失败明细；运行页加「暂停自动刷新」开关（目前无定时器，不需要）。
+
+## 提交约定
+
+- 提交信息写客观变更日志（新增 / 修复 / 改进 / 移除），不复述聊天过程。
+- 推送：`https://x-access-token:$TOK@github.com/Apingkk/NotifMgr.git`（token 在 `~/.config/gh_token_classic`，classic PAT 有 repo scope）；提交身份 `Apingkk <apingkk@users.noreply.github.com>`。
+- 发 Release：`/root/.config/gh_release_classic.py apingkk/NotifMgr vX.Y.Z "标题" 说明.md 资产…`；版本号同时改 manifest 的 `versionCode` / `versionName`。

@@ -112,6 +112,7 @@ SDK=~/Android/Sdk KOTLIN=~/kotlinc SHIZUKU=./.shizuku sh build.sh
 
 ```
 AndroidManifest.xml
+AGENTS.md                    # 维护 / 修 bug 交接：构建、安装、数据源、踩过的坑
 build.sh                     # 手动构建脚本
 src/com/eta/notifmgr/
   MainActivity.kt            # 通知列表（按应用）
