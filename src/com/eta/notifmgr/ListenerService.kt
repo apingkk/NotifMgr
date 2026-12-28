@@ -1,0 +1,158 @@
+package com.eta.notifmgr
+
+import android.app.Notification
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import android.util.Log
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class ListenerService : NotificationListenerService() {
+
+    data class Item(
+        val pkg: String, val title: String, val text: String,
+        val time: String, val key: String, val channel: String?,
+        val imp: Int = 0, val ts: Long = 0L
+    )
+
+    companion object {
+        private const val TAG = "NotifMgr"
+        private const val MAX = 200
+        private val ITEMS = ArrayList<Item>()
+
+        @JvmField @Volatile var connected = false
+        @JvmField @Volatile var instance: ListenerService? = null
+
+        /** 当前还在通知栏里的通知（posted 进、removed 出） */
+        @Synchronized
+        fun items(): List<Item> = ArrayList(ITEMS)
+
+        @Synchronized
+        fun clear() { ITEMS.clear() }
+
+        @Synchronized
+        fun removeByKey(key: String) { ITEMS.removeAll { it.key == key } }
+
+        /** 渠道重要度 → 类型名（对应系统「通知类别」里的副标题） */
+        fun typeName(imp: Int): String = when {
+            imp >= 4 -> "横幅"
+            imp == 3 -> "响铃"
+            imp == 2 || imp == 1 -> "静默"
+            else -> "其他"
+        }
+
+        private fun str(n: Notification, k: String): String = n.extras.getCharSequence(k)?.toString() ?: ""
+
+        @Synchronized
+        private fun put(sbn: StatusBarNotification, imp: Int) {
+            val n = sbn.notification ?: return
+            val ts = sbn.postTime
+            val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts))
+            ITEMS.removeAll { it.key == sbn.key }
+            ITEMS.add(0, Item(sbn.packageName, str(n, Notification.EXTRA_TITLE), str(n, Notification.EXTRA_TEXT),
+                time, sbn.key, n.channelId, imp, ts))
+            while (ITEMS.size > MAX) ITEMS.removeAt(ITEMS.size - 1)
+        }
+
+        @Synchronized
+        private fun updateImp(key: String, imp: Int) {
+            for (k in ITEMS.indices) {
+                if (ITEMS[k].key == key && ITEMS[k].imp != imp) ITEMS[k] = ITEMS[k].copy(imp = imp)
+            }
+        }
+
+        fun impOf(sbn: StatusBarNotification, rm: RankingMap?): Int {
+            if (rm == null) return 0
+            return try {
+                val r = Ranking()
+                if (rm.getRanking(sbn.key, r)) r.importance else 0
+            } catch (t: Throwable) { 0 }
+        }
+
+        fun cancelKey(key: String?): Boolean {
+            val s = instance ?: return false
+            if (key == null) return false
+            return try {
+                s.cancelNotification(key); removeByKey(key); true
+            } catch (t: Throwable) { Log.w(TAG, "cancel failed", t); false }
+        }
+
+        fun snoozeKey(key: String?, durationMs: Long): Boolean {
+            val s = instance ?: return false
+            if (key == null) return false
+            return try {
+                s.snoozeNotification(key, durationMs); removeByKey(key); true
+            } catch (t: Throwable) { Log.w(TAG, "snooze failed", t); false }
+        }
+    }
+
+    /** 调试日志：files/listener.log（排查「某条通知为什么没显示」用） */
+    private fun dbg(s: String) {
+        try {
+            val f = java.io.File(applicationContext.filesDir, "listener.log")
+            if (f.length() > 400_000) f.writeText("")
+            f.appendText("${System.currentTimeMillis() / 1000} $s\n")
+        } catch (_: Throwable) { }
+    }
+
+    private fun handle(sbn: StatusBarNotification?, rm: RankingMap?) {
+        if (sbn == null) return
+        dbg("HANDLE ${sbn.packageName} ${sbn.key} nnull=${sbn.notification == null}")
+        if (sbn.notification == null) return
+        val ch = sbn.notification.channelId
+        if (ch != null) Hidden.remember(this, sbn.packageName, ch)
+        // 规则：该包该渠道被标了【隐藏】→ 立刻撤销
+        if (ch != null && Hidden.contains(this, sbn.packageName, ch)) {
+            try {
+                cancelNotification(sbn.key)
+                Log.i(TAG, "hidden-cancel ${sbn.packageName} / $ch")
+            } catch (t: Throwable) { Log.w(TAG, "cancel failed", t) }
+            removeByKey(sbn.key)
+            return
+        }
+        put(sbn, impOf(sbn, rm))
+    }
+
+    override fun onListenerConnected() {
+        connected = true
+        instance = this
+        Log.i(TAG, "listener connected")
+        try {
+            val cur = activeNotifications
+            val rm = currentRanking
+            dbg("CONNECTED active=${cur?.size} rm=${rm != null} " + cur?.joinToString(" ") { "${it.packageName}:${it.id}" })
+            if (cur != null) cur.forEach { sbn -> if (sbn != null && sbn.notification != null) handle(sbn, rm) }
+        } catch (t: Throwable) { Log.w(TAG, "getActiveNotifications failed", t) }
+    }
+
+    override fun onListenerDisconnected() {
+        connected = false
+        if (instance === this) instance = null
+        Log.i(TAG, "listener disconnected")
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification?, rankingMap: RankingMap?) {
+        handle(sbn, rankingMap)
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        handle(sbn, null)
+    }
+
+    override fun onNotificationRankingUpdate(rankingMap: RankingMap?) {
+        if (rankingMap == null) return
+        try {
+            for (i in items()) {
+                val r = Ranking()
+                if (rankingMap.getRanking(i.key, r)) updateImp(i.key, r.importance)
+            }
+        } catch (t: Throwable) { Log.w(TAG, "ranking update failed", t) }
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        if (sbn == null) return
+        dbg("REM ${sbn.packageName} ${sbn.key}")
+        removeByKey(sbn.key)
+    }
+}

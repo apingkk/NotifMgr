@@ -1,0 +1,118 @@
+# 通知管理 · NotifMgr
+
+一个开源的 Android 通知管理工具：按应用查看正在显示的通知、展开通知类别；支持 **关闭 / 延时 / 隐藏此类** 通知；还带一个「正在运行的应用」监控页（进程 / 服务 / 内存，RSS 与 PSS 可切换）。
+
+不联网、不收集任何数据；不依赖 Gradle / Jetpack，纯 Kotlin + 原生 View 手写 Material 3 配色，一个 `build.sh` 就能编出 APK。
+
+[![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
+![minSdk](https://img.shields.io/badge/minSdk-26%20(Android%208.0)-3ddc84.svg)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-7f52ff.svg)
+
+## 截图
+
+> 以下为**界面示意图**（由 `tools/make_screens.py` 生成，应用名与数据均为示例，不是真机截图，不含任何个人数据）。
+
+| 通知列表 | 应用通知类别 | 正在运行的应用 | 关于 |
+|:---:|:---:|:---:|:---:|
+| ![通知列表](docs/screenshots/01-notification-list.png) | ![通知类别](docs/screenshots/02-notification-channels.png) | ![正在运行](docs/screenshots/03-running-apps.png) | ![关于](docs/screenshots/04-about.png) |
+
+## 功能
+
+- **通知管理**
+  - 主页按应用列出**正在显示的通知**：每条应用显示图标、名称、「N 条通知 · M 个类别」，以及按类型统计的小标签（横幅 / 响铃 / 静默 / 其他 / 已隐藏）。
+  - 点进应用 → **通知类别**页（照系统「通知管理」样式）：允许通知开关状态 + 全部类别（名称、副标题「横幅, 锁屏, 铃声 / 锁屏, 铃声 / 静默通知 / 已关闭」、当前条数、已隐藏标记）。
+  - 点类别展开其下正在显示的通知 → 再点通知可选：**关闭当前通知 / 延时通知…（15 分钟、1 小时、4 小时、明天 9 点）/ 隐藏此类通知**。隐藏后，同渠道新通知会被自动撤销；隐藏规则可在 设置 →「已隐藏的通知」里随时取消。
+  - 长按类别 → 打开系统类别设置页（真正关掉渠道的那个开关在系统页里）。
+- **正在运行的应用**（顶栏 `▶ 运行`）
+  - 内存卡（已用 / 总计 / 可用 + 条）、状态统计（前台 / 可见 / 服务 / 常驻 / 缓存）、搜索、过滤（全部 / 用户 / 系统 / 有服务 / 仅缓存）。
+  - 应用卡片：图标、名称、包名、状态标签、「N 个进程 · M 个服务 · 内存」；点开看进程（pid、状态、内存）与服务（前台服务 / 服务、类名、组件名）列表。
+  - 可强制停止应用（`am force-stop`）或结束单个进程（`kill -9`），都带二次确认。
+  - **RSS / PSS 切换**：一键切换内存口径并记住选择。
+- **权限方式（首次启动选择，顶栏胶囊可随时切换）**
+
+  | 模式 | 能做什么 | 需要什么 |
+  |---|---|---|
+  | 普通（通知使用权） | 查看、关闭、延时、隐藏通知 | 系统「通知使用权」 |
+  | Shizuku | 以上 + 读通知总开关 / 全部类别、运行中进程 | 安装并启动 [Shizuku](https://github.com/RikkaApps/Shizuku) 并授权 |
+  | Root | 同 Shizuku | KernelSU / Magisk / APatch 给本应用授权 su |
+
+- **关于页**：版本、简介、制作方式、第三方库、权限说明、开源许可、源码地址。
+
+## 安装
+
+- 到 [Releases](../../releases) 下载 APK 安装。
+- 或自行构建（见下），产物 `NotifMgr-debug.apk`。
+
+首次启动会弹窗选择权限方式；之后可在顶栏胶囊或 ⋮ → 设置 里修改。
+授予「通知使用权」：系统设置 → 通知与状态栏 → 通知使用权 → 找到「通知管理器」开启（部分 ROM 需先在应用信息右上角 ⋮ 里打开「允许受限制的设置」）。
+
+> 安装包用调试密钥签名（`debug.keystore`），仅供自用与测试；如需长期升级，请自备签名后重新编译。
+
+## 工作原理
+
+- **通知**：`NotificationListenerService` 接收正在显示的通知与 `RankingMap`（通知重要度，用来区分横幅 / 响铃 / 静默）。
+  - 类别全集和「允许通知」总开关来自 `dumpsys notification --noredact`（需要 Root 或 Shizuku）。
+  - 隐藏此类：记录 `包名|渠道ID` 到 SharedPreferences，监听器收到同渠道通知立即 `cancelNotification`。
+- **正在运行**：
+  - 进程：`dumpsys activity lru`（oom adj / procState / pid / 进程名）
+  - 服务：`dumpsys activity services`（在设备端用 awk 精简后传回）
+  - 内存：RSS 来自 `ps -A -o pid,rss`；PSS 来自 `/proc/<pid>/smaps_rollup`（PSS 需要 Root）
+  - 总内存 / 可用：`ActivityManager.MemoryInfo`
+- **Android 15+ 的通知类型过滤**：系统会给每个监听器记录允许的通知类型（`notification_policy.xml` 里的 `allowed types`）。本应用在 manifest 的 service 里声明了
+  `android.service.notification.default_filter_types = CONVERSATIONS|ALERTING|SILENT|ONGOING`，
+  全新安装后首次绑定即放行全部类型（对话、提醒、静默、常驻）。若手机里此前装过旧版而被系统记成只看「对话 + 提醒」，卸载重装一次即可刷新。
+
+## 已知限制
+
+- 常驻通知（`FLAG_ONGOING_EVENT` / 前台服务通知）能被列出，但受系统限制，监听器无法将其取消（「关闭当前通知」对它们无效）。
+- 「普通（通知使用权）」模式读不到通知总开关与类别全集（只能显示已收到过通知的类别），也无法使用「正在运行的应用」。
+- 隐藏规则只保存在本机；本次不提供导入导出。
+- 列表里的内存：RSS 含共享页，通常偏大；PSS 按比例分摊共享页，与系统设置里看到的更接近。
+
+## 构建（无需 Gradle）
+
+需要：JDK 17+、Android SDK（platform 36 + build-tools 的 aapt2 / zipalign / d8 / apksigner）、kotlinc 2.x。
+
+```sh
+# 1. 下载 Shizuku API（4 个 aar 的 classes.jar 放到 ./.shizuku）
+sh tools/get-shizuku-jars.sh
+
+# 2. 指定依赖位置后构建（找不到会自动探测常见路径）
+SDK=~/Android/Sdk KOTLIN=~/kotlinc SHIZUKU=./.shizuku sh build.sh
+# 产物：./NotifMgr-debug.apk
+```
+
+`build.sh` 可用环境变量：`SDK` `AJ` `TOOLS` `D8` `SIGNER` `KOTLIN` `SHIZUKU` `KS` `OUT`。
+
+## 目录结构
+
+```
+AndroidManifest.xml
+build.sh                     # 手动构建脚本
+src/com/eta/notifmgr/
+  MainActivity.kt            # 通知列表（按应用）
+  ChannelsActivity.kt        # 应用通知类别
+  RunningActivity.kt         # 正在运行的应用
+  SettingsActivity.kt        # 设置（权限方式 / 已隐藏通知）
+  AboutActivity.kt           # 关于
+  ListenerService.kt         # 通知监听
+  Actions.kt                 # 关闭 / 延时 / 隐藏 对话框
+  Running.kt                 # 运行中应用数据（dumpsys / ps / smaps_rollup）
+  Channels.kt                # 类别 & 应用信息
+  Sh.kt                      # Root / Shizuku / 普通 三种权限方式执行 shell
+  Hidden.kt                  # 隐藏规则
+  M3.kt / Ui.kt              # Material 3 配色与控件
+res/                         # 图标（自适应矢量图标）与字符串
+docs/screenshots/            # README 示意图
+tools/make_screens.py        # 生成示意图（Pillow）
+tools/get-shizuku-jars.sh    # 下载 Shizuku API
+```
+
+## 致谢
+
+- [Shizuku](https://github.com/RikkaApps/Shizuku) / [Shizuku-API](https://github.com/RikkaApps/Shizuku-API)（MIT）——非 Root 下执行特权命令
+- [Running Services Monitor](https://github.com/biplobsd/running_services_monitor)——「正在运行的应用」的灵感来源
+
+## 许可
+
+[GPL-3.0](LICENSE)

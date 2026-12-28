@@ -1,0 +1,308 @@
+package com.eta.notifmgr
+
+import android.app.Activity
+import android.app.Dialog
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.Build
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsetsController
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+
+// ---------------- 尺寸 & 颜色小工具 ----------------
+
+fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
+
+fun tint(color: Int, alpha: Float): Int =
+    Color.argb((255 * alpha).toInt(), Color.red(color), Color.green(color), Color.blue(color))
+
+fun blend(a: Int, b: Int, f: Float): Int {
+    val inv = 1f - f
+    return Color.argb(
+        255,
+        (Color.red(a) * inv + Color.red(b) * f).toInt(),
+        (Color.green(a) * inv + Color.green(b) * f).toInt(),
+        (Color.blue(a) * inv + Color.blue(b) * f).toInt()
+    )
+}
+
+fun lp(w: Int = ViewGroup.LayoutParams.MATCH_PARENT,
+       h: Int = ViewGroup.LayoutParams.WRAP_CONTENT,
+       weight: Float = 0f): LinearLayout.LayoutParams =
+    LinearLayout.LayoutParams(w, h).apply { this.weight = weight }
+
+fun rounded(ctx: Context, color: Int, radiusDp: Int, strokeColor: Int = 0, strokeDp: Int = 0): GradientDrawable =
+    GradientDrawable().apply {
+        cornerRadius = ctx.dp(radiusDp).toFloat()
+        setColor(color)
+        if (strokeDp > 0) setStroke(ctx.dp(strokeDp), strokeColor)
+    }
+
+// ---------------- 文本 & 标签 ----------------
+
+fun Context.text(label: String, color: Int, sizeSp: Float, medium: Boolean = false): TextView =
+    TextView(this).apply {
+        text = label
+        setTextColor(color)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        if (medium) setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+    }
+
+/** 状态标签（M3 里类似 assist chip 的小胶囊） */
+fun Context.chip(label: String, bg: Int, fg: Int): TextView =
+    this.text(label, fg, 11f, true).apply {
+        setPadding(dp(10), dp(4), dp(10), dp(4))
+        background = rounded(this@chip, bg, 8)
+    }
+
+// 类型标签配色（参照系统「应用/通知」列表里的绿/蓝/紫小标签）
+val TAG_GREEN = 0xFF2E7D32.toInt()
+val TAG_BLUE = 0xFF1565C0.toInt()
+val TAG_PURPLE = 0xFF6750A4.toInt()
+val TAG_GRAY = 0xFF6E6E6E.toInt()
+
+/** 浅色底 + 描边 + 同色系字的标签，深浅色自适应 */
+fun Context.tag(label: String, base: Int, dark: Boolean): TextView {
+    val fg = if (dark) blend(base, Color.WHITE, 0.55f) else base
+    val bg = if (dark) tint(fg, 0.16f) else tint(base, 0.10f)
+    return this.text(label, fg, 12f, true).apply {
+        setPadding(dp(10), dp(5), dp(10), dp(5))
+        background = rounded(this@tag, bg, 8, tint(fg, if (dark) 0.38f else 0.30f), 1)
+    }
+}
+
+/** 顶栏用的小胶囊按钮（权限方式 / 快捷入口） */
+fun Context.pill(label: String, c: M3, onClick: () -> Unit): TextView =
+    this.text(label, c.onPrimaryContainer, 12f, true).apply {
+        setPadding(dp(10), dp(5), dp(10), dp(5))
+        background = RippleDrawable(ColorStateList.valueOf(tint(c.onPrimaryContainer, 0.12f)),
+            rounded(this@pill, c.primaryContainer, 14), null)
+        isClickable = true
+        setOnClickListener { onClick() }
+    }
+
+/** 应用图标 ImageView（拿不到就退回系统默认图标） */
+fun Context.appIcon(pm: android.content.pm.PackageManager, pkg: String, sizeDp: Int): View {
+    val iv = ImageView(this)
+    val d = try {
+        pm.getApplicationIcon(pkg)
+    } catch (t: Throwable) {
+        try { getDrawable(android.R.drawable.sym_def_app_icon) } catch (t2: Throwable) { null }
+    }
+    if (d != null) iv.setImageDrawable(d)
+    iv.layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+    iv.scaleType = ImageView.ScaleType.FIT_CENTER
+    return iv
+}
+
+/** M3 风格开关外观（仅展示，点击由外层卡片处理） */
+fun Context.m3Switch(checked: Boolean, c: M3): View {
+    val track = FrameLayout(this).apply {
+        layoutParams = LinearLayout.LayoutParams(dp(52), dp(32))
+        background = if (checked) rounded(this@m3Switch, c.primary, 16)
+        else rounded(this@m3Switch, c.surfaceVariant, 16, c.outline, 2)
+    }
+    val thumb = View(this).apply {
+        background = rounded(this@m3Switch, if (checked) c.onPrimary else c.outline, 11)
+        layoutParams = FrameLayout.LayoutParams(dp(22), dp(22)).apply {
+            gravity = Gravity.CENTER_VERTICAL or (if (checked) Gravity.END else Gravity.START)
+            marginStart = dp(5)
+            marginEnd = dp(5)
+        }
+    }
+    track.addView(thumb)
+    return track
+}
+
+// ---------------- 按钮（M3 四种样式） ----------------
+
+enum class Btn { FILLED, TONAL, OUTLINED, TEXT }
+
+fun Context.button(label: String, style: Btn, c: M3, onClick: () -> Unit): TextView {
+    val tv = TextView(this).apply {
+        text = label
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+        gravity = Gravity.CENTER
+        isClickable = true
+        minHeight = dp(40)
+        setPadding(dp(24), dp(10), dp(24), dp(10))
+    }
+    when (style) {
+        Btn.FILLED -> {
+            tv.setTextColor(c.onPrimary)
+            tv.background = RippleDrawable(ColorStateList.valueOf(tint(c.onPrimary, 0.12f)),
+                rounded(this, c.primary, 20), null)
+        }
+        Btn.TONAL -> {
+            tv.setTextColor(c.onSecondaryContainer)
+            tv.background = RippleDrawable(ColorStateList.valueOf(tint(c.onSecondaryContainer, 0.12f)),
+                rounded(this, c.secondaryContainer, 20), null)
+        }
+        Btn.OUTLINED -> {
+            tv.setTextColor(c.primary)
+            tv.background = RippleDrawable(ColorStateList.valueOf(tint(c.primary, 0.12f)),
+                rounded(this, Color.TRANSPARENT, 20, c.outline, 1), null)
+        }
+        Btn.TEXT -> {
+            tv.setTextColor(c.primary)
+            tv.setPadding(dp(12), dp(10), dp(12), dp(10))
+            tv.background = RippleDrawable(ColorStateList.valueOf(tint(c.primary, 0.12f)), null, null)
+        }
+    }
+    tv.setOnClickListener { onClick() }
+    return tv
+}
+
+// ---------------- 卡片 / 顶栏 / 输入框 / 对话框 ----------------
+
+fun Context.card(c: M3, container: Int, radius: Int = 16, pad: Int = 16,
+                 onClick: (() -> Unit)? = null, onLong: (() -> Unit)? = null): LinearLayout {
+    val ll = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(pad), dp(pad), dp(pad), dp(pad))
+        background = rounded(this@card, container, radius)
+    }
+    if (onClick != null) {
+        val bg = ll.background
+        ll.background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), bg, null)
+        ll.isClickable = true
+        ll.setOnClickListener { onClick() }
+    }
+    if (onLong != null) {
+        ll.setOnLongClickListener { onLong(); true }
+        ll.isLongClickable = true
+    }
+    return ll
+}
+
+fun Context.topBar(c: M3, title: String, onBack: (() -> Unit)? = null,
+                   actions: List<Pair<String, () -> Unit>> = emptyList()): LinearLayout {
+    val bar = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        setBackgroundColor(c.surface)
+    }
+    if (onBack != null) {
+        bar.addView(this.text("←", c.onSurface, 22f).apply {
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+            isClickable = true
+            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
+            setOnClickListener { onBack() }
+        })
+    }
+    bar.addView(this.text(title, c.onSurface, 20f, true).apply {
+        setPadding(dp(8), 0, 0, 0)
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    actions.forEach { (label, act) ->
+        bar.addView(this.text(label, c.onSurfaceVariant, 20f).apply {
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+            isClickable = true
+            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
+            setOnClickListener { act() }
+        })
+    }
+    return bar
+}
+
+fun Context.m3Input(hint: String, c: M3): EditText {
+    val et = EditText(this)
+    et.hint = hint
+    et.setTextColor(c.onSurface)
+    et.setHintTextColor(c.onSurfaceVariant)
+    et.textSize = 15f
+    et.setSingleLine(true)
+    et.setPadding(dp(16), dp(12), dp(16), dp(12))
+    et.background = rounded(this, Color.TRANSPARENT, 12, c.outline, 1)
+    return et
+}
+
+private fun Context.dialogWindow(d: Dialog) {
+    d.window?.let { w ->
+        w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        w.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        w.setGravity(Gravity.CENTER)
+        w.setDimAmount(0.32f)
+    }
+    d.show()
+}
+
+fun Context.optionsDialog(title: String, options: List<String>, c: M3, onPick: (Int) -> Unit) {
+    val d = Dialog(this)
+    val root = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(24), dp(24), dp(24), dp(12))
+        background = rounded(this@optionsDialog, c.surfaceContainerHigh, 28)
+    }
+    root.addView(this.text(title, c.onSurface, 20f, true).apply { setPadding(dp(4), 0, dp(4), dp(8)) })
+    options.forEachIndexed { i, opt ->
+        val row = this.text(opt, c.onSurface, 16f).apply {
+            setPadding(dp(4), dp(16), dp(4), dp(16))
+            isClickable = true
+            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
+            setOnClickListener { d.dismiss(); onPick(i) }
+        }
+        root.addView(row, lp())
+    }
+    val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+    btnRow.addView(button("取消", Btn.TEXT, c) { d.dismiss() })
+    root.addView(btnRow, lp())
+    d.setContentView(root)
+    dialogWindow(d)
+}
+
+fun Context.inputDialog(title: String, hint: String, c: M3, onOk: (String) -> Unit) {
+    val d = Dialog(this)
+    val root = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(24), dp(24), dp(24), dp(12))
+        background = rounded(this@inputDialog, c.surfaceContainerHigh, 28)
+    }
+    root.addView(this.text(title, c.onSurface, 20f, true))
+    val et = m3Input(hint, c)
+    root.addView(et, lp().apply { topMargin = dp(16) })
+    val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+    btnRow.addView(button("取消", Btn.TEXT, c) { d.dismiss() })
+    btnRow.addView(button("确定", Btn.TEXT, c) {
+        val v = et.text.toString().trim()
+        d.dismiss()
+        if (v.isNotEmpty()) onOk(v)
+    })
+    root.addView(btnRow, lp().apply { topMargin = dp(8) })
+    d.setContentView(root)
+    dialogWindow(d)
+}
+
+// ---------------- 窗口（状态栏图标深色模式 + 背景） ----------------
+
+fun Activity.m3Window(c: M3) {
+    window.setBackgroundDrawable(ColorDrawable(c.surface))
+    val light = !c.isDark
+    // 必须在 setContentView 之后调用：DecorView 还没创建时 insetsController 为 null
+    try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.setSystemBarsAppearance(
+                if (light) WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS else 0,
+                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (light) View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR else 0
+        }
+    } catch (_: Throwable) { }
+}

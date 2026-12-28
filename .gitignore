@@ -1,0 +1,12 @@
+# 构建产物
+build/
+*.apk
+*.idsig
+.shizuku/
+.debug.keystore
+
+# IDE / 系统
+.idea/
+*.iml
+.gradle/
+.DS_Store

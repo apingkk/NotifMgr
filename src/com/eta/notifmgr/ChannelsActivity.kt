@@ -1,0 +1,274 @@
+package com.eta.notifmgr
+
+import android.app.Activity
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.drawable.RippleDrawable
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Toast
+
+/**
+ * 应用通知详情页（照着系统「通知管理」那页的样式）：
+ * 头部应用图标 + 名称 + 版本，允许通知开关，下面「类别」列表：
+ * 类别名 + 副标题（横幅, 锁屏, 铃声 / 静默通知）。
+ * 点类别展开该类别下正在显示的通知；长按类别跳系统类别设置页。
+ */
+class ChannelsActivity : Activity() {
+    private lateinit var c: M3
+    private lateinit var pkg: String
+    private lateinit var content: LinearLayout
+    private val expanded = HashSet<String>()
+    private var lastSig = "?"
+    private val handler = Handler(Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() { refresh(); handler.postDelayed(this, 2000) }
+    }
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        pkg = intent.getStringExtra("pkg") ?: ""
+        c = M3.of(this)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(c.surface)
+        }
+        root.setOnApplyWindowInsetsListener { v, ins ->
+            v.setPadding(0, ins.systemWindowInsetTop, 0, ins.systemWindowInsetBottom)
+            ins
+        }
+        val label = AppMeta.label(packageManager, pkg)
+        root.addView(topBar(c, label, onBack = { finish() },
+            actions = listOf("⟳" to { ChanStore.all(this, true); forceRefresh() })), lp())
+
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(4), dp(16), dp(28))
+        }
+        root.addView(ScrollView(this).apply { addView(content) },
+            lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        setContentView(root)
+        m3Window(c)
+        refresh()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        forceRefresh()
+        handler.removeCallbacks(tick)
+        handler.post(tick)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        handler.removeCallbacks(tick)
+    }
+
+    private fun forceRefresh() { lastSig = "?"; refresh() }
+
+    private fun refresh() {
+        val items = ListenerService.items().filter { it.pkg == pkg }
+        val info = ChanStore.all(this, false)[pkg]
+        val allow = info?.first
+
+        // root 读到全部类别；没 root 就退化为「监听器见过的类别」
+        val merged = LinkedHashMap<String, Chan>()
+        info?.second?.forEach { if (!it.deleted) merged[it.id] = it }
+        items.forEach { i ->
+            val id = i.channel
+            if (!id.isNullOrEmpty() && !merged.containsKey(id)) merged[id] = Chan(id = id, imp = i.imp)
+        }
+        Hidden.seen(this, pkg).forEach { id -> if (!merged.containsKey(id)) merged[id] = Chan(id = id) }
+
+        val hiddenAll = Hidden.all(this)
+        val sig = buildString {
+            append(pkg).append('|').append(allow)
+            merged.values.forEach { append(it.id).append(':').append(it.imp).append(':').append(it.deleted).append(',') }
+            items.forEach { append(it.key).append(':').append(it.imp).append(';') }
+            expanded.sorted().forEach { append("e:").append(it).append(',') }
+            append(hiddenAll.size)
+        }
+        if (sig == lastSig) return
+        lastSig = sig
+        build(allow, merged.values.toList(), items, hiddenAll)
+    }
+
+    private fun build(allow: Boolean?, chs: List<Chan>, items: List<ListenerService.Item>, hiddenSet: Set<String>) {
+        content.removeAllViews()
+        val pm = packageManager
+        val label = AppMeta.label(pm, pkg)
+        val ver = AppMeta.version(pm, pkg)
+
+        // 头部：图标 + 名称 + 版本 + ⓘ
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, dp(2))
+        }
+        head.addView(appIcon(pm, pkg, 44))
+        val hcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        hcol.addView(text(label, c.onSurface, 19f, true))
+        hcol.addView(text(if (ver.isEmpty()) pkg else "版本 $ver", c.onSurfaceVariant, 13f)
+            .apply { setPadding(0, dp(1), 0, 0) })
+        head.addView(hcol, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
+        head.addView(text("ⓘ", c.onSurfaceVariant, 21f).apply {
+            setPadding(dp(12), dp(6), dp(6), dp(6))
+            isClickable = true
+            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
+            setOnClickListener { openAppNotificationSettings() }
+        })
+        content.addView(head, lp())
+
+        // 允许通知 卡片（点整块去系统设置）
+        val allowCard = card(c, c.surfaceContainerHigh, 20, 16, onClick = { openAppNotificationSettings() })
+        val ar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        ar.addView(text("允许通知", if (allow == false) c.onSurfaceVariant else c.onSurface, 16f, true),
+            lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        ar.addView(m3Switch(allow != false, c))
+        allowCard.addView(ar)
+        content.addView(allowCard, lp().apply { topMargin = dp(14) })
+
+        val hint = when (allow) {
+            null -> "没读到通知总开关（需要 root 读 dumpsys）。点上面卡片可在系统设置里查看。"
+            false -> "这个应用的通知总开关是关的。"
+            else -> "总开关状态来自 root 读取；改开关请到系统设置。"
+        }
+        content.addView(text(hint, c.onSurfaceVariant, 13f).apply { setPadding(dp(4), dp(8), dp(4), 0) })
+
+        content.addView(text("类别", c.onSurfaceVariant, 14f, true).apply { setPadding(dp(4), dp(22), 0, dp(8)) })
+
+        val noCh = items.filter { it.channel.isNullOrEmpty() }
+        if (chs.isEmpty() && noCh.isEmpty()) {
+            content.addView(text("没有可显示的类别。\n（没 root 时只能显示已经收到过通知的类别）", c.onSurfaceVariant, 14f))
+            return
+        }
+
+        chs.forEach { ch ->
+            val notifs = items.filter { it.channel == ch.id }
+            content.addView(channelCard(ch, notifs, hiddenSet, isChannel = true), lp().apply { bottomMargin = dp(10) })
+        }
+        if (noCh.isNotEmpty()) {
+            val ch = Chan(id = "", name = "无类别通知", imp = noCh[0].imp)
+            content.addView(channelCard(ch, noCh, hiddenSet, isChannel = false), lp().apply { bottomMargin = dp(10) })
+        }
+
+        content.addView(text("点击类别：展开该类别下正在显示的通知，再点通知可关闭 / 延时 / 隐藏此类\n长按类别：打开系统类别设置页",
+            c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(6), dp(4), 0) })
+    }
+
+    private fun channelCard(ch: Chan, notifs: List<ListenerService.Item>, hiddenSet: Set<String>, isChannel: Boolean): LinearLayout {
+        val key = if (isChannel) ch.id else " none"
+        val isOpen = expanded.contains(key)
+        val hidden = isChannel && hiddenSet.contains("$pkg|${ch.id}")
+        val cd = card(c, c.surfaceContainerLow, 20, 0)
+
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(14), dp(12), dp(14))
+            isClickable = true
+            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
+            setOnClickListener { toggle(key, notifs) }
+        }
+        if (isChannel) {
+            head.setOnLongClickListener { openChannelSetting(ch.id); true }
+            head.isLongClickable = true
+        }
+        val dim = ch.deleted || ch.imp == 0
+        val name = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id.ifEmpty { "无类别通知" }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(text(name, if (dim) c.onSurfaceVariant else c.onSurface, 17f, true))
+        col.addView(text(descOf(ch.imp, ch.deleted), c.onSurfaceVariant, 13f).apply { setPadding(0, dp(3), dp(0), 0) })
+        head.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        if (notifs.isNotEmpty()) {
+            head.addView(tag("${notifs.size} 条", c.primary, c.isDark),
+                lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
+        }
+        if (hidden) head.addView(tag("已隐藏", TAG_GRAY, c.isDark),
+            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(2) })
+        head.addView(text(if (isOpen) "⌄" else "›", c.onSurfaceVariant, 18f).apply { setPadding(dp(8), 0, dp(4), 0) })
+        cd.addView(head)
+
+        if (isOpen && notifs.isNotEmpty()) {
+            val div = View(this).apply {
+                setBackgroundColor(tint(c.outlineVariant, 0.55f))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                    marginStart = dp(18)
+                    marginEnd = dp(18)
+                }
+            }
+            cd.addView(div)
+            notifs.forEach { n ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(18), dp(12), dp(16), dp(12))
+                    isClickable = true
+                    background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
+                    setOnClickListener { notifActions(n, c) { forceRefresh() } }
+                }
+                val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                r.addView(text(if (n.title.isEmpty()) "(无标题)" else n.title, c.onSurface, 15f, true),
+                    lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                r.addView(text(n.time, c.onSurfaceVariant, 12f))
+                row.addView(r)
+                if (n.text.isNotEmpty()) {
+                    row.addView(text(n.text, c.onSurfaceVariant, 13f).apply { setPadding(0, dp(3), 0, 0) })
+                }
+                cd.addView(row)
+            }
+        }
+        return cd
+    }
+
+    private fun toggle(key: String, notifs: List<ListenerService.Item>) {
+        if (expanded.contains(key)) {
+            expanded.remove(key)
+            forceRefresh()
+            return
+        }
+        if (notifs.isEmpty()) {
+            toast("这个类别下当前没有通知")
+            return
+        }
+        expanded.add(key)
+        forceRefresh()
+    }
+
+    /** 和系统「类别」副标题一致：横幅, 锁屏, 铃声 / 锁屏, 铃声 / 静默通知 */
+    private fun descOf(imp: Int, deleted: Boolean): String = when {
+        deleted || imp == 0 -> "已关闭"
+        imp >= 4 -> "横幅, 锁屏, 铃声"
+        imp == 3 -> "锁屏, 铃声"
+        else -> "静默通知"
+    }
+
+    private fun openAppNotificationSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, pkg))
+        } catch (t: Throwable) { toast("打不开设置: $t") }
+    }
+
+    private fun openChannelSetting(id: String) {
+        if (id.isEmpty()) return
+        try {
+            startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, id))
+        } catch (t: Throwable) { toast("打不开: $t") }
+    }
+
+    private fun toast(s: String) {
+        Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    }
+}
