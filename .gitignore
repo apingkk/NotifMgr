@@ -4,6 +4,8 @@ build/
 *.idsig
 .shizuku/
 .debug.keystore
+*.keystore
+*.jks
 
 # IDE / 系统
 .idea/

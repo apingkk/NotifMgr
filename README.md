@@ -46,7 +46,31 @@
 首次启动会弹窗选择权限方式；之后可在顶栏胶囊或 ⋮ → 设置 里修改。
 授予「通知使用权」：系统设置 → 通知与状态栏 → 通知使用权 → 找到「通知管理器」开启（部分 ROM 需先在应用信息右上角 ⋮ 里打开「允许受限制的设置」）。
 
-> 安装包用调试密钥签名（`debug.keystore`），仅供自用与测试；如需长期升级，请自备签名后重新编译。
+> 安装包用调试密钥签名（`debug.keystore`），仅供自用与测试；如需长期升级，请自备签名后重新编译（见下「签名」）。
+
+## 签名（自备 keystore）
+
+仓库和 Release 里的 APK 用的是调试密钥，只能用来试。想长期使用 / 让用户能覆盖升级，就生成自己的签名：
+
+```sh
+# 1. 生成 keystore（JDK 9+ 默认 PKCS12，-storepass 和 -keypass 必须相同）
+keytool -genkeypair -v -keystore notifmgr.jks -alias notifmgr \
+  -keyalg RSA -keysize 4096 -validity 10000 \
+  -storepass '你的口令' -keypass '你的口令' \
+  -dname "CN=你的名字, O=NotifMgr, C=CN"
+
+# 2. 用这个 keystore 构建（口令传给 build.sh）
+KS=./notifmgr.jks KS_PASS='你的口令' KS_KEY_PASS='你的口令' KS_ALIAS=notifmgr \
+  OUT=NotifMgr-release.apk sh build.sh
+
+# 3. 检查签名（可选）
+java -jar $SDK/build-tools/<版本>/lib/apksigner.jar verify --print-certs NotifMgr-release.apk
+```
+
+- **keystore 和口令一定要备份**：丢了以后没法用同一个签名发布新版本，用户只能卸载重装（数据全丢）。
+- **keystore 不要提交到仓库**（`.gitignore` 已排除 `*.jks` / `*.keystore`），也别发给别人。
+- 从调试签名换成自己的签名后，**已安装的旧版必须先卸载**（签名不同不能覆盖安装），卸载会清空已隐藏规则等数据。
+- `build.sh` 默认用 `androiddebugkey` / 口令 `android`；换成自己的 keystore 时记得把 `KS_PASS` `KS_KEY_PASS` `KS_ALIAS` 一起传。
 
 ## 工作原理
 
@@ -82,7 +106,7 @@ SDK=~/Android/Sdk KOTLIN=~/kotlinc SHIZUKU=./.shizuku sh build.sh
 # 产物：./NotifMgr-debug.apk
 ```
 
-`build.sh` 可用环境变量：`SDK` `AJ` `TOOLS` `D8` `SIGNER` `KOTLIN` `SHIZUKU` `KS` `OUT`。
+`build.sh` 可用环境变量：`SDK` `AJ` `TOOLS` `D8` `SIGNER` `KOTLIN` `SHIZUKU` `KS` `KS_PASS` `KS_KEY_PASS` `KS_ALIAS` `OUT`。
 
 ## 目录结构
 

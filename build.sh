@@ -7,7 +7,16 @@
 #           build-tools 里的 aapt2 / zipalign / lib/d8.jar / lib/apksigner.jar
 #   KOTLIN  kotlinc 解压目录（含 bin/kotlinc 与 lib/kotlin-stdlib.jar；开发时用 2.5.0）
 #   SHIZUKU 存放 Shizuku API classes.jar 的目录（先跑 tools/get-shizuku-jars.sh 下载）
-#   KS      签名 keystore（默认 ~/.android/debug.keystore，口令 android，别名 androiddebugkey）
+#   KS        签名 keystore（默认自动探测 debug.keystore；自备签名时指定自己的 .jks）
+#   KS_PASS   keystore 口令（默认 android，仅 debug keystore 用）
+#   KS_KEY_PASS  私钥口令（默认与 KS_PASS 相同；PKCS12 的 .jks 两者相同）
+#   KS_ALIAS  密钥别名（默认 androiddebugkey）
+#   OUT       输出 APK 路径（默认 ./NotifMgr-debug.apk）
+#
+# 自备签名（推荐）：
+#   keytool -genkeypair -keystore notifmgr.jks -alias notifmgr \
+#     -keyalg RSA -keysize 4096 -validity 10000 -storepass 你的口令 -keypass 你的口令
+#   KS=./notifmgr.jks KS_PASS=你的口令 KS_KEY_PASS=你的口令 KS_ALIAS=notifmgr sh build.sh
 #
 # 示例：
 #   SDK=~/Android/Sdk KOTLIN=~/kotlinc SHIZUKU=./.shizuku sh build.sh
@@ -78,6 +87,9 @@ if [ -z "$KS" ] || [ ! -f "$KS" ]; then
       -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
   fi
 fi
+KS_PASS=${KS_PASS:-android}
+KS_KEY_PASS=${KS_KEY_PASS:-$KS_PASS}
+KS_ALIAS=${KS_ALIAS:-androiddebugkey}
 
 # ---------- 构建 ----------
 rm -rf build && mkdir -p build/gen build/classes build/dex
@@ -115,8 +127,8 @@ echo "[7/8] zipalign"
 
 echo "[8/8] apksigner"
 OUT=${OUT:-$ROOT/NotifMgr-debug.apk}
-java -jar "$SIGNER" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
-  --ks-key-alias androiddebugkey --v1-signing-enabled true --v2-signing-enabled true \
+java -jar "$SIGNER" sign --ks "$KS" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_KEY_PASS" \
+  --ks-key-alias "$KS_ALIAS" --v1-signing-enabled true --v2-signing-enabled true \
   --v3-signing-enabled true --out "$OUT" build/aligned.apk
 java -jar "$SIGNER" verify --verbose --print-certs "$OUT" | head -8
 "$AAPT2" dump badging "$OUT" | head -4
