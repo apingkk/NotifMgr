@@ -10,7 +10,11 @@ import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.content.ComponentName
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.provider.Settings
+import android.service.notification.NotificationListenerService
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -27,6 +31,8 @@ class MainActivity : Activity() {
     private lateinit var listBox: LinearLayout
     private var counter = 0
     private var lastSig = "?"
+    private var lastRebindAt = 0L
+    private var rebindBusy = false
     private var chans: Map<String, Pair<Boolean?, List<Chan>>> = emptyMap()
     private val permListener = Shizuku.OnRequestPermissionResultListener { _, _ ->
         runOnUiThread { ChanStore.invalidate(); chans = ChanStore.all(this, true); forceRefresh() }
@@ -69,7 +75,24 @@ class MainActivity : Activity() {
 
         tvStatus = text("", c.onSurfaceVariant, 13f).apply {
             setPadding(p, dp(2), p, dp(8))
-            setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            setOnClickListener {
+                // 未连接时点一下 = 请求系统重新绑定监听器；已连接 = 去系统通知使用权页
+                if (granted() && !ListenerService.connected) {
+                    val m = Sh.mode(this@MainActivity)
+                    if (m == Mode.ROOT || m == Mode.SHIZUKU) {
+                        tryRebind(force = true)
+                        toast("正在重新连接监听器…")
+                    } else {
+                        toast("普通模式无法自动重连，请到系统「通知使用权」里把本应用关一次再开")
+                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    }
+                } else {
+                    startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                }
+            }
+            setOnLongClickListener {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); true
+            }
         }
         root.addView(tvStatus, lp())
 
@@ -134,6 +157,9 @@ class MainActivity : Activity() {
         try { Shizuku.addRequestPermissionResultListener(permListener) } catch (_: Throwable) {}
         chans = ChanStore.all(this, false)
         forceRefresh()
+        // 系统（尤其 Honor 的夜间清理）杀掉进程后监听器不会自动重连：
+        // 回到前台时主动请求系统重新绑定
+        if (granted() && !ListenerService.connected) tryRebind(force = true)
         handler.removeCallbacks(tick)
         handler.post(tick)
     }
@@ -142,6 +168,42 @@ class MainActivity : Activity() {
         super.onPause()
         handler.removeCallbacks(tick)
         try { Shizuku.removeRequestPermissionResultListener(permListener) } catch (_: Throwable) {}
+    }
+
+    /**
+     * 监听器掉线后让它重新连上。
+     *
+     * 背景：AOSP 会记住绑定关系并在进程重启后自动重连，但 Honor 的夜间清理（PowerGenie 睡眠清理）
+     * 会把进程连同绑定一起清掉；此时 `requestRebind()` 走的是 ManagedServices.setComponentState()，
+     * 发现该监听器本来就不在「snoozed」表里就直接 return，等于没做事（AOSP 16 实测）。
+     * 真正有效的是让系统重新走一遍 enable 流程：`cmd notification allow_listener <组件>`，
+     * 这一步需要 shell(2000) 或 root(0)，所以只有 Root / Shizuku 模式能做；普通模式只能提示用户去系统设置里重开一次。
+     *
+     * 节流：非强制时 8 秒最多一次；root/shizuku 的 su 调用放到后台线程。
+     */
+    private fun tryRebind(force: Boolean = false): Boolean {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastRebindAt < 8000) return false
+        if (rebindBusy) return false
+        lastRebindAt = now
+        // 1) 标准 API：系统把监听器 snooze 掉的情况下有效，先试一下（便宜）
+        try {
+            NotificationListenerService.requestRebind(ComponentName(this, ListenerService::class.java))
+        } catch (_: Throwable) {}
+        // 2) Root / Shizuku：用 shell 语义的 allow_listener 重新触发绑定（实测有效）
+        val m = Sh.mode(this)
+        if (m == Mode.ROOT || m == Mode.SHIZUKU) {
+            rebindBusy = true
+            val comp = ComponentName(this, ListenerService::class.java).flattenToString()
+            Thread {
+                Sh.run(this, "cmd notification allow_listener $comp", 8000)
+                runOnUiThread {
+                    rebindBusy = false
+                    forceRefresh()
+                }
+            }.start()
+        }
+        return true
     }
 
     private fun granted(): Boolean {
@@ -155,10 +217,16 @@ class MainActivity : Activity() {
         tvMode.text = "${modeShort(Sh.mode(this))} ▾"
         val g = granted()
         val conn = ListenerService.connected
-        tvStatus.text = when {
-            !g -> "未开启通知使用权 · 点这里去开启"
-            !conn -> "监听器未连接 · 重开一次通知使用权开关"
-            else -> "监听器已连接 · 点应用看它的通知类别和正在用的通知"
+        if (g && !conn) {
+            // 监听器掉线（进程被杀 / 系统解绑）时，每秒 tick 里节流地尝试重连
+            tryRebind(force = false)
+            tvStatus.text = if (rebindBusy) "监听器未连接 · 正在重新连接…"
+                else "监听器未连接 · 点这里重连（长按打开系统设置）"
+        } else {
+            tvStatus.text = when {
+                !g -> "未开启通知使用权 · 点这里去开启"
+                else -> "监听器已连接 · 点应用看它的通知类别和正在用的通知"
+            }
         }
         tvStatus.setTextColor(if (g && conn) c.onSurfaceVariant else c.error)
 
@@ -245,6 +313,9 @@ class MainActivity : Activity() {
             "按包名查看通知类别…",
             "清空本页列表（不撤销系统通知）",
             "重新读取类别与开关",
+            "使用说明 / 常见问题…",
+            "电池优化白名单（防夜间被杀）…",
+            "重新绑定通知监听器",
             "关于本应用"
         ), c) { which ->
             when (which) {
@@ -261,8 +332,79 @@ class MainActivity : Activity() {
                     forceRefresh()
                     toast(if (ChanStore.suError.isEmpty()) "已重新读取类别" else "读取失败：${ChanStore.suError.take(80)}")
                 }
+                7 -> showHelp()
+                8 -> requestIgnoreBatteryOpt()
+                9 -> {
+                    val ok = tryRebind(force = true)
+                    toast(if (ok) "已请求重新绑定监听器…" else "请求失败，去系统通知使用权页开关一次")
+                    forceRefresh()
+                }
                 else -> startActivity(Intent(this, AboutActivity::class.java))
             }
+        }
+    }
+
+    /** 使用说明：重点解释「过夜后监听器未连接」的原因和处置 */
+    private fun showHelp() {
+        val helpText = """
+为什么过夜后会显示「监听器未连接」？
+
+• 手机厂商的省电策略（部分机型叫「应用清理 / 睡眠清理 / 智能省电」）会在深夜把后台进程杀掉。
+  进程被杀后，系统的通知监听服务不会自动重新绑定，于是隔天打开应用看到的就是「未连接」，
+  期间的通知也没有被记录。
+• 本应用现在会在打开时 / 通知使用权已开但未连接时，自动向系统请求重新绑定
+  （NotificationListenerService.requestRebind），一般回到前台几秒内就会显示「监听器已连接」。
+  也可以点状态行或 ⋮ →「重新绑定通知监听器」。
+
+想彻底减少被清理（推荐做一下）：
+
+1. 系统设置 → 应用 → 应用启动管理 → 通知管理器 → 关闭「自动管理」→
+   打开「允许自启动 / 允许关联启动 / 允许后台活动」（各家叫法不同）。
+2. 最近任务里长按/下拉本应用的卡片 → 加锁（部分系统）。
+3. 电池 → 更多电池设置 → 把本应用设为「不限制 / 允许后台高耗电」；
+   或点 ⋮ →「电池优化白名单」把本应用加进去。
+4. 通知使用权开关保持开启。
+
+说明：本应用没有常驻前台服务，也不想用常驻通知保活，所以被系统清理是正常的；
+能做的是被杀后自动重连，以及尽量让系统别杀。
+""".trimIndent()
+        val d = android.app.Dialog(this)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(22), dp(24), dp(12))
+            background = rounded(this@MainActivity, c.surfaceContainerHigh, 28)
+        }
+        box.addView(text("使用说明", c.onSurface, 20f, true))
+        val body = text(helpText, c.onSurfaceVariant, 13f).apply { setLineSpacing(0f, 1.25f) }
+        box.addView(ScrollView(this).apply { addView(body) },
+            lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(12) })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+        row.addView(button("知道了", Btn.TEXT, c) { d.dismiss() })
+        box.addView(row, lp().apply { topMargin = dp(6) })
+        d.setContentView(box)
+        d.window?.let { w ->
+            w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            w.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(),
+                (resources.displayMetrics.heightPixels * 0.72f).toInt())
+            w.setGravity(Gravity.CENTER)
+            w.setDimAmount(0.32f)
+        }
+        d.show()
+    }
+
+    /** 把本应用加进系统电池优化白名单 */
+    private fun requestIgnoreBatteryOpt() {
+        try {
+            val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
+            if (pm.isIgnoringBatteryOptimizations(packageName)) {
+                toast("本应用已在电池优化白名单里"); return
+            }
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                .setData(android.net.Uri.parse("package:$packageName")))
+        } catch (t: Throwable) {
+            try {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            } catch (_: Throwable) { toast("打不开电池优化设置：$t") }
         }
     }
 

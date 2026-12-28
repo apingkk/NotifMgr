@@ -1,6 +1,7 @@
 package com.eta.notifmgr
 
 import android.app.Notification
+import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -23,6 +24,7 @@ class ListenerService : NotificationListenerService() {
 
         @JvmField @Volatile var connected = false
         @JvmField @Volatile var instance: ListenerService? = null
+        private var lastRetryAt = 0L
 
         /** 当前还在通知栏里的通知（posted 进、removed 出） */
         @Synchronized
@@ -130,6 +132,19 @@ class ListenerService : NotificationListenerService() {
         connected = false
         if (instance === this) instance = null
         Log.i(TAG, "listener disconnected")
+        // 掉线后（进程还活着的情况）在后台尝试让系统重新绑一下：
+        // AOSP 的 requestRebind() 在「本来就没被 snooze」时是空操作，
+        // 真正有效的是走 shell 语义的 `cmd notification allow_listener`（需要 Root / Shizuku）。
+        try {
+            val m = Sh.mode(this)
+            val now = System.currentTimeMillis()
+            if ((m == Mode.ROOT || m == Mode.SHIZUKU) && now - lastRetryAt > 15000) {
+                lastRetryAt = now
+                val comp = ComponentName(this, ListenerService::class.java).flattenToString()
+                val app = applicationContext
+                Thread { Sh.run(app, "cmd notification allow_listener $comp", 8000) }.start()
+            }
+        } catch (_: Throwable) { }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?, rankingMap: RankingMap?) {

@@ -77,6 +77,22 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 ## 数据与坑（实测）
 
+### 通知监听器掉线（过夜后显示「监听器未连接」）
+- 现象：夜里进程被系统清理（本机 Honor 日志 `CollectDataProc: getLastKilledReason ... iAwayF[PowerGenie sleep clean]`），
+  绑定也一起没了（`dumpsys activity services com.eta.notifmgr` 为空），早上打开应用看到未连接、期间通知也没记录。
+- ⚠ `NotificationListenerService.requestRebind()` **没用**：它走 `requestBindListener` →
+  `ManagedServices.setComponentState(enabled=true)`，而该方法开头 `previous = !mSnoozing.contains(...); if (previous == enabled) return`，
+  监听器本来就没被 snooze → 直接 return。
+- 有效做法：用 shell 语义重新 enable —— `cmd notification allow_listener com.eta.notifmgr/com.eta.notifmgr.ListenerService`
+  （已授权状态下再调一次也会重新 bind，实测 1 秒内回到 Live list；`disallow`+`allow` 也行但没必要）。
+  需要 uid 0 或 shell(2000)：Root / Shizuku 模式才可；普通模式只能提示去系统「通知使用权」开关一次。
+- 实现：`MainActivity.tryRebind()`（节流 8s，后台线程 `Sh.run`），调用点：onResume（未连接时）、每秒 tick 的 refresh、状态行点击、⋮ →「重新绑定通知监听器」；
+  `ListenerService.onListenerDisconnected()` 里也兜底一次（15s 节流，进程还活着的情况）。
+- 状态行文案：未连接时「监听器未连接 · 点这里重连（长按打开系统设置）」/ 正在重连「正在重新连接…」。
+- 另外：⋮ 菜单新增「使用说明 / 常见问题…」（原生 Dialog 展示，解释被杀原因 & 系统侧保活设置）和「电池优化白名单…」
+  （`Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`，manifest 已加 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 权限）。
+- 想减少被杀只能靠系统侧：Honor「设置 → 应用 → 应用启动管理」关掉自动管理、开允许自启动/关联启动/后台活动；最近任务锁定；电池设为不限制。app 没有前台服务，不保活。
+
 ### 通知
 - 重要度来自 `RankingMap`（`onNotificationPosted(sbn, rankingMap)` / `currentRanking`），不需要 root。
 - 类别全集 + 「允许通知」总开关：`dumpsys notification --noredact`（root / Shizuku）。
