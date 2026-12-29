@@ -113,11 +113,11 @@ class SettingsActivity : Activity() {
         content.removeAllViews()
         val cur = Sh.mode(this)
 
+        group("外观", "look") { sectionAppearance() }
         group("权限方式", "mode") { sectionMode(cur) }
         group("状态自检" + if (checkBusy) "（检查中…）" else "", "check") { sectionCheck() }
         group("已延时（${Snoozed.all(this).size}）", "snoozed") { sectionSnoozed() }
         group("已隐藏（${Hidden.all(this).size}）", "hidden") { sectionHidden() }
-        group("外观", "look") { sectionAppearance() }
         group("其它", "other") { sectionOther(cur) }
     }
 
@@ -145,38 +145,32 @@ class SettingsActivity : Activity() {
     private fun sectionMode(cur: Mode?) {
         val seg = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(6), dp(6), dp(6), dp(6))
-            background = rounded(this@SettingsActivity, c.surfaceContainerLow, 18)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = rounded(this@SettingsActivity, c.surfaceContainerLow, 14)
         }
         Mode.values().forEach { m ->
             val sel = cur == m
             val cell = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(6), dp(12), dp(6), dp(12))
+                setPadding(dp(4), dp(8), dp(4), dp(8))
                 isClickable = true
                 background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)),
-                    if (sel) rounded(this@SettingsActivity, tint(c.primary, 0.14f), 14) else null, null)
+                    if (sel) rounded(this@SettingsActivity, tint(c.primary, 0.12f), 11) else null, null)
                 setOnClickListener { select(m) }
             }
-            cell.addView(text(m.short, if (sel) c.primary else c.onSurface, 15f, sel)
+            cell.addView(text(m.short, if (sel) c.primary else c.onSurfaceVariant, 13.5f, sel)
                 .apply { gravity = Gravity.CENTER_HORIZONTAL })
-            if (sel) {
-                cell.addView(View(this).apply {
-                    background = rounded(this@SettingsActivity, c.primary, 1)
-                    layoutParams = LinearLayout.LayoutParams(dp(16), dp(2)).apply { topMargin = dp(6) }
-                })
-            }
             seg.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(3); marginEnd = dp(3)
+                marginStart = dp(2); marginEnd = dp(2)
             })
         }
-        content.addView(seg, lp().apply { topMargin = dp(8) })
+        content.addView(seg, lp().apply { topMargin = dp(4) })
 
         // 所选方式的说明
         val now = Mode.values().firstOrNull { it == cur }
         content.addView(text(now?.desc ?: "还没选过权限方式", c.onSurfaceVariant, 12.5f)
-            .apply { setPadding(dp(6), dp(10), dp(6), 0) })
+            .apply { setPadding(dp(6), dp(8), dp(6), 0) })
 
         val status = Sh.status(this)
         val st = text(status, if (cur == Mode.NORMAL || status.startsWith("可用")) c.onSurfaceVariant else c.error, 13f)

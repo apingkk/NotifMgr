@@ -194,10 +194,10 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 ### UI 约定
 - 顶栏 `Root ▾` / `▶ 运行` 是两个 `pill()` 淡色描边胶囊（tint(primary, 0.08) 底 + 0.26 描边），不要改回实心 primaryContainer。
   点权限胶囊不弹大对话框，而是 `Ui.smallMenuAt(x, y, c, header, entries)` 贴着手指位置的小菜单（`MainActivity` 用 `tvMode.setOnTouchListener` 记 `modeTapX/Y`，`SmallEntry(label, checked, onClick)`，宽 180dp / 圆角 20）。首次启动仍用 `optionsDialog`（只列 普通 / Shizuku / Root 三行，说明放 desc）。
-- 底部导航（参考 KernelSU）：`bottomNav(c, current) { switchTab(it) }` 加在三个一级页面 root 的最后（ScrollView 之后）。
-  **小号居中胶囊**：外层 wrap `gravity=CENTER_HORIZONTAL`，胶囊 `wrap_content`（不加 weight）、
-  `rounded(c.surfaceContainer, 26, tint(outlineVariant,.55), 1)` + `elevation 3dp`；
-  每项竖排 图标 20dp + 10.5sp 文字（`Tab.label` 通知/运行/设置），`minimumWidth 68dp`，选中项 `rounded(tint(primary,.12), 18)` + primary 色。
+- 底部导航（参考 KernelSU 的**整条式**）：`bottomNav(c, current) { switchTab(it) }` 加在三个一级页面 root 的最后（ScrollView 之后）。
+  外层 wrap padding 12/4/12/8；条 `MATCH_PARENT` 宽，`rounded(c.surfaceContainerHigh, 30, tint(outlineVariant,.45), 1)` + `elevation 6dp` + 内 padding 6dp；
+  每项 `weight=1` 三等分，竖排 图标 22dp + 11sp 文字；**选中项 = `rounded(c.surfaceContainerLowest, 24)` 圆角高亮块**（浅色下是白块、深色下是深块），图标/文字 primary；
+  未选中 onSurfaceVariant。（v1.1.1 起改成整条；之前的「小号居中胶囊」被用户嫌丑已废弃）
   **坑**：竖排 LinearLayout 里 `addView(view)` 默认宽 = MATCH_PARENT，会把胶囊撑满屏、把文字压成单字；
   胶囊、每项的 item、文字都要显式 `LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)`。
 - 上滑隐藏导航：`NavHider(nav)`（`BottomNav.kt`）+ 各页 ScrollView 的 `setOnScrollChangeListener { _,_,y,_,old -> hider.onScroll(y, old) }`。
@@ -205,13 +205,16 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 下拉刷新：`androidx.swiperefreshlayout:swiperefreshlayout:1.2.0`（新增依赖）。**只加在 MainActivity 和 RunningActivity**（Settings 不加）。
   Main 的 `swRefresh` 回调里 Thread 跑 `ChanStore.all(this, true)` 再 `runOnUiThread { forceRefresh(); isRefreshing=false }`；
   Running 的回调是 `loadNow(true)`，完成/失败分支都要 `swRefresh?.isRefreshing = false`。
-- 设置页「权限方式」是三格分段选择器（`sectionMode`：`surfaceContainerLow` 圆角条里 3 个等宽 cell，选中 `tint(primary,.14)` + primary 字 + 2dp primary 下划线），
+- 设置页「权限方式」是三格分段选择器（`sectionMode`：`surfaceContainerLow` 圆角 14 条 + 4dp 内边距，3 个等宽 cell 垂直 padding 8dp，取 13.5sp；
+  选中 `tint(primary,.12)` 圆角 11 + primary 字，去掉下划线——v1.1.1 用户嫌原来的分段框太大太突兀，缩小了），
   下面一行是所选模式的 `desc` + `Sh.status()`。不再是三行单选。
+- 设置页分组顺序（v1.1.1 起）：**外观 → 权限方式 → 状态自检 → 已延时(N) → 已隐藏(N) → 其它**（外观置顶是用户要求）。
 - 设置 / 关于的标题一律 3–5 个字（**用户规则**）：组标题「权限方式 / 状态自检 / 已延时（N）/ 已隐藏（N）/ 外观 / 其它」，
   行标题「通知使用权 / 重读类别 / 导出日志 / 关于」，关于页「版本 / 简介 / 制作 / 依赖 / 权限 / 许可 / 源码」。别再写「打开系统通知使用权设置」这种 6–8 字的长标题。
   `switchTab`：`startActivity(FLAG_ACTIVITY_NO_ANIMATION)` + `overridePendingTransition(0,0)` + `finish()` —— 一级页面**不叠返回栈**，任一 tab 按返回直接回桌面。
   三个一级页面用同款 `pageHeader(c, title, actions)`（26sp 标题 + ⟳），**不再有返回箭头**；运行中 / 设置已从 ☰ 菜单和「▶ 运行」胶囊里移除（避免重复入口）。
 - 首页右上角菜单按钮是圆形淡底的 `roundIconBtn(c, R.drawable.ic_menu_hamburger) {}`（38dp，`surfaceContainerHigh` 圆底 + onSurfaceVariant 图标，替代原来的 `⋮` 字符）。
+  **v1.1.1 起顶栏只剩 标题 + ☰**：`Root ▾` 权限胶囊和 `⟳` 都删了（权限方式改在 设置 → 权限方式；刷新走下拉刷新 / ☰「重读类别」）。`tvMode` / `showModePicker` / `pickMode` / `iconBtn` / `modeShort` 已删。
   `menuPopup` 的宽度按最长一项的文字量测出来（dp(8+8+16+16+22+14) + 最长文字宽 + 有勾选时 30dp），不再固定 66% 屏宽。
   点开的菜单是右上角悬浮卡片：`Ui.kt` 的 `menuPopup(anchor, c, entries)`（Dialog + Gravity.TOP or END，宽 min(280dp, 66% 屏)，圆角 24，每项 `MenuEntry(icon, label, checked?, onClick)`，图标是 `res/drawable/ic_menu_*.xml` 矢量）。新增菜单项 = 加一个 ic_menu 图标 + 一条 MenuEntry。
   菜单文案要短（通知使用权 / 测试通知 / 按包名查看 / 重读类别 / 重绑监听器 / 电池优化 / 清空列表 / 使用说明 / 关于），别写长句。

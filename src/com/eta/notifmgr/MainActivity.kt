@@ -28,14 +28,11 @@ import rikka.shizuku.Shizuku
 class MainActivity : Activity() {
     private lateinit var c: M3
     private lateinit var tvStatus: TextView
-    private lateinit var tvMode: TextView
     private lateinit var listBox: LinearLayout
     private var counter = 0
     private var lastSig = "?"
     private var lastRebindAt = 0L
     private var rebindBusy = false
-    private var modeTapX = 0f
-    private var modeTapY = 0f
     private var chans: Map<String, Pair<Boolean?, List<Chan>>> = emptyMap()
     /** 当前主题指纹，用来发现配色被改了 */
     private var themeKey0 = ""
@@ -71,17 +68,7 @@ class MainActivity : Activity() {
             setPadding(p, dp(14), dp(8), dp(2))
         }
         head.addView(text("通知管理", c.onSurface, 26f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        // 权限方式：点一下展开选择（普通 / Shizuku / Root）
-        tvMode = pill("", c) { showModePicker() }
-        // 记下手指点下的位置，权限菜单跟着这个点弹出
-        tvMode.setOnTouchListener { _, e ->
-            if (e.actionMasked == android.view.MotionEvent.ACTION_UP) {
-                modeTapX = e.rawX; modeTapY = e.rawY
-            }
-            false
-        }
-        head.addView(tvMode, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
-        head.addView(iconBtn("⟳") { chans = ChanStore.all(this, true); forceRefresh() })
+        // 权限方式在 设置 → 权限方式 里改；刷新用下拉刷新
         head.addView(roundIconBtn(c, R.drawable.ic_menu_hamburger) { v -> showMenu(v) })
         root.addView(head, lp())
 
@@ -142,35 +129,8 @@ class MainActivity : Activity() {
         if (Sh.mode(this) == null) chooseMode(first = true)
     }
 
-    private fun modeShort(m: Mode?): String = when (m) {
-        Mode.NORMAL -> "普通"
-        Mode.SHIZUKU -> "Shizuku"
-        Mode.ROOT -> "Root"
-        null -> "权限"
-    }
-
-    /** 首次启动选权限方式；以后点顶栏的权限胶囊 / 在 设置 里改 */
+    /** 首次启动选权限方式；以后在 设置 → 权限方式 里改 */
     private fun chooseMode(first: Boolean) = modePicker(first)
-
-    /** 点顶栏权限胶囊：在手指位置弹小号菜单直接切换 */
-    private fun showModePicker() {
-        val cur = Sh.mode(this)
-        val entries = Mode.values().map { m ->
-            SmallEntry(m.short, m == cur) { pickMode(m) }
-        }
-        smallMenuAt(modeTapX, modeTapY, c, "权限方式", entries)
-    }
-
-    private fun pickMode(m: Mode) {
-        val cur = Sh.mode(this)
-        if (m != cur) {
-            val err = Sh.trySetMode(this, m)
-            Diag.d(this, "mode -> ${m.key} err=${err ?: "ok"}")
-            if (err != null) toast(err)
-        }
-        chans = ChanStore.all(this, false)
-        forceRefresh()
-    }
 
     private fun modePicker(first: Boolean) {
         val modes = Mode.values()
@@ -180,7 +140,7 @@ class MainActivity : Activity() {
             "$mark${m.title}"
         }
         optionsDialog(if (first) "选择权限方式" else "权限方式", opts, c,
-            if (first) "以后可在顶栏胶囊或 设置 里切换" else "") { which ->
+            if (first) "以后可在「设置 → 权限方式」里切换" else "") { which ->
             val m = modes[which]
             if (m != cur) {
                 val err = Sh.trySetMode(this, m)
@@ -195,14 +155,6 @@ class MainActivity : Activity() {
             forceRefresh()
         }
     }
-
-    private fun iconBtn(label: String, onClick: (View) -> Unit): TextView =
-        text(label, c.onSurface, 20f).apply {
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-            isClickable = true
-            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
-            setOnClickListener { onClick(it) }
-        }
 
     override fun onResume() {
         super.onResume()
@@ -269,7 +221,6 @@ class MainActivity : Activity() {
     private fun forceRefresh() { lastSig = "?"; refresh() }
 
     private fun refresh() {
-        tvMode.text = "${modeShort(Sh.mode(this))} ▾"
         val g = granted()
         val conn = ListenerService.connected
         if (g && !conn) {
