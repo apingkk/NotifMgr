@@ -1,5 +1,7 @@
 plugins {
     id("com.android.application") version "9.5.3"
+    // Compose 编译器插件：版本必须跟 AGP 9.5.3 内建 Kotlin（2.2.10）一致
+    id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
 }
 
 // 发布签名材料在仓库外：默认 ../NotifMgr-signing，可用 NOTIFMGR_SIGNING_DIR 覆盖
@@ -11,7 +13,9 @@ val hasReleaseKey: Boolean = releaseKs.exists() && releasePwFile.exists()
 
 android {
     namespace = "com.eta.notifmgr"
-    compileSdk = 36
+    // Compose 1.13 / core 1.19 要求 compileSdk >= 37.1（targetSdk 仍是 36）
+    compileSdk = 37
+    compileSdkMinor = 1
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
@@ -59,6 +63,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    buildFeatures {
+        compose = true
+    }
 }
 
 // AGP 9 内建 Kotlin（不再需要 kotlin-android 插件），jvmTarget 跟 compileOptions 默认对齐
@@ -66,6 +74,13 @@ android {
 dependencies {
     // Shizuku API：tools/get-shizuku-jars.sh 下载到 .shizuku/
     implementation(fileTree(".shizuku") { include("*-classes.jar") })
+
+    // Compose Material 3（目前只有 AboutActivity 试点使用）
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.activity:activity-compose:1.13.1")
 }
 
 // 把 release 产物复制到项目根，沿用旧的产物名方便脚本/说明

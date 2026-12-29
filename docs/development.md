@@ -5,9 +5,10 @@
 ## 环境要求
 
 - JDK 17+
-- Android SDK：platform 36（`platforms/android-36/android.jar`）
+- Android SDK：platform 37.1（`platforms/android-37.1/android.jar`）+ build-tools 36.0.0
+  （`compileSdk 37.1` 是 Jetpack Compose 1.13 / core 1.19 的要求；`targetSdk` 仍是 36）
 - Gradle 9.9.4（仓库自带 wrapper `./gradlew`，首次运行会自动下载）
-- Android Gradle Plugin 9.5.3（内建 Kotlin，不需要另外装 kotlinc）
+- Android Gradle Plugin 9.5.3（内建 Kotlin 2.2.10，不需要另外装 kotlinc）
 - 不需要 Android Studio
 
 ## 构建
@@ -26,7 +27,10 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 ```
 
 - 版本号仍然写在 `AndroidManifest.xml`（`android:versionCode` / `android:versionName`）；
-  `minSdk 26` / `targetSdk 36` 写在 `build.gradle.kts`。
+  `minSdk 26` / `targetSdk 36` / `compileSdk 37.1` 写在 `build.gradle.kts`。
+- Compose：`buildFeatures { compose = true }`，插件 `org.jetbrains.kotlin.plugin.compose` 版本必须
+  跟 AGP 内建 Kotlin 一致（当前 2.2.10）；依赖用 `androidx.compose:compose-bom:2026.12.00`。
+  目前只有「关于」页（`AboutActivity`）用 Compose，其余页面仍是原生 View。
 - `build.gradle.kts` 直接把源码目录指到仓库根的 `src/`、`res/`、`AndroidManifest.xml`，
   没有搬目录结构。
 - 在 ARM 设备上构建（Termux / proot）：AGP 默认从 Maven 下载的 aapt2 是 x86_64 二进制，跑不起来。
@@ -40,19 +44,9 @@ android.aapt2FromMavenOverride=/path/to/aapt2
   和 `core-lambda-stubs.jar`、`source.properties`（`Pkg.Revision=36.0.0`），
   少一个 AGP 就报 `Installed Build Tools revision 36.0.0 is corrupted`。
 
-## 旧的手工构建（备用）
+## 旧的手工构建（已移除）
 
-`build.sh` 是不依赖 Gradle 的手工脚本：aapt2 compile → aapt2 link → javac（R.java）→
-kotlinc → d8 → zipalign → apksigner（v1 / v2 / v3）。产物目录是 `build-legacy/`，
-不会清空 Gradle 的 `build/`。它需要 JDK 25 原生的 kotlinc（2.5.0）与 SDK 的 d8 / apksigner：
-
-```sh
-SDK=~/Android/Sdk KOTLIN=~/kotlinc SHIZUKU=./.shizuku sh build.sh
-# 产物：./NotifMgr-debug.apk；发布版见「发布签名」里的 build.sh 示例
-```
-
-可用环境变量：`SDK` `AJ` `TOOLS` `D8` `SIGNER` `KOTLIN` `SHIZUKU` `KS` `KS_PASS` `KS_KEY_PASS` `KS_ALIAS` `OUT`。
-d8 可能提示 kotlin metadata 版本警告，退出码为 0，可忽略。
+`build.sh` 已删除：源码里出现 Compose 之后，不依赖 Gradle 的手工构建拿不到 Compose 的运行库。
 
 ## 发布签名
 
@@ -78,9 +72,6 @@ keytool -genkeypair -v -keystore notifmgr.jks -alias notifmgr \
   -storepass '你的口令' -keypass '你的口令' \
   -dname "CN=你的名字, O=NotifMgr, C=CN"
 ```
-
-旧的手工脚本同样能发布签名（见上节）：
-`KS=./notifmgr.jks KS_PASS='你的口令' KS_KEY_PASS='你的口令' KS_ALIAS=notifmgr OUT=NotifMgr-release.apk sh build.sh`
 
 **重要**：
 
@@ -124,14 +115,13 @@ settings.gradle.kts          # 仓库源（google / mavenCentral）
 gradle.properties            # JVM 参数、AndroidX 开关
 gradlew / gradle/            # Gradle wrapper（9.9.4）
 local.properties             # sdk.dir（不入库，自己建）
-build.sh                     # 旧的手工构建脚本（备用）
 src/com/eta/notifmgr/
   MainActivity.kt            # 通知列表（按应用）
   ChannelsActivity.kt        # 应用通知类别
   RunningActivity.kt         # 正在运行的应用
   SettingsActivity.kt        # 设置（权限方式 / 状态自检 / 已隐藏 / 已延时）
   SelfCheck.kt               # 状态自检
-  AboutActivity.kt           # 关于
+  AboutActivity.kt           # 关于（Compose Material 3）
   ListenerService.kt         # 通知监听
   Actions.kt                 # 关闭 / 延时 / 隐藏 对话框
   Running.kt                 # 运行中应用数据读取
@@ -141,7 +131,8 @@ src/com/eta/notifmgr/
   Snoozed.kt                 # 延时规则
   Diag.kt                    # 操作日志
   LogExport.kt               # 日志导出
-  M3.kt / Ui.kt              # Material 3 配色与控件
+  M3.kt / Ui.kt              # Material 3 配色与原生 View 控件
+  ComposeUi.kt               # Compose 侧公共层（M3 色板 → MaterialTheme）
 res/                         # 图标与字符串
 docs/                        # 文档与截图
 tools/make_screens.py        # 生成界面示意图（Pillow）

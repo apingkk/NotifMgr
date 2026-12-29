@@ -41,21 +41,24 @@ cd /workspace/NotifMgr
 ./gradlew assembleDebug
 ```
 
-- 构建：AGP 9.5.3（内建 Kotlin，不 apply kotlin-android 插件）+ Gradle 9.9.4（`./gradlew` / 本机 `/workspace/apkbuild/gradle-9.9.4/bin/gradle`）。
+- 构建：AGP 9.5.3（内建 Kotlin 2.2.10，不 apply kotlin-android 插件）+ Gradle 9.9.4（`./gradlew` / 本机 `/workspace/apkbuild/gradle-9.9.4/bin/gradle`）
+  + Compose 编译器插件 `org.jetbrains.kotlin.plugin.compose` **2.2.10（必须跟内建 Kotlin 版本一致）**。
   源码/资源目录没搬：`build.gradle.kts` 的 `sourceSets.main` 指到仓库根的 `src/`、`res/`、`AndroidManifest.xml`。
   **坑**：`java.setSrcDirs("src")` 和 `kotlin.setSrcDirs("src")` 两个都要设。只设 java 时 AGP 9 内建 Kotlin 压根不编译 .kt，
   dex 里只有 kotlin-stdlib，装上启动就 `ClassNotFoundException: com.eta.notifmgr.LogProvider`（provider 先崩）。
 - `AndroidManifest.xml` 里**不能有 `package` 属性**（AGP 8+ 强制，改由 `namespace = "com.eta.notifmgr"`）；
-  `minSdk 26` / `targetSdk 36` 在 `build.gradle.kts`；`versionCode` / `versionName` 仍留在 manifest（DSL 不重复设）。
+  `minSdk 26` / `targetSdk 36` / `compileSdk 37` + `compileSdkMinor 1` 在 `build.gradle.kts`；`versionCode` / `versionName` 仍留在 manifest（DSL 不重复设）。
+  `compileSdk 37.1` 是 Compose 1.13.1 / core 1.19 的硬要求（报 "requires ... compile against version 37.1 or later"）。
+- Compose：`buildFeatures { compose = true }` + BOM `androidx.compose:compose-bom:2026.12.00` + `activity-compose 1.13.1`。
+  **目前只有 `AboutActivity` 用 Compose**（`ComposeUi.kt` 把 `M3` 色板映射成 `MaterialTheme` 的 `ColorScheme`，保证与原生 View 页面同色；`M3Theme{}` 包裹）。
+  其余页面仍是 `Ui.kt` 的原生 View。APK 因此从 ~760 KB 涨到 ~9 MB（未开 minify）。
 - 本机（ARM 设备 proot）特有配置（**不入库**）：
-  - `local.properties`：`sdk.dir=/workspace/gradle-sdk`（`platforms/android-36` 软链到 apkbuild/sdk、`build-tools/36.0.0` 软链 armtools 的 aapt2 等）
+  - `local.properties`：`sdk.dir=/workspace/gradle-sdk`（`platforms/android-36` 软链到 apkbuild/sdk、`platforms/android-37.1` 是官方 `platform-37.1_r01.zip` 解出来的、`build-tools/36.0.0` 软链 armtools 的 aapt2 等）
   - `~/.gradle/gradle.properties`：`android.aapt2FromMavenOverride=/workspace/apkbuild/armtools/build-tools/aapt2`（AGP 从 Maven 下的 aapt2 是 x86_64）
   - `/workspace/gradle-sdk/build-tools/36.0.0` 必须有 `core-lambda-stubs.jar`（官方 zip 里拿的），否则报 "Installed Build Tools revision 36.0.0 is corrupted"
 - 首次克隆后若没有 Shizuku classes.jar：`sh tools/get-shizuku-jars.sh`（下载 API 13.1.5 的 4 个 aar 并解出 classes.jar 到 `./.shizuku`；`dependencies` 里用 `fileTree(".shizuku")` 引）。
 - 改版本号：`AndroidManifest.xml` 的 `android:versionCode` / `android:versionName`（`AboutActivity` 的版本信息是从 PackageManager 读的，不用改代码）。
-- 旧的 `build.sh` 仍保留（手工 aapt2+kotlinc+d8，产物目录 `build-legacy/`，不会清 Gradle 的 `build/`），备用；
-  其中 aapt2 link 前会用 sed 临时补 `package` 属性（因为 manifest 已按 AGP 要求去掉了）。
-  d8 会打一堆 "kotlin metadata version 2.5.0 … max 2.0" 的警告，退出码 0，可忽略。
+- 旧的 `build.sh` 已删除（源码引入 Compose 后，手工 kotlinc 构建拿不到 Compose 运行库）。Gradle 是唯一构建方式。
 
 ## 安装 / 换签名后必做
 
@@ -91,7 +94,8 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 | `RunningActivity.kt` | 正在运行的应用（内存卡、过滤、RSS/PSS 切换、懒加载卡片、详情 Dialog、强制停止/杀进程） |
 | `Running.kt` | 运行中数据的读取与解析（dumpsys activity lru / services / ps / smaps_rollup） |
 | `SettingsActivity.kt` | 设置：权限方式单选、已隐藏通知管理、重读类别 |
-| `AboutActivity.kt` | 关于页 |
+| `AboutActivity.kt` | 关于页（Compose Material 3，试点） |
+| `ComposeUi.kt` | Compose 公共层：`M3.toColorScheme()` 把 M3 色板映射成 Compose `ColorScheme`，`M3Theme {}` |
 | `ListenerService.kt` | NotificationListenerService；维护 items（按 key 幂等）、隐藏渠道自动 cancel、`files/listener.log` 调试日志 |
 | `Actions.kt` | 单条通知的操作对话框（关闭当前 / 延时 / 隐藏此类） |
 | `Channels.kt` | `Chan`、`ChanStore`（dumpsys 解析 + 60s 缓存）、`AppMeta`（label/version） |
