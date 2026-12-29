@@ -76,6 +76,8 @@ class SettingsActivity : Activity() {
         body.bottomInsetPadding()
         rootF.addView(body, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // 内容后加会盖住顶栏，把顶栏提到最上层（否则 ⟳ 点不到）
+        header.bringToFront()
         setContentView(rootF)
         m3Window(c)
         refresh()

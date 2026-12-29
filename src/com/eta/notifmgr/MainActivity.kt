@@ -131,6 +131,8 @@ class MainActivity : Activity() {
         sv.setOnScrollChangeListener { _, _, y, _, old -> navHider?.onScroll(y, old) }
         root.addView(body, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // FrameLayout 里后加的子 View 在上层：内容加完要把顶栏提到最上层，否则 ☰ 点不到
+        header.bringToFront()
 
         setContentView(root)
         m3Window(c)

@@ -205,6 +205,8 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   内容区用 `padTopFor(header)` 加顶部 padding（= 顶栏实测高度，顶栏变高会自动跟），底部 padding 固定 84dp（给导航栏让位）。
   `statusBarPadding()` / `bottomInsetPadding()` 都会**冻结 max inset**，沉浸时 inset 变 0 也不跳。
   三个一级页都按这个骨架写（Main 的 header = 标题行 + 状态行；Running / Settings 的 header 就是 `pageHeader()`）。
+  **坑（v1.1.5 修复）**：FrameLayout 里**后加的子 View 在上层**，`body` 在 header 之后 add 会把顶栏盖住 → ☰ / ⟳ 点不到（看得见但没反应）。
+  body 加完后必须 `header.bringToFront()`。
 - 上滑隐藏（v1.1.3 起顶栏也一起藏）：`NavHider(nav, header, this)`，`NavHider(nav, this)`（`BottomNav.kt`）+ 各页 ScrollView 的 `setOnScrollChangeListener { _,_,y,_,old -> hider.onScroll(y, old) }`。
   y>6dp 且 dy>8dp 隐藏：nav translationY=高度+10dp + alpha 0；**header translationY=-header.height + alpha 0**；
   **`WindowInsetsControllerCompat.hide(statusBars)`**（BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE）；三者 180ms。
