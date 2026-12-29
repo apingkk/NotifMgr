@@ -33,6 +33,8 @@ class MainActivity : Activity() {
     private var lastSig = "?"
     private var lastRebindAt = 0L
     private var rebindBusy = false
+    private var modeTapX = 0f
+    private var modeTapY = 0f
     private var chans: Map<String, Pair<Boolean?, List<Chan>>> = emptyMap()
     private val permListener = Shizuku.OnRequestPermissionResultListener { _, _ ->
         runOnUiThread { ChanStore.invalidate(); chans = ChanStore.all(this, true); forceRefresh() }
@@ -65,6 +67,13 @@ class MainActivity : Activity() {
         head.addView(text("通知管理", c.onSurface, 24f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // 权限方式：点一下展开选择（普通 / Shizuku / Root）
         tvMode = pill("", c) { showModePicker() }
+        // 记下手指点下的位置，权限菜单跟着这个点弹出
+        tvMode.setOnTouchListener { _, e ->
+            if (e.actionMasked == android.view.MotionEvent.ACTION_UP) {
+                modeTapX = e.rawX; modeTapY = e.rawY
+            }
+            false
+        }
         head.addView(tvMode, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
         // 「正在运行」快捷入口
         head.addView(pill("▶ 运行", c) { startActivity(Intent(this, RunningActivity::class.java)) },
@@ -120,16 +129,34 @@ class MainActivity : Activity() {
     /** 首次启动选权限方式；以后点顶栏的权限胶囊 / 在 设置 里改 */
     private fun chooseMode(first: Boolean) = modePicker(first)
 
-    private fun showModePicker() = modePicker(false)
+    /** 点顶栏权限胶囊：在手指位置弹小号菜单直接切换 */
+    private fun showModePicker() {
+        val cur = Sh.mode(this)
+        val entries = Mode.values().map { m ->
+            SmallEntry(m.short, m == cur) { pickMode(m) }
+        }
+        smallMenuAt(modeTapX, modeTapY, c, "权限方式", entries)
+    }
+
+    private fun pickMode(m: Mode) {
+        val cur = Sh.mode(this)
+        if (m != cur) {
+            val err = Sh.trySetMode(this, m)
+            if (err != null) toast(err)
+        }
+        chans = ChanStore.all(this, false)
+        forceRefresh()
+    }
 
     private fun modePicker(first: Boolean) {
         val modes = Mode.values()
         val cur = Sh.mode(this)
         val opts = modes.map { m ->
             val mark = if (m == cur) "● " else "○ "
-            "$mark${m.title}\n${m.desc}"
+            "$mark${m.title}"
         }
-        optionsDialog(if (first) "选择权限方式（以后可在 设置 或顶栏切换）" else "切换权限方式", opts, c) { which ->
+        optionsDialog(if (first) "选择权限方式" else "权限方式", opts, c,
+            if (first) "以后可在顶栏胶囊或 设置 里切换" else "") { which ->
             val m = modes[which]
             if (m != cur) {
                 val err = Sh.trySetMode(this, m)
@@ -306,29 +333,29 @@ class MainActivity : Activity() {
 
     private fun showMenu(anchor: View) {
         menuPopup(anchor, c, listOf(
-            MenuEntry(R.drawable.ic_menu_run, "正在运行的应用") { startActivity(Intent(this, RunningActivity::class.java)) },
+            MenuEntry(R.drawable.ic_menu_run, "运行中应用") { startActivity(Intent(this, RunningActivity::class.java)) },
             MenuEntry(R.drawable.ic_menu_tune, "设置") { startActivity(Intent(this, SettingsActivity::class.java)) },
-            MenuEntry(R.drawable.ic_menu_bell, "通知使用权设置") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-            MenuEntry(R.drawable.ic_menu_add, "发一条测试通知") { postTest() },
-            MenuEntry(R.drawable.ic_menu_search, "按包名查看通知类别…") {
+            MenuEntry(R.drawable.ic_menu_bell, "通知使用权") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+            MenuEntry(R.drawable.ic_menu_add, "测试通知") { postTest() },
+            MenuEntry(R.drawable.ic_menu_search, "按包名查看") {
                 inputDialog("输入包名", "如 com.tencent.mm", c) { pk ->
                     startActivity(Intent(this, ChannelsActivity::class.java).putExtra("pkg", pk))
                 }
             },
-            MenuEntry(R.drawable.ic_menu_refresh, "重新读取类别与开关") {
+            MenuEntry(R.drawable.ic_menu_refresh, "重读类别") {
                 chans = ChanStore.all(this, true)
                 forceRefresh()
                 toast(if (ChanStore.suError.isEmpty()) "已重新读取类别" else "读取失败：${ChanStore.suError.take(80)}")
             },
-            MenuEntry(R.drawable.ic_menu_link, "重新绑定通知监听器") {
+            MenuEntry(R.drawable.ic_menu_link, "重绑监听器") {
                 val ok = tryRebind(force = true)
                 toast(if (ok) "正在重新连接监听器…" else "请求失败，去系统通知使用权页开关一次")
                 forceRefresh()
             },
-            MenuEntry(R.drawable.ic_menu_battery, "电池优化白名单") { requestIgnoreBatteryOpt() },
-            MenuEntry(R.drawable.ic_menu_trash, "清空本页列表") { ListenerService.clear(); forceRefresh() },
-            MenuEntry(R.drawable.ic_menu_help, "使用说明 / 常见问题") { showHelp() },
-            MenuEntry(R.drawable.ic_menu_info, "关于本应用") { startActivity(Intent(this, AboutActivity::class.java)) },
+            MenuEntry(R.drawable.ic_menu_battery, "电池优化") { requestIgnoreBatteryOpt() },
+            MenuEntry(R.drawable.ic_menu_trash, "清空列表") { ListenerService.clear(); forceRefresh() },
+            MenuEntry(R.drawable.ic_menu_help, "使用说明") { showHelp() },
+            MenuEntry(R.drawable.ic_menu_info, "关于") { startActivity(Intent(this, AboutActivity::class.java)) },
         ))
     }
 

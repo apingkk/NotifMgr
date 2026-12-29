@@ -103,26 +103,13 @@ class RunningActivity : Activity() {
         content.addView(text("内存：卡片里是系统 RAM 统计。RSS 来自 ps，含共享页，通常偏大；PSS 来自 /proc/*/smaps_rollup，按比例分摊共享页，和系统设置里显示的一致。\n刷新：进入本页时自动读取一次，之后点右上 ⟳ 手动刷新。",
             c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(8), dp(4), 0) })
 
-        // ---- 搜索 ----
+        // ---- 搜索 + 内存口径切换（RSS / PSS，放在搜索框右边，给过滤标签腾出整行） ----
         val search = m3Input("搜索应用 / 包名 / 进程", c)
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
             override fun afterTextChanged(s: Editable?) { query = s?.toString() ?: ""; renderList() }
         })
-        content.addView(search, lp().apply { topMargin = dp(12) })
-
-        // ---- 过滤标签 + 内存口径切换（RSS / PSS） ----
-        chipBox = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val hsv = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(chipBox)
-        }
-        val chipRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        chipRow.addView(hsv, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val toggle = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(2), dp(2), dp(2), dp(2))
@@ -130,9 +117,9 @@ class RunningActivity : Activity() {
         }
         fun seg(t: String, pss: Boolean): TextView = TextView(this).apply {
             text = t
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
-            setPadding(dp(12), dp(5), dp(12), dp(5))
+            setPadding(dp(9), dp(5), dp(9), dp(5))
             isClickable = true
             setOnClickListener {
                 if (memPss != pss) {
@@ -148,8 +135,22 @@ class RunningActivity : Activity() {
         chipPss = seg("PSS", true)
         toggle.addView(chipRss)
         toggle.addView(chipPss)
-        chipRow.addView(toggle, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
-        content.addView(chipRow, lp().apply { topMargin = dp(10) })
+        val searchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        searchRow.addView(search, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        searchRow.addView(toggle, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { marginStart = dp(8) })
+        content.addView(searchRow, lp().apply { topMargin = dp(12) })
+
+        // ---- 过滤标签（全部 / 用户 / 系统 带当前数量） ----
+        chipBox = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val hsv = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chipBox)
+        }
+        content.addView(hsv, lp().apply { topMargin = dp(10) })
         buildChips()
         styleToggle()
 
@@ -223,6 +224,7 @@ class RunningActivity : Activity() {
             tvSub.text = ""
             statChips.removeAllViews()
             bar.removeAllViews()
+            buildChips()
             return
         }
         tvHint.visibility = View.GONE
@@ -250,6 +252,7 @@ class RunningActivity : Activity() {
             }
         }
 
+        buildChips()
         if (s.sig == lastSig && !manual) {
             // 列表结构没变：只原地刷一下每张卡片的内存数字
             s.apps.forEach { a -> cardSubs[a.pkg]?.text = subText(a) }
@@ -265,23 +268,41 @@ class RunningActivity : Activity() {
         return "${a.procs.size} 个进程 · ${a.svcs.size} 个服务 · $mem"
     }
 
+    /** 某个过滤标签在当前快照下能匹配多少项 */
+    private fun filterCount(i: Int): Int {
+        val s = snap ?: return 0
+        if (!s.ok) return 0
+        return s.apps.count { matchFilter(it, i) }
+    }
+
+    private fun matchFilter(a: Running.A, i: Int): Boolean = when (i) {
+        1 -> !a.system
+        2 -> a.system
+        3 -> a.svcs.isNotEmpty()
+        4 -> a.kind >= Running.K_CCH
+        else -> true
+    }
+
     private fun buildChips() {
-        val names = arrayOf("全部", "用户", "系统", "有服务", "仅缓存")
+        val names = arrayOf("全部", "用户", "系统", "服务", "缓存")
         chipBox.removeAllViews()
-        names.forEachIndexed { i, s ->
+        names.forEachIndexed { i, raw ->
             val sel = i == filter
+            // 只有「全部 / 用户 / 系统」带数量（跟系统管理器风格一致），后面两个不加避免挤
+            val n = if (i <= 2) filterCount(i) else 0
+            val s = if (n > 0) "$raw ($n)" else raw
             val tv = TextView(this).apply {
                 text = s
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
                 setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
                 setTextColor(if (sel) c.onSecondaryContainer else c.onSurfaceVariant)
-                setPadding(dp(12), dp(6), dp(12), dp(6))
+                setPadding(dp(9), dp(6), dp(9), dp(6))
                 background = if (sel) rounded(this@RunningActivity, c.secondaryContainer, 8)
                 else rounded(this@RunningActivity, Color.TRANSPARENT, 8, c.outline, 1)
                 isClickable = true
                 setOnClickListener { filter = i; buildChips(); renderList() }
             }
-            chipBox.addView(tv, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
+            chipBox.addView(tv, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(5) })
         }
     }
 
@@ -295,14 +316,7 @@ class RunningActivity : Activity() {
         val q = query.trim().lowercase()
         var labelBudget = 0
         val out = s.apps.filter { a ->
-            val okF = when (filter) {
-                1 -> !a.system
-                2 -> a.system
-                3 -> a.svcs.isNotEmpty()
-                4 -> a.kind >= Running.K_CCH
-                else -> true
-            }
-            if (!okF) return@filter false
+            if (!matchFilter(a, filter)) return@filter false
             if (q.isEmpty()) true
             else {
                 var hit = a.pkg.lowercase().contains(q) || a.procs.any { it.name.lowercase().contains(q) }

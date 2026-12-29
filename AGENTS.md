@@ -111,6 +111,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - `ListenerService.cancelVerified(key) { ok, stillThere -> }`：`cancelNotification` 没回执，等 350ms 查 `activeNotifications` 看 key 还在不在。
   **常驻 / 前台服务通知（`FLAG_ONGOING_EVENT`，Item.ongoing）系统会直接拒绝撤销**——实测 Eta 的 `eta_mcp_server_foreground`、android 的 `lsposed_status` 都拒绝。
   被拒时弹两个出路：打开系统类别设置 / `am force-stop` 该应用。延时（`snoozeNotification`）没有回读手段，文案只能说「已请求延时」。
+- 通知操作对话框文案要短：`关闭当前通知` / `延时通知…` / `隐藏此类通知`（或 `取消隐藏此类`）；执行方式不再塞进选项里，改由 `optionsDialog(..., desc)` 在标题下用小灰字说明。
 - 系统包（`android` / `com.android.systemui` / `com.android.settings`）和风险渠道关键词（USB、ACCESSIBILITY、DEVICE_ADMIN、safety_center、
   FOREGROUND_SERVICE、HEAVY_WEIGHT_APP、AlertWindowNotification、VPN、SECURITY、ACCOUNT；见 `Actions.kt` 的 `RISKY_CH`）隐藏前先 `confirmDialog`。
 - 隐藏规则附加信息存在 `hidden` prefs 的 `m:pkg|ch`，值 `createdAt|lastHit|hits|imp|chanName`（chanName 放最后，可含 `|`，`split('|', limit=5)`）。
@@ -133,7 +134,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   - ⚠ `dumpsys meminfo` 在 Honor 上要 6~10 秒；`procrank` 全量 26 秒；awk 多文件读 smaps 会因进程消失报错中断 —— 都别用于轮询。
 - **内存占用大**：`pm.getApplicationLabel/getApplicationIcon` 会把各应用的 APK 资源 mmap 进来（每个 5~14 MB）。所以：`Running.load()` 不预取名字（`A.name` 初始为 pkg），界面 `RunningActivity.displayName()` 按需解析并缓存；列表 `CHUNK=12` 卡片/批懒加载 + 末尾「上滑加载更多」footer + 每批后 `Runtime.gc()`；搜索兜底中文名时每 8 个 gc 一次。别改回「一次解析所有名字」。
 - 刷新策略：进入页面（onResume）自动读一次，之后只手动点 ⟳。没有定时器。
-- 顶栏过滤 chips 与 `RSS|PSS` 分段开关在同一行（`HorizontalScrollView` 包 chips + 右侧固定 toggle），选择存 `cfg` 的 `mem_pss`。
+- 过滤 chips（全部 / 用户 / 系统 / 服务 / 缓存，前三个带 ` (N)` 数量，`filterCount(i)`）单独占一整行（`HorizontalScrollView`）；`RSS|PSS` 分段开关挪到搜索框右侧（同一行），选择存 `cfg` 的 `mem_pss`。chip 字号 12.5sp / padding 9dp，别再放大否则会被裁。
 
 ### 权限方式
 - `Sh.mode(c)` 取 `cfg` 的 `mode`：`normal` / `shizuku` / `root`；`Sh.run(c, cmd)` 按模式执行；`Sh.trySetMode` 会先试（`id -u` 或 Shizuku 权限）再写入，失败返回原因。
@@ -142,7 +143,9 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 ### UI 约定
 - 顶栏 `Root ▾` / `▶ 运行` 是两个 `pill()` 淡色描边胶囊（tint(primary, 0.08) 底 + 0.26 描边），不要改回实心 primaryContainer。
-- ⋮ 菜单是右上角悬浮卡片：`Ui.kt` 的 `menuPopup(anchor, c, entries)`（Dialog + Gravity.TOP or END，宽 min(320dp, 70% 屏)，圆角 26，每项 `MenuEntry(icon, label, checked?, onClick)`，图标是 `res/drawable/ic_menu_*.xml` 矢量）。新增菜单项 = 加一个 ic_menu 图标 + 一条 MenuEntry。
+  点权限胶囊不弹大对话框，而是 `Ui.smallMenuAt(x, y, c, header, entries)` 贴着手指位置的小菜单（`MainActivity` 用 `tvMode.setOnTouchListener` 记 `modeTapX/Y`，`SmallEntry(label, checked, onClick)`，宽 180dp / 圆角 20）。首次启动仍用 `optionsDialog`（只列 普通 / Shizuku / Root 三行，说明放 desc）。
+- ⋮ 菜单是右上角悬浮卡片：`Ui.kt` 的 `menuPopup(anchor, c, entries)`（Dialog + Gravity.TOP or END，宽 min(280dp, 66% 屏)，圆角 24，每项 `MenuEntry(icon, label, checked?, onClick)`，图标是 `res/drawable/ic_menu_*.xml` 矢量）。新增菜单项 = 加一个 ic_menu 图标 + 一条 MenuEntry。
+  菜单文案要短（运行中应用 / 设置 / 通知使用权 / 测试通知 / 按包名查看 / 重读类别 / 重绑监听器 / 电池优化 / 清空列表 / 使用说明 / 关于），别写长句。
 - M3 配色全部来自 `M3.of(ctx)`（Android 12+ 系统动态色，缺的 tone 用 CIELAB 的 L* 插值；否则 M3 baseline）。
 - `m3Window(c)` 必须 `setContentView` 之后调（之前 `insetsController` 为 null）。
 - 竖 LinearLayout 里带 weight 的 ScrollView 必须 `lp(MATCH_PARENT, 0, 1f)`。

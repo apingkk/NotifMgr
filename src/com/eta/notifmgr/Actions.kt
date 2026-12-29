@@ -24,15 +24,13 @@ fun Activity.notifActions(i: ListenerService.Item, c: M3, onChanged: () -> Unit)
     val chId = i.channel
     val hiddenNow = !chId.isNullOrEmpty() && Hidden.contains(this, i.pkg, chId)
     val opts = ArrayList<String>()
-    opts.add("关闭当前通知 · 通知监听撤销")
-    opts.add("延时通知… · 通知监听（系统接管，无回执）")
+    opts.add("关闭当前通知")
+    opts.add("延时通知…")
     if (!chId.isNullOrEmpty()) {
-        opts.add(
-            if (hiddenNow) "取消隐藏此类通知 · 删除本机规则"
-            else "隐藏此类通知 · 保存本机规则，后续同渠道自动撤销"
-        )
+        opts.add(if (hiddenNow) "取消隐藏此类" else "隐藏此类通知")
     }
-    optionsDialog(title, opts, c) { which ->
+    val desc = "关闭 / 延时 = 通知监听撤销（延时无回执）\n隐藏此类 = 本机规则，同渠道后续通知自动撤销"
+    optionsDialog(title, opts, c, desc) { which ->
         when (which) {
             0 -> closeWithVerify(i, c, hiddenSaved = false, onChanged = onChanged)
             1 -> snoozeDialog(i, c, onChanged)
@@ -116,7 +114,7 @@ private fun Activity.openChannelSetting(pkg: String, ch: String?) {
 
 private fun Activity.snoozeDialog(i: ListenerService.Item, c: M3, onChanged: () -> Unit) {
     val opts = listOf("15 分钟", "1 小时", "4 小时", "明天 9 点")
-    optionsDialog("延时通知（系统接管，无法回读是否生效）", opts, c) { which ->
+    optionsDialog("延时通知", opts, c, "交给系统接管，无法回读是否生效") { which ->
         val ms = when (which) {
             0 -> 15 * 60_000L
             1 -> 60 * 60_000L

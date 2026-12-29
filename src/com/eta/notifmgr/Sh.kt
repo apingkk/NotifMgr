@@ -9,10 +9,10 @@ import java.io.ByteArrayOutputStream
 import java.io.FileInputStream
 
 /** 管理通知用到的特权来源：普通（通知使用权）/ Shizuku / Root */
-enum class Mode(val key: String, val title: String, val desc: String) {
-    NORMAL("normal", "普通（通知使用权）", "只用通知使用权：能查看、关闭、延时、隐藏通知；读不到通知总开关和全部类别"),
-    SHIZUKU("shizuku", "Shizuku", "通过 Shizuku（ADB / root 启动的服务）读取通知总开关、全部类别；需装 Shizuku 并授权"),
-    ROOT("root", "Root", "通过 su 读取通知总开关、全部类别；需在 KernelSU / Magisk 里给本应用授权")
+enum class Mode(val key: String, val title: String, val short: String, val desc: String) {
+    NORMAL("normal", "普通（通知使用权）", "普通", "只用通知使用权：能查看、关闭、延时、隐藏通知；读不到通知总开关和全部类别"),
+    SHIZUKU("shizuku", "Shizuku", "Shizuku", "通过 Shizuku（ADB / root 启动的服务）读取通知总开关、全部类别；需装 Shizuku 并授权"),
+    ROOT("root", "Root", "Root", "通过 su 读取通知总开关、全部类别；需在 KernelSU / Magisk 里给本应用授权")
 }
 
 object Sh {

@@ -243,7 +243,7 @@ private fun Context.dialogWindow(d: Dialog) {
     d.show()
 }
 
-fun Context.optionsDialog(title: String, options: List<String>, c: M3, onPick: (Int) -> Unit) {
+fun Context.optionsDialog(title: String, options: List<String>, c: M3, desc: String = "", onPick: (Int) -> Unit) {
     val d = Dialog(this)
     val root = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -251,6 +251,12 @@ fun Context.optionsDialog(title: String, options: List<String>, c: M3, onPick: (
         background = rounded(this@optionsDialog, c.surfaceContainerHigh, 28)
     }
     root.addView(this.text(title, c.onSurface, 20f, true).apply { setPadding(dp(4), 0, dp(4), dp(8)) })
+    if (desc.isNotEmpty()) {
+        root.addView(this.text(desc, c.onSurfaceVariant, 12f).apply {
+            setLineSpacing(0f, 1.15f)
+            setPadding(dp(4), 0, dp(4), dp(4))
+        })
+    }
     options.forEachIndexed { i, opt ->
         val row = this.text(opt, c.onSurface, 16f).apply {
             setPadding(dp(4), dp(16), dp(4), dp(16))
@@ -321,8 +327,8 @@ fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>) {
     val d = Dialog(this)
     val box = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(8), dp(10), dp(8), dp(10))
-        background = rounded(this@menuPopup, c.surfaceContainerHigh, 26)
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        background = rounded(this@menuPopup, c.surfaceContainerHigh, 24)
         elevation = dp(8).toFloat()
     }
     entries.forEachIndexed { i, e ->
@@ -341,7 +347,7 @@ fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(14))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
             isClickable = true
             background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
             setOnClickListener { d.dismiss(); e.onClick() }
@@ -349,12 +355,12 @@ fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>) {
         row.addView(ImageView(this).apply {
             setImageResource(e.icon)
             setColorFilter(if (e.checked) c.primary else c.onSurfaceVariant)
-            layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
+            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22))
         })
-        row.addView(this.text(e.label, if (e.checked) c.primary else c.onSurface, 17f),
-            lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(18) })
+        row.addView(this.text(e.label, if (e.checked) c.primary else c.onSurface, 16f),
+            lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(14) })
         if (e.checked) {
-            row.addView(this.text("✓", c.primary, 17f, true).apply { setPadding(dp(10), 0, 0, 0) })
+            row.addView(this.text("✓", c.primary, 16f, true).apply { setPadding(dp(10), 0, 0, 0) })
         }
         box.addView(row)
     }
@@ -362,7 +368,7 @@ fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>) {
     d.window?.let { w ->
         w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         val dm = resources.displayMetrics
-        val width = minOf(dp(320), (dm.widthPixels * 0.70f).toInt())
+        val width = minOf(dp(280), (dm.widthPixels * 0.66f).toInt())
         w.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
         w.setGravity(Gravity.TOP or Gravity.END)
         val loc = IntArray(2)
@@ -372,6 +378,59 @@ fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>) {
         attrs.y = loc[1] + anchor.height + dp(4)
         w.attributes = attrs
         w.setDimAmount(0.10f)
+    }
+    d.show()
+}
+
+/** 小号随手菜单的一项（不带图标，勾选态用 ✓ 表示） */
+data class SmallEntry(val label: String, val checked: Boolean = false, val onClick: () -> Unit)
+
+/**
+ * 贴着手指点击位置弹出的小号菜单（权限方式切换用）。
+ * 宽度固定窄一些、行距更紧凑；超出屏幕会自动往左 / 往上挪。
+ */
+fun Activity.smallMenuAt(px: Float, py: Float, c: M3, header: String, entries: List<SmallEntry>) {
+    val d = Dialog(this)
+    val box = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(6), dp(6), dp(6), dp(6))
+        background = rounded(this@smallMenuAt, c.surfaceContainerHigh, 20)
+        elevation = dp(8).toFloat()
+    }
+    if (header.isNotEmpty()) {
+        box.addView(this.text(header, c.onSurfaceVariant, 11f, true).apply {
+            setPadding(dp(14), dp(8), dp(14), dp(2))
+        })
+    }
+    entries.forEach { e ->
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(11), dp(12), dp(11))
+            isClickable = true
+            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
+            setOnClickListener { d.dismiss(); e.onClick() }
+        }
+        row.addView(this.text(e.label, if (e.checked) c.primary else c.onSurface, 15f, e.checked),
+            lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (e.checked) row.addView(this.text("✓", c.primary, 14f, true).apply { setPadding(dp(8), 0, 0, 0) })
+        box.addView(row)
+    }
+    d.setContentView(box)
+    d.window?.let { w ->
+        w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        val dm = resources.displayMetrics
+        val width = dp(180)
+        w.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+        w.setGravity(Gravity.TOP or Gravity.START)
+        val estH = dp(6 + 6 + entries.size * 44 + if (header.isNotEmpty()) 26 else 0)
+        val attrs = w.attributes
+        attrs.x = px.toInt().coerceIn(dp(8), maxOf(dp(8), dm.widthPixels - width - dp(8)))
+        var y = (py + dp(6)).toInt()
+        if (y + estH > dm.heightPixels - dp(90)) y = (py.toInt() - estH - dp(6)).coerceAtLeast(dp(40))
+        attrs.y = y
+        w.attributes = attrs
+        w.setDimAmount(0.08f)
     }
     d.show()
 }
