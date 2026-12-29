@@ -85,10 +85,11 @@ fun Context.tag(label: String, base: Int, dark: Boolean): TextView {
 
 /** 顶栏用的小胶囊按钮（权限方式 / 快捷入口） */
 fun Context.pill(label: String, c: M3, onClick: () -> Unit): TextView =
-    this.text(label, c.onPrimaryContainer, 12f, true).apply {
-        setPadding(dp(10), dp(5), dp(10), dp(5))
-        background = RippleDrawable(ColorStateList.valueOf(tint(c.onPrimaryContainer, 0.12f)),
-            rounded(this@pill, c.primaryContainer, 14), null)
+    this.text(label, c.primary, 12f, true).apply {
+        setPadding(dp(10), dp(5), dp(11), dp(5))
+        // 淡色描边胶囊：不再用实心 primaryContainer，避免在顶栏里太抢眼
+        background = RippleDrawable(ColorStateList.valueOf(tint(c.primary, 0.12f)),
+            rounded(this@pill, tint(c.primary, 0.08f), 14, tint(c.primary, 0.26f), 1), null)
         isClickable = true
         setOnClickListener { onClick() }
     }
@@ -286,6 +287,72 @@ fun Context.inputDialog(title: String, hint: String, c: M3, onOk: (String) -> Un
     root.addView(btnRow, lp().apply { topMargin = dp(8) })
     d.setContentView(root)
     dialogWindow(d)
+}
+
+/** 顶栏弹出菜单的一项：图标 + 文字 + 可选勾选态 */
+data class MenuEntry(val icon: Int, val label: String, val checked: Boolean = false, val onClick: () -> Unit)
+
+/**
+ * 仿系统 PopupMenu 的右上角悬浮菜单：圆角大卡片、每项图标 + 文字、贴着 anchor 下方右侧弹出。
+ * 背景有轻微 dim（0.10），点外面或返回键即关闭。
+ */
+fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>) {
+    val d = Dialog(this)
+    val box = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(8), dp(10), dp(8), dp(10))
+        background = rounded(this@menuPopup, c.surfaceContainerHigh, 26)
+        elevation = dp(8).toFloat()
+    }
+    entries.forEachIndexed { i, e ->
+        if (i > 0 && entries[i - 1].checked != e.checked && e.checked) {
+            // 在「开关类」项前画一条细分隔线（对应系统菜单里开关组的分组样式）
+            box.addView(View(this).apply {
+                setBackgroundColor(tint(c.outlineVariant, 0.6f))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                    marginStart = dp(20)
+                    marginEnd = dp(20)
+                    topMargin = dp(4)
+                    bottomMargin = dp(4)
+                }
+            })
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+            isClickable = true
+            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
+            setOnClickListener { d.dismiss(); e.onClick() }
+        }
+        row.addView(ImageView(this).apply {
+            setImageResource(e.icon)
+            setColorFilter(if (e.checked) c.primary else c.onSurfaceVariant)
+            layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
+        })
+        row.addView(this.text(e.label, if (e.checked) c.primary else c.onSurface, 17f),
+            lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(18) })
+        if (e.checked) {
+            row.addView(this.text("✓", c.primary, 17f, true).apply { setPadding(dp(10), 0, 0, 0) })
+        }
+        box.addView(row)
+    }
+    d.setContentView(box)
+    d.window?.let { w ->
+        w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        val dm = resources.displayMetrics
+        val width = minOf(dp(320), (dm.widthPixels * 0.70f).toInt())
+        w.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+        w.setGravity(Gravity.TOP or Gravity.END)
+        val loc = IntArray(2)
+        anchor.getLocationOnScreen(loc)
+        val attrs = w.attributes
+        attrs.x = dp(8)
+        attrs.y = loc[1] + anchor.height + dp(4)
+        w.attributes = attrs
+        w.setDimAmount(0.10f)
+    }
+    d.show()
 }
 
 // ---------------- 窗口（状态栏图标深色模式 + 背景） ----------------

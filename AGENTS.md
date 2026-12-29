@@ -121,6 +121,8 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 普通模式：`Sh.run` 直接返回空串（`ChanStore` 返回空、`Running.load` 给出提示）。
 
 ### UI 约定
+- 顶栏 `Root ▾` / `▶ 运行` 是两个 `pill()` 淡色描边胶囊（tint(primary, 0.08) 底 + 0.26 描边），不要改回实心 primaryContainer。
+- ⋮ 菜单是右上角悬浮卡片：`Ui.kt` 的 `menuPopup(anchor, c, entries)`（Dialog + Gravity.TOP or END，宽 min(320dp, 70% 屏)，圆角 26，每项 `MenuEntry(icon, label, checked?, onClick)`，图标是 `res/drawable/ic_menu_*.xml` 矢量）。新增菜单项 = 加一个 ic_menu 图标 + 一条 MenuEntry。
 - M3 配色全部来自 `M3.of(ctx)`（Android 12+ 系统动态色，缺的 tone 用 CIELAB 的 L* 插值；否则 M3 baseline）。
 - `m3Window(c)` 必须 `setContentView` 之后调（之前 `insetsController` 为 null）。
 - 竖 LinearLayout 里带 weight 的 ScrollView 必须 `lp(MATCH_PARENT, 0, 1f)`。

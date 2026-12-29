@@ -70,7 +70,7 @@ class MainActivity : Activity() {
         head.addView(pill("▶ 运行", c) { startActivity(Intent(this, RunningActivity::class.java)) },
             lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(2) })
         head.addView(iconBtn("⟳") { chans = ChanStore.all(this, true); forceRefresh() })
-        head.addView(iconBtn("⋮") { showMenu() })
+        head.addView(iconBtn("⋮") { v -> showMenu(v) })
         root.addView(head, lp())
 
         tvStatus = text("", c.onSurfaceVariant, 13f).apply {
@@ -144,12 +144,12 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun iconBtn(label: String, onClick: () -> Unit): TextView =
+    private fun iconBtn(label: String, onClick: (View) -> Unit): TextView =
         text(label, c.onSurface, 20f).apply {
             setPadding(dp(12), dp(6), dp(12), dp(6))
             isClickable = true
             background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
-            setOnClickListener { onClick() }
+            setOnClickListener { onClick(it) }
         }
 
     override fun onResume() {
@@ -304,44 +304,32 @@ class MainActivity : Activity() {
         return row
     }
 
-    private fun showMenu() {
-        optionsDialog("菜单", listOf(
-            "正在运行的应用",
-            "设置（权限方式 / 已隐藏通知）",
-            "打开通知使用权设置",
-            "发一条测试通知",
-            "按包名查看通知类别…",
-            "清空本页列表（不撤销系统通知）",
-            "重新读取类别与开关",
-            "使用说明 / 常见问题…",
-            "电池优化白名单（防夜间被杀）…",
-            "重新绑定通知监听器",
-            "关于本应用"
-        ), c) { which ->
-            when (which) {
-                0 -> startActivity(Intent(this, RunningActivity::class.java))
-                1 -> startActivity(Intent(this, SettingsActivity::class.java))
-                2 -> startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                3 -> postTest()
-                4 -> inputDialog("输入包名", "如 com.tencent.mm", c) { pk ->
+    private fun showMenu(anchor: View) {
+        menuPopup(anchor, c, listOf(
+            MenuEntry(R.drawable.ic_menu_run, "正在运行的应用") { startActivity(Intent(this, RunningActivity::class.java)) },
+            MenuEntry(R.drawable.ic_menu_tune, "设置") { startActivity(Intent(this, SettingsActivity::class.java)) },
+            MenuEntry(R.drawable.ic_menu_bell, "通知使用权设置") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+            MenuEntry(R.drawable.ic_menu_add, "发一条测试通知") { postTest() },
+            MenuEntry(R.drawable.ic_menu_search, "按包名查看通知类别…") {
+                inputDialog("输入包名", "如 com.tencent.mm", c) { pk ->
                     startActivity(Intent(this, ChannelsActivity::class.java).putExtra("pkg", pk))
                 }
-                5 -> { ListenerService.clear(); forceRefresh() }
-                6 -> {
-                    chans = ChanStore.all(this, true)
-                    forceRefresh()
-                    toast(if (ChanStore.suError.isEmpty()) "已重新读取类别" else "读取失败：${ChanStore.suError.take(80)}")
-                }
-                7 -> showHelp()
-                8 -> requestIgnoreBatteryOpt()
-                9 -> {
-                    val ok = tryRebind(force = true)
-                    toast(if (ok) "已请求重新绑定监听器…" else "请求失败，去系统通知使用权页开关一次")
-                    forceRefresh()
-                }
-                else -> startActivity(Intent(this, AboutActivity::class.java))
-            }
-        }
+            },
+            MenuEntry(R.drawable.ic_menu_refresh, "重新读取类别与开关") {
+                chans = ChanStore.all(this, true)
+                forceRefresh()
+                toast(if (ChanStore.suError.isEmpty()) "已重新读取类别" else "读取失败：${ChanStore.suError.take(80)}")
+            },
+            MenuEntry(R.drawable.ic_menu_link, "重新绑定通知监听器") {
+                val ok = tryRebind(force = true)
+                toast(if (ok) "正在重新连接监听器…" else "请求失败，去系统通知使用权页开关一次")
+                forceRefresh()
+            },
+            MenuEntry(R.drawable.ic_menu_battery, "电池优化白名单") { requestIgnoreBatteryOpt() },
+            MenuEntry(R.drawable.ic_menu_trash, "清空本页列表") { ListenerService.clear(); forceRefresh() },
+            MenuEntry(R.drawable.ic_menu_help, "使用说明 / 常见问题") { showHelp() },
+            MenuEntry(R.drawable.ic_menu_info, "关于本应用") { startActivity(Intent(this, AboutActivity::class.java)) },
+        ))
     }
 
     /** 使用说明：重点解释「过夜后监听器未连接」的原因和处置 */
