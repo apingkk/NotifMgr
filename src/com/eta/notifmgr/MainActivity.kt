@@ -36,6 +36,8 @@ class MainActivity : Activity() {
     private var modeTapX = 0f
     private var modeTapY = 0f
     private var chans: Map<String, Pair<Boolean?, List<Chan>>> = emptyMap()
+    /** 当前主题指纹，用来发现配色被改了 */
+    private var themeKey0 = ""
     private val permListener = Shizuku.OnRequestPermissionResultListener { _, _ ->
         runOnUiThread { ChanStore.invalidate(); chans = ChanStore.all(this, true); forceRefresh() }
     }
@@ -47,6 +49,7 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         c = M3.of(this)
+        themeKey0 = Theme.key(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -79,7 +82,7 @@ class MainActivity : Activity() {
         head.addView(pill("▶ 运行", c) { startActivity(Intent(this, RunningActivity::class.java)) },
             lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(2) })
         head.addView(iconBtn("⟳") { chans = ChanStore.all(this, true); forceRefresh() })
-        head.addView(iconBtn("⋮") { v -> showMenu(v) })
+        head.addView(roundIconBtn(c, R.drawable.ic_menu_hamburger) { v -> showMenu(v) })
         root.addView(head, lp())
 
         tvStatus = text("", c.onSurfaceVariant, 13f).apply {
@@ -107,7 +110,7 @@ class MainActivity : Activity() {
 
         listBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(p, 0, p, dp(16))
+            setPadding(dp(12), 0, dp(12), dp(16))
         }
         root.addView(ScrollView(this).apply { addView(listBox) },
             lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -183,6 +186,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (themeKey0 != Theme.key(this)) { recreate(); return }
         try { Shizuku.addRequestPermissionResultListener(permListener) } catch (_: Throwable) {}
         chans = ChanStore.all(this, false)
         forceRefresh()
@@ -285,7 +289,7 @@ class MainActivity : Activity() {
         items.forEach { by.getOrPut(it.pkg) { ArrayList() }.add(it) }
         val ordered = by.entries.sortedByDescending { e -> e.value.maxOfOrNull { it.ts } ?: 0L }
         ordered.forEach { (pkg, list) ->
-            listBox.addView(appRow(pkg, list))
+            listBox.addView(appRow(pkg, list), lp().apply { bottomMargin = dp(8) })
         }
     }
 
@@ -301,17 +305,19 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.TOP
-            setPadding(0, dp(14), 0, dp(14))
+            setPadding(dp(14), dp(12), dp(14), dp(12))
             isClickable = true
-            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
+            // 淡色卡片块：M3 surfaceContainerLow
+            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)),
+                rounded(this@MainActivity, c.surfaceContainerLow, 16), null)
             setOnClickListener {
                 startActivity(Intent(this@MainActivity, ChannelsActivity::class.java).putExtra("pkg", pkg))
             }
         }
-        row.addView(appIcon(pm, pkg, 52))
+        row.addView(appIcon(pm, pkg, 46))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(text(name, c.onSurface, 20f, true))
-        col.addView(text("${list.size} 条通知 · ${chCount} 个类别", c.onSurfaceVariant, 14f)
+        col.addView(text(name, c.onSurface, 16.5f, true))
+        col.addView(text("${list.size} 条通知 · ${chCount} 个类别", c.onSurfaceVariant, 12.5f)
             .apply { setPadding(0, dp(2), 0, 0) })
 
         val chips = LinearLayout(this).apply {

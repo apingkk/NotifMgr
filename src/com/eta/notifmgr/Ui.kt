@@ -73,14 +73,29 @@ val TAG_BLUE = 0xFF1565C0.toInt()
 val TAG_PURPLE = 0xFF6750A4.toInt()
 val TAG_GRAY = 0xFF6E6E6E.toInt()
 
-/** 浅色底 + 描边 + 同色系字的标签，深浅色自适应 */
+/** 淡色块标签：底 7~14% 同色 + 描边 + 同色系字（浅色下把字往 onSurface 压一点，别太扎眼） */
 fun Context.tag(label: String, base: Int, dark: Boolean): TextView {
-    val fg = if (dark) blend(base, Color.WHITE, 0.55f) else base
-    val bg = if (dark) tint(fg, 0.16f) else tint(base, 0.10f)
-    return this.text(label, fg, 12f, true).apply {
-        setPadding(dp(10), dp(5), dp(10), dp(5))
-        background = rounded(this@tag, bg, 8, tint(fg, if (dark) 0.38f else 0.30f), 1)
+    val fg = if (dark) blend(base, Color.WHITE, 0.55f) else blend(base, 0xFF1D1B20.toInt(), 0.28f)
+    val bg = if (dark) tint(base, 0.14f) else tint(base, 0.07f)
+    return this.text(label, fg, 11f, true).apply {
+        setPadding(dp(9), dp(4), dp(9), dp(4))
+        background = rounded(this@tag, bg, 8, tint(fg, if (dark) 0.28f else 0.22f), 1)
     }
+}
+
+/** 顶栏用的圆形淡底图标按钮（首页右上角 ☰） */
+fun Context.roundIconBtn(c: M3, res: Int, onClick: (View) -> Unit): View {
+    val sz = 38
+    val iv = ImageView(this)
+    iv.setImageResource(res)
+    iv.setColorFilter(c.onSurfaceVariant, android.graphics.PorterDuff.Mode.SRC_IN)
+    iv.scaleType = ImageView.ScaleType.FIT_CENTER
+    iv.setPadding(dp(9), dp(9), dp(9), dp(9))
+    iv.layoutParams = LinearLayout.LayoutParams(dp(sz), dp(sz)).apply { marginEnd = dp(2) }
+    iv.background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.12f)),
+        rounded(this, c.surfaceContainerHigh, sz / 2), null)
+    iv.setOnClickListener { onClick(it) }
+    return iv
 }
 
 /** 顶栏用的小胶囊按钮（权限方式 / 快捷入口） */

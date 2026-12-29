@@ -27,6 +27,8 @@ class ChannelsActivity : Activity() {
     private lateinit var content: LinearLayout
     private val expanded = HashSet<String>()
     private var lastSig = "?"
+    /** 当前主题指纹，用来发现配色被改了 */
+    private var themeKey0 = ""
     private var snoozeNow: Map<String, SnoozeRule> = emptyMap()
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
@@ -37,6 +39,7 @@ class ChannelsActivity : Activity() {
         super.onCreate(b)
         pkg = intent.getStringExtra("pkg") ?: ""
         c = M3.of(this)
+        themeKey0 = Theme.key(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -64,6 +67,7 @@ class ChannelsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (themeKey0 != Theme.key(this)) { recreate(); return }
         forceRefresh()
         handler.removeCallbacks(tick)
         handler.post(tick)

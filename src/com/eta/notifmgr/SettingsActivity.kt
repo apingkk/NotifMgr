@@ -7,12 +7,14 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -21,10 +23,15 @@ import rikka.shizuku.Shizuku
 
 class SettingsActivity : Activity() {
     private lateinit var c: M3
+    private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
     private var checks: List<CheckItem>? = null
     private var checkBusy = false
     private var exportBusy = false
+    /** 折叠起来的分组 key（"mode" / "check" / "snoozed" / "hidden" / "look" / "other"） */
+    private val collapsed = mutableSetOf<String>()
+    /** 当前主题指纹，用来发现配色被改了 */
+    private var themeKey0 = ""
 
     private val permListener = Shizuku.OnRequestPermissionResultListener { _, grant ->
         runOnUiThread {
@@ -38,7 +45,8 @@ class SettingsActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         c = M3.of(this)
-        val root = LinearLayout(this).apply {
+        themeKey0 = Theme.key(this)
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(c.surface)
         }
@@ -62,8 +70,18 @@ class SettingsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         try { Shizuku.addRequestPermissionResultListener(permListener) } catch (_: Throwable) {}
+        if (themeKey0 != Theme.key(this)) applyThemeNow()
         forceRefresh()
         runSelfCheck()
+    }
+
+    /** 主题设置变了：重新采样色板、原地重画（不重建 Activity，滚动位置保留） */
+    private fun applyThemeNow() {
+        c = M3.of(this)
+        themeKey0 = Theme.key(this)
+        root.setBackgroundColor(c.surface)
+        m3Window(c)
+        refresh()
     }
 
     override fun onPause() {
@@ -94,8 +112,35 @@ class SettingsActivity : Activity() {
         content.removeAllViews()
         val cur = Sh.mode(this)
 
-        // ---------- 权限方式 ----------
-        content.addView(section("权限方式"))
+        group("权限方式", "mode") { sectionMode(cur) }
+        group("状态自检" + if (checkBusy) "（检查中…）" else "", "check") { sectionCheck() }
+        group("已延时的通知类型（${Snoozed.all(this).size}）", "snoozed") { sectionSnoozed() }
+        group("已隐藏的通知（${Hidden.all(this).size}）", "hidden") { sectionHidden() }
+        group("外观", "look") { sectionAppearance() }
+        group("其它", "other") { sectionOther(cur) }
+    }
+
+    /** 可折叠分组：点标题行展开/收起；折叠状态存在 collapsed 里，refresh 之后仍然保留 */
+    private fun group(title: String, key: String, body: () -> Unit) {
+        val folded = collapsed.contains(key)
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(22), dp(4), dp(10))
+            isClickable = true
+            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.06f)), null, null)
+            setOnClickListener {
+                if (folded) collapsed.remove(key) else collapsed.add(key)
+                refresh()
+            }
+        }
+        head.addView(text(title, c.onSurfaceVariant, 14f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(text(if (folded) "▸" else "▾", c.onSurfaceVariant, 14f))
+        content.addView(head)
+        if (!folded) body()
+    }
+
+    private fun sectionMode(cur: Mode?) {
         val modes = card(c, c.surfaceContainerLow, 20, 4)
         Mode.values().forEach { m ->
             val sel = cur == m
@@ -134,8 +179,9 @@ class SettingsActivity : Activity() {
                 "不同 ROM 可能有额外校验，也可能被系统重新生成——改完请用上面的「⟳」自检看实际值，别只看改没改成功。",
             c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(10), dp(4), 0) })
 
-        // ---------- 状态自检 ----------
-        content.addView(section("状态自检" + if (checkBusy) "（检查中…）" else ""))
+    }
+
+    private fun sectionCheck() {
         val ck = checks
         if (ck == null) {
             content.addView(text("正在检查…", c.onSurfaceVariant, 13f).apply { setPadding(dp(4), dp(2), dp(4), 0) })
@@ -160,9 +206,10 @@ class SettingsActivity : Activity() {
                 c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(8), dp(4), 0) })
         }
 
-        // ---------- 已延时的通知类型 ----------
+    }
+
+    private fun sectionSnoozed() {
         val snoozedNow = Snoozed.all(this)
-        content.addView(section("已延时的通知类型（${snoozedNow.size}）"))
         if (snoozedNow.isNotEmpty()) {
             val sbox = card(c, c.surfaceContainerLow, 20, 0)
             snoozedNow.entries.sortedBy { it.value.until }.forEachIndexed { idx, (key, r) ->
@@ -194,9 +241,10 @@ class SettingsActivity : Activity() {
                 c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(8), dp(4), 0) })
         }
 
-        // ---------- 已隐藏的通知 ----------
+    }
+
+    private fun sectionHidden() {
         val hidden = Hidden.all(this)
-        content.addView(section("已隐藏的通知（${hidden.size}）"))
         if (hidden.isEmpty()) {
             content.addView(text("没有隐藏的通知。\n在通知里选「隐藏此类通知」后，会出现在这里，随时可以恢复。",
                 c.onSurfaceVariant, 13f).apply { setPadding(dp(4), dp(2), dp(4), 0) })
@@ -243,8 +291,11 @@ class SettingsActivity : Activity() {
             content.addView(reset, lp().apply { topMargin = dp(10) })
         }
 
-        // ---------- 其它 ----------
-        content.addView(section("其它"))
+    }
+
+    // sectionAppearance 见下方
+
+    private fun sectionOther(cur: Mode?) {
         val other = card(c, c.surfaceContainerLow, 20, 0)
         other.addView(actionRow("打开系统通知使用权设置") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -321,8 +372,79 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun section(t: String): TextView =
-        text(t, c.onSurfaceVariant, 14f, true).apply { setPadding(dp(4), dp(22), dp(4), dp(8)) }
+    /** 外观：跟随系统配色开关 + 6 套固定配色色块 */
+    private fun sectionAppearance() {
+        val follow = Theme.followSystem(this)
+        // 只有 Android 12+ 才有系统动态色
+        val canDynamic = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+
+        val box = card(c, c.surfaceContainerLow, 20, 0)
+
+        // ---- 跟随系统 ----
+        val followRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(14), dp(16), dp(14))
+            isClickable = true
+            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
+            setOnClickListener {
+                Theme.setFollowSystem(this@SettingsActivity, !Theme.followSystem(this@SettingsActivity))
+                applyThemeNow()
+            }
+        }
+        val fcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fcol.addView(text("跟随系统配色", c.onSurface, 15f, true))
+        fcol.addView(text(
+            if (canDynamic) "Android 12+ 从系统壁纸取色；关掉后用下面的固定配色"
+            else "本机没有系统动态色（需要 Android 12+），始终用下面的固定配色",
+            c.onSurfaceVariant, 12f).apply { setPadding(0, dp(3), 0, 0) })
+        followRow.addView(fcol, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        followRow.addView(m3Switch(follow, c))
+        box.addView(followRow)
+        box.addView(divider())
+
+        // ---- 固定配色 ----
+        box.addView(text("固定配色（点一下即用）", c.onSurfaceVariant, 12f)
+            .apply { setPadding(dp(18), dp(12), dp(18), 0) })
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(10), dp(6), dp(10), dp(12))
+        }
+        ThemePreset.values().forEach { ps ->
+            val active = !follow && Theme.preset(this) == ps
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(4), dp(8), dp(4), dp(6))
+                isClickable = true
+                background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
+                setOnClickListener {
+                    Theme.setPreset(this@SettingsActivity, ps)
+                    Theme.setFollowSystem(this@SettingsActivity, false)
+                    applyThemeNow()
+                }
+            }
+            val ring = FrameLayout(this).apply {
+                background = rounded(this@SettingsActivity,
+                    if (active) tint(ps.seed, 0.18f) else Color.TRANSPARENT, 16,
+                    if (active) ps.seed else Color.TRANSPARENT, if (active) 2 else 0)
+                layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
+            }
+            ring.addView(View(this).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(16), dp(16)).apply { gravity = Gravity.CENTER }
+                background = rounded(this@SettingsActivity, ps.seed, 8)
+            })
+            cell.addView(ring, LinearLayout.LayoutParams(dp(30), dp(30)))
+            cell.addView(text(ps.label, if (active) c.primary else c.onSurfaceVariant, 12f, active)
+                .apply { setPadding(0, dp(4), 0, 0) })
+            row.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        box.addView(row)
+        content.addView(box, lp().apply { topMargin = dp(8) })
+        content.addView(text(
+            "改了立即生效，返回别的页面时也会自动换色。固定配色沿用 Material 3 的 tone 规则，深浅色各一套。",
+            c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(8), dp(4), 0) })
+    }
 
     private fun divider(): View = View(this).apply {
         setBackgroundColor(tint(c.outlineVariant, 0.55f))

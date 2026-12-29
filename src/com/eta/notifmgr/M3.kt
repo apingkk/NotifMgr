@@ -32,12 +32,80 @@ data class M3(
     companion object {
         fun of(ctx: Context): M3 {
             val dark = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // 跟随系统配色（默认）且系统支持动态色 → 用系统动态色
+            if (Theme.followSystem(ctx) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 try {
                     return dynamic(ctx, dark)
-                } catch (_: Throwable) { /* 回退 baseline */ }
+                } catch (_: Throwable) { /* 回退固定配色 */ }
             }
-            return if (dark) darkBase() else lightBase()
+            val p = Theme.preset(ctx)
+            // 紫 = 官方 baseline，色值原样保留；其余用种子色生成整套 tone
+            return if (p == ThemePreset.PURPLE) (if (dark) darkBase() else lightBase())
+            else seeded(p.seed, dark)
+        }
+
+        /**
+         * 用种子色生成整套色板（CIELAB 近似 HCT 的 tone）：
+         * - primary：直接用种子的色相/彩度
+         * - secondary：彩度降到 34%
+         * - tertiary：色相转 +60°、彩度 75%
+         * - neutral / neutralVariant：彩度只留 4% / 10%（带一点主色倾向的中性灰）
+         */
+        private fun seeded(seed: Int, dark: Boolean): M3 {
+            val lab = rgbToLab(seed)
+            val a = lab[1]; val b = lab[2]
+            val ch = Math.hypot(a, b)
+            val h3 = Math.atan2(b, a) + Math.toRadians(60.0)
+            fun p(t: Int) = labToArgb(t.toDouble(), a, b)
+            fun s(t: Int) = labToArgb(t.toDouble(), a * 0.34, b * 0.34)
+            fun tt(t: Int) = labToArgb(t.toDouble(), Math.cos(h3) * ch * 0.75, Math.sin(h3) * ch * 0.75)
+            fun n(t: Int) = labToArgb(t.toDouble(), a * 0.04, b * 0.04)
+            fun nv(t: Int) = labToArgb(t.toDouble(), a * 0.10, b * 0.10)
+
+            val primary: Int; val onPrimary: Int; val primaryContainer: Int; val onPrimaryContainer: Int
+            val secondary: Int; val onSecondary: Int; val secondaryContainer: Int; val onSecondaryContainer: Int
+            val tertiary: Int; val onTertiary: Int; val tertiaryContainer: Int; val onTertiaryContainer: Int
+            val surface: Int; val onSurface: Int; val surfaceVariant: Int; val onSurfaceVariant: Int
+            val outline: Int; val outlineVariant: Int
+            val lowest: Int; val low: Int; val container: Int; val high: Int; val highest: Int
+
+            if (dark) {
+                primary = p(80); onPrimary = p(20); primaryContainer = p(30); onPrimaryContainer = p(90)
+                secondary = s(80); onSecondary = s(20); secondaryContainer = s(30); onSecondaryContainer = s(90)
+                tertiary = tt(80); onTertiary = tt(20); tertiaryContainer = tt(30); onTertiaryContainer = tt(90)
+                surface = n(6); onSurface = n(90)
+                surfaceVariant = nv(30); onSurfaceVariant = nv(80)
+                outline = nv(60); outlineVariant = nv(30)
+                lowest = n(4); low = n(10); container = n(12); high = n(17); highest = n(22)
+            } else {
+                primary = p(40); onPrimary = p(100); primaryContainer = p(90); onPrimaryContainer = p(10)
+                secondary = s(40); onSecondary = s(100); secondaryContainer = s(90); onSecondaryContainer = s(10)
+                tertiary = tt(40); onTertiary = tt(100); tertiaryContainer = tt(90); onTertiaryContainer = tt(10)
+                surface = n(98); onSurface = n(10)
+                surfaceVariant = nv(90); onSurfaceVariant = nv(30)
+                outline = nv(50); outlineVariant = nv(80)
+                lowest = n(100); low = n(96); container = n(94); high = n(92); highest = n(90)
+            }
+
+            val base = if (dark) darkBase() else lightBase()
+            return M3(
+                primary = primary, onPrimary = onPrimary,
+                primaryContainer = primaryContainer, onPrimaryContainer = onPrimaryContainer,
+                secondary = secondary, onSecondary = onSecondary,
+                secondaryContainer = secondaryContainer, onSecondaryContainer = onSecondaryContainer,
+                tertiary = tertiary, onTertiary = onTertiary,
+                tertiaryContainer = tertiaryContainer, onTertiaryContainer = onTertiaryContainer,
+                error = base.error, onError = base.onError,
+                errorContainer = base.errorContainer, onErrorContainer = base.onErrorContainer,
+                background = surface, onBackground = onSurface,
+                surface = surface, onSurface = onSurface,
+                surfaceVariant = surfaceVariant, onSurfaceVariant = onSurfaceVariant,
+                outline = outline, outlineVariant = outlineVariant,
+                surfaceContainerLowest = lowest, surfaceContainerLow = low,
+                surfaceContainer = container, surfaceContainerHigh = high,
+                surfaceContainerHighest = highest,
+                isDark = dark, dynamic = false
+            )
         }
 
         private fun c(hex: Int): Int = 0xFF000000.toInt() or hex

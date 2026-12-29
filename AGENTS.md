@@ -89,11 +89,11 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 | 文件 | 职责 |
 |---|---|
-| `MainActivity.kt` | 主页：按应用的通知列表、顶栏胶囊（权限方式 / ▶ 运行）、⋮ 菜单（运行中应用 / 设置 / 通知使用权 / 测试通知 / 关于…） |
+| `MainActivity.kt` | 主页：按应用的通知列表（淡色卡片）、顶栏胶囊（权限方式 / ▶ 运行）+ ☰ 菜单（运行中应用 / 设置 / 通知使用权 / 测试通知 / 关于…） |
 | `ChannelsActivity.kt` | 应用通知类别页（开关状态、类别列表、展开类别下的活跃通知） |
 | `RunningActivity.kt` | 正在运行的应用（内存卡、过滤、RSS/PSS 切换、懒加载卡片、详情 Dialog、强制停止/杀进程） |
 | `Running.kt` | 运行中数据的读取与解析（dumpsys activity lru / services / ps / smaps_rollup） |
-| `SettingsActivity.kt` | 设置：权限方式单选、已隐藏通知管理、重读类别 |
+| `SettingsActivity.kt` | 设置：可折叠分组（权限方式 / 状态自检 / 已延时 / 已隐藏 / 外观 / 其它）；外观 = 跟随系统配色开关 + 6 个预设色块 |
 | `AboutActivity.kt` | 关于页（Compose Material 3，试点） |
 | `ComposeUi.kt` | Compose 公共层：`M3.toColorScheme()` 把 M3 色板映射成 Compose `ColorScheme`，`M3Theme {}` |
 | `ListenerService.kt` | NotificationListenerService；维护 items（按 key 幂等）、隐藏渠道自动 cancel、`files/listener.log` 调试日志 |
@@ -105,8 +105,9 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 | `LogExport.kt` + `LogProvider` | 日志导出：`build()` 拼文本（设备 / 自检 / 规则 / 设置 / listener.log / diag.log / logcat）、`save()` 写 `Android/data/<pkg>/files/logs/notifmgr-log-yyyyMMdd-HHmmss.txt`；`LogProvider`（authority `com.eta.notifmgr.logs`）只读打开该目录文件并用 ACTION_SEND 分享，`query` 返回 DISPLAY_NAME/SIZE |
 | `Snoozed.kt` | 按通知类型延时（`snooze` prefs：`r:包名\|渠道ID` = `until\u0001createdAt\u0001hits\u0001chanName\u0001keys(\u0002 分隔)`） |
 | `SelfCheck.kt` | 状态自检（通知使用权 / 监听器连接 / 权限方式 / 类别读取 / types 实际值 / 规则数） |
-| `M3.kt` | Material 3 动态配色（CIELAB 近似 tone） |
-| `Ui.kt` | dp/tint/blend/lp/rounded/text/chip/tag/button/card/topBar/m3Input/optionsDialog/inputDialog/m3Window/pill/m3Switch/appIcon |
+| `M3.kt` | Material 3 配色：`M3.of(ctx)` 唯一入口（动态色 / 固定预设都从这里出），`seeded(seed, dark)` 按种子生成整套色板（CIELAB 近似 tone） |
+| `Theme.kt` | 主题偏好（`cfg` prefs：`theme_follow_system` 默认 true、`theme_preset` 默认 purple）+ `ThemePreset` 6 套内置配色（紫/蓝/绿/橙/青/粉）+ `Theme.key(ctx)` 主题指纹 |
+| `Ui.kt` | dp/tint/blend/lp/rounded/text/chip/tag/button/card/topBar/m3Input/optionsDialog/inputDialog/m3Window/pill/m3Switch/appIcon/roundIconBtn |
 
 ## 数据与坑（实测）
 
@@ -191,9 +192,17 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 ### UI 约定
 - 顶栏 `Root ▾` / `▶ 运行` 是两个 `pill()` 淡色描边胶囊（tint(primary, 0.08) 底 + 0.26 描边），不要改回实心 primaryContainer。
   点权限胶囊不弹大对话框，而是 `Ui.smallMenuAt(x, y, c, header, entries)` 贴着手指位置的小菜单（`MainActivity` 用 `tvMode.setOnTouchListener` 记 `modeTapX/Y`，`SmallEntry(label, checked, onClick)`，宽 180dp / 圆角 20）。首次启动仍用 `optionsDialog`（只列 普通 / Shizuku / Root 三行，说明放 desc）。
-- ⋮ 菜单是右上角悬浮卡片：`Ui.kt` 的 `menuPopup(anchor, c, entries)`（Dialog + Gravity.TOP or END，宽 min(280dp, 66% 屏)，圆角 24，每项 `MenuEntry(icon, label, checked?, onClick)`，图标是 `res/drawable/ic_menu_*.xml` 矢量）。新增菜单项 = 加一个 ic_menu 图标 + 一条 MenuEntry。
+- 首页右上角菜单按钮是圆形淡底的 `roundIconBtn(c, R.drawable.ic_menu_hamburger) {}`（38dp，`surfaceContainerHigh` 圆底 + onSurfaceVariant 图标，替代原来的 `⋮` 字符）。
+  点开的菜单是右上角悬浮卡片：`Ui.kt` 的 `menuPopup(anchor, c, entries)`（Dialog + Gravity.TOP or END，宽 min(280dp, 66% 屏)，圆角 24，每项 `MenuEntry(icon, label, checked?, onClick)`，图标是 `res/drawable/ic_menu_*.xml` 矢量）。新增菜单项 = 加一个 ic_menu 图标 + 一条 MenuEntry。
   菜单文案要短（运行中应用 / 设置 / 通知使用权 / 测试通知 / 按包名查看 / 重读类别 / 重绑监听器 / 电池优化 / 清空列表 / 使用说明 / 关于），别写长句。
-- M3 配色全部来自 `M3.of(ctx)`（Android 12+ 系统动态色，缺的 tone 用 CIELAB 的 L* 插值；否则 M3 baseline）。
+- M3 配色全部来自 `M3.of(ctx)`：`Theme.followSystem(ctx)`（默认 true）+ Android 12+ → 系统动态色（缺的 tone 用 CIELAB 的 L* 插值）；
+  否则 `Theme.preset(ctx)` 的固定配色（`purple` = 官方 baseline 原值，其余用 `seeded(seed,dark)` 生成）。
+  **改了配色要让各页换色**：`Theme.key(ctx)` 是「模式|preset|深浅」指纹，各 Activity 在 onCreate 存 `themeKey0`，onResume 比较不同就 `recreate()`
+  （Main/Channels/Running 是 Activity.recreate；About 是 ComponentActivity 手动 recreate）。
+  设置页例外：`applyThemeNow()` 原地 `c = M3.of(this)` + `refresh()`，不重建，滚动位置保留（改完要 `root.setBackgroundColor(c.surface)` + `m3Window(c)`）。
+- 设置页分组可折叠：`group(title, key) { ... }`（key：mode/check/snoozed/hidden/look/other），折叠集合 `collapsed` 是 Activity 字段，refresh 后仍保留；折叠时标题行显示 ▸，展开 ▾。
+- 首页应用条目是 `surfaceContainerLow` 圆角 16 淡色卡片（`appRow` 里 `RippleDrawable(tint(onSurface,.08), rounded(this@MainActivity, c.surfaceContainerLow, 16), null)`），
+  应用名 16.5sp / 副标题 12.5sp / 图标 46dp，`listBox` 左右 padding 12dp，卡片之间 `bottomMargin = 8dp`；`tag()` 也调淡了（底 7%/14%，11sp，浅色下文字往 onSurface 压 28%）。
 - `m3Window(c)` 必须 `setContentView` 之后调（之前 `insetsController` 为 null）。
 - 竖 LinearLayout 里带 weight 的 ScrollView 必须 `lp(MATCH_PARENT, 0, 1f)`。
 - `chips.addView(view, lp())` 默认 MATCH_PARENT 会拉满宽，标签要显式 `WRAP_CONTENT`。

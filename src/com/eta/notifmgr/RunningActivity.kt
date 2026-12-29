@@ -56,10 +56,13 @@ class RunningActivity : Activity() {
     private lateinit var footer: TextView
     private lateinit var sv: ScrollView
     private val CHUNK = 12
+    /** 当前主题指纹，用来发现配色被改了 */
+    private var themeKey0 = ""
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         c = M3.of(this)
+        themeKey0 = Theme.key(this)
         memPss = getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("mem_pss", false)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -196,6 +199,7 @@ class RunningActivity : Activity() {
     /** 进入页面（或从设置里改完权限回来）自动刷新一次；之后只手动点 ⟳ */
     override fun onResume() {
         super.onResume()
+        if (themeKey0 != Theme.key(this)) { recreate(); return }
         loadNow(false)
     }
 

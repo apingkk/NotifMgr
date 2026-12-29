@@ -46,14 +46,23 @@ import androidx.compose.ui.unit.sp
  * 内容与排版与旧的原生 View 版一致：图标 + 名称 + 版本 + 信息卡片 + 版权。
  */
 class AboutActivity : ComponentActivity() {
+    private var themeKey0 = ""
+
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        themeKey0 = Theme.key(this)
         enableEdgeToEdge()
         setContent {
             M3Theme {
                 AboutScreen(onBack = { finish() })
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 配色被改了（Compose 这边不会自动重取色板）→ 重建页面
+        if (themeKey0 != Theme.key(this)) { themeKey0 = Theme.key(this); recreate() }
     }
 }
 
