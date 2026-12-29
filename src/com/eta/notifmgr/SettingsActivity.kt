@@ -54,8 +54,7 @@ class SettingsActivity : Activity() {
             v.setPadding(0, ins.systemWindowInsetTop, 0, ins.systemWindowInsetBottom)
             ins
         }
-        root.addView(topBar(c, "设置", onBack = { finish() },
-            actions = listOf("⟳" to { runSelfCheck() })), lp())
+        root.addView(header("设置") { runSelfCheck() }, lp())
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(4), dp(16), dp(28))
@@ -75,13 +74,9 @@ class SettingsActivity : Activity() {
         runSelfCheck()
     }
 
-    /** 主题设置变了：重新采样色板、原地重画（不重建 Activity，滚动位置保留） */
+    /** 主题设置变了：整页重建（所有颜色重算，折叠状态归零） */
     private fun applyThemeNow() {
-        c = M3.of(this)
-        themeKey0 = Theme.key(this)
-        root.setBackgroundColor(c.surface)
-        m3Window(c)
-        refresh()
+        recreate()
     }
 
     override fun onPause() {
@@ -297,11 +292,11 @@ class SettingsActivity : Activity() {
 
     private fun sectionOther(cur: Mode?) {
         val other = card(c, c.surfaceContainerLow, 20, 0)
-        other.addView(actionRow("打开系统通知使用权设置") {
+        other.addView(actionRow("打开系统通知使用权设置", "系统里的通知使用权开关列表") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         })
         other.addView(divider())
-        other.addView(actionRow("重新读取通知类别与开关（当前模式：${cur?.title ?: "未选择"}）") {
+        other.addView(actionRow("重新读取通知类别与开关", "当前模式：${cur?.title ?: "未选择"}") {
             ChanStore.invalidate()
             val m = ChanStore.all(this, true)
             toast(if (ChanStore.suError.isEmpty()) "已读取，共 ${m.size} 个应用" else "读取失败：${ChanStore.suError.take(100)}")
@@ -309,9 +304,9 @@ class SettingsActivity : Activity() {
             forceRefresh()
         })
         other.addView(divider())
-        other.addView(actionRow("导出日志（排查问题用）") { exportLog() })
+        other.addView(actionRow("导出日志（排查问题用）", "生成排查用文本，不含通知正文") { exportLog() })
         other.addView(divider())
-        other.addView(actionRow("关于本应用") { startActivity(Intent(this, AboutActivity::class.java)) })
+        other.addView(actionRow("关于本应用", "版本、许可、源码") { startActivity(Intent(this, AboutActivity::class.java)) })
         content.addView(other, lp().apply { topMargin = dp(8) })
         content.addView(text(
             "本应用不改任何渠道设置（开关 / 重要度 / 锁屏 / 铃声），只做三件事：\n" +
@@ -373,77 +368,24 @@ class SettingsActivity : Activity() {
     }
 
     /** 外观：跟随系统配色开关 + 6 套固定配色色块 */
+    /** 外观 → 「主题设置」入口行（点进二级页） */
     private fun sectionAppearance() {
-        val follow = Theme.followSystem(this)
-        // 只有 Android 12+ 才有系统动态色
-        val canDynamic = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-
-        val box = card(c, c.surfaceContainerLow, 20, 0)
-
-        // ---- 跟随系统 ----
-        val followRow = LinearLayout(this).apply {
+        val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(18), dp(14), dp(16), dp(14))
             isClickable = true
             background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
-            setOnClickListener {
-                Theme.setFollowSystem(this@SettingsActivity, !Theme.followSystem(this@SettingsActivity))
-                applyThemeNow()
-            }
+            setOnClickListener { startActivity(Intent(this@SettingsActivity, ThemeActivity::class.java)) }
         }
-        val fcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        fcol.addView(text("跟随系统配色", c.onSurface, 15f, true))
-        fcol.addView(text(
-            if (canDynamic) "Android 12+ 从系统壁纸取色；关掉后用下面的固定配色"
-            else "本机没有系统动态色（需要 Android 12+），始终用下面的固定配色",
-            c.onSurfaceVariant, 12f).apply { setPadding(0, dp(3), 0, 0) })
-        followRow.addView(fcol, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        followRow.addView(m3Switch(follow, c))
-        box.addView(followRow)
-        box.addView(divider())
-
-        // ---- 固定配色 ----
-        box.addView(text("固定配色（点一下即用）", c.onSurfaceVariant, 12f)
-            .apply { setPadding(dp(18), dp(12), dp(18), 0) })
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(10), dp(6), dp(10), dp(12))
-        }
-        ThemePreset.values().forEach { ps ->
-            val active = !follow && Theme.preset(this) == ps
-            val cell = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(4), dp(8), dp(4), dp(6))
-                isClickable = true
-                background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
-                setOnClickListener {
-                    Theme.setPreset(this@SettingsActivity, ps)
-                    Theme.setFollowSystem(this@SettingsActivity, false)
-                    applyThemeNow()
-                }
-            }
-            val ring = FrameLayout(this).apply {
-                background = rounded(this@SettingsActivity,
-                    if (active) tint(ps.seed, 0.18f) else Color.TRANSPARENT, 16,
-                    if (active) ps.seed else Color.TRANSPARENT, if (active) 2 else 0)
-                layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
-            }
-            ring.addView(View(this).apply {
-                layoutParams = FrameLayout.LayoutParams(dp(16), dp(16)).apply { gravity = Gravity.CENTER }
-                background = rounded(this@SettingsActivity, ps.seed, 8)
-            })
-            cell.addView(ring, LinearLayout.LayoutParams(dp(30), dp(30)))
-            cell.addView(text(ps.label, if (active) c.primary else c.onSurfaceVariant, 12f, active)
-                .apply { setPadding(0, dp(4), 0, 0) })
-            row.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(text("主题设置", c.onSurface, 15f, true))
+        col.addView(text(Theme.summary(this), c.onSurfaceVariant, 12f).apply { setPadding(0, dp(3), 0, 0) })
+        row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(text("›", c.onSurfaceVariant, 18f).apply { setPadding(dp(8), 0, 0, 0) })
+        val box = card(c, c.surfaceContainerLow, 20, 0)
         box.addView(row)
         content.addView(box, lp().apply { topMargin = dp(8) })
-        content.addView(text(
-            "改了立即生效，返回别的页面时也会自动换色。固定配色沿用 Material 3 的 tone 规则，深浅色各一套。",
-            c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(8), dp(4), 0) })
     }
 
     private fun divider(): View = View(this).apply {
@@ -453,13 +395,51 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun actionRow(label: String, onClick: () -> Unit): TextView =
-        text(label, c.onSurface, 15f).apply {
-            setPadding(dp(18), dp(16), dp(18), dp(16))
+    /** 一行可点的操作：标题 + 可选副标题 + 右侧 › */
+    private fun actionRow(label: String, sub: String = "", onClick: () -> Unit): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(14), dp(16), dp(14))
             isClickable = true
             background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
             setOnClickListener { onClick() }
         }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(text(label, c.onSurface, 15f, true))
+        if (sub.isNotEmpty()) {
+            col.addView(text(sub, c.onSurfaceVariant, 12f).apply { setPadding(0, dp(3), 0, 0) })
+        }
+        row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(text("›", c.onSurfaceVariant, 18f).apply { setPadding(dp(8), 0, 0, 0) })
+        return row
+    }
+
+    /** 大标题顶栏：← + 标题 + 右侧 ⟳（参考 KernelSU 设置页的排版） */
+    private fun header(title: String, onRefresh: () -> Unit): View {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(4), dp(8), dp(0))
+        }
+        row.addView(text("←", c.onSurface, 22f).apply {
+            setPadding(dp(6), dp(4), dp(14), dp(4))
+            isClickable = true
+            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
+            setOnClickListener { finish() }
+        })
+        row.addView(View(this), lp(0, 1, 1f))
+        row.addView(text("⟳", c.onSurfaceVariant, 20f).apply {
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+            isClickable = true
+            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
+            setOnClickListener { onRefresh() }
+        })
+        col.addView(row, lp())
+        col.addView(text(title, c.onSurface, 28f, true).apply { setPadding(dp(20), dp(0), 0, dp(6)) })
+        return col
+    }
 
     private fun select(m: Mode) {
         val err = Sh.trySetMode(this, m)

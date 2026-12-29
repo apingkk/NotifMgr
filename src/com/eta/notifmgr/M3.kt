@@ -31,7 +31,26 @@ data class M3(
 ) {
     companion object {
         fun of(ctx: Context): M3 {
-            val dark = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            val dark = Theme.dark(ctx)
+            var m = build(ctx, dark)
+            // 深色 + 纯黑背景：surface 系列压到黑/深灰
+            if (dark && Theme.pureBlack(ctx)) {
+                m = m.copy(
+                    background = BLACK, surface = BLACK,
+                    surfaceContainerLowest = BLACK,
+                    surfaceContainerLow = 0xFF0C0C0C.toInt(),
+                    surfaceContainer = 0xFF121212.toInt(),
+                    surfaceContainerHigh = 0xFF1A1A1A.toInt(),
+                    surfaceContainerHighest = 0xFF242424.toInt()
+                )
+            }
+            return m
+        }
+
+        /** 主题设置页的浅色/深色预览卡用：按指定深浅算色板（不吃 pureBlack） */
+        fun preview(ctx: Context, dark: Boolean): M3 = build(ctx, dark)
+
+        private fun build(ctx: Context, dark: Boolean): M3 {
             // 跟随系统配色（默认）且系统支持动态色 → 用系统动态色
             if (Theme.followSystem(ctx) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 try {
@@ -43,6 +62,8 @@ data class M3(
             return if (p == ThemePreset.PURPLE) (if (dark) darkBase() else lightBase())
             else seeded(p.seed, dark)
         }
+
+        private val BLACK = 0xFF000000.toInt()
 
         /**
          * 用种子色生成整套色板（CIELAB 近似 HCT 的 tone）：

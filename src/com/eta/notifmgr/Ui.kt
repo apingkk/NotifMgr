@@ -373,7 +373,7 @@ fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>) {
             layoutParams = LinearLayout.LayoutParams(dp(22), dp(22))
         })
         row.addView(this.text(e.label, if (e.checked) c.primary else c.onSurface, 16f),
-            lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(14) })
+            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(14) })
         if (e.checked) {
             row.addView(this.text("✓", c.primary, 16f, true).apply { setPadding(dp(10), 0, 0, 0) })
         }
@@ -383,7 +383,20 @@ fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>) {
     d.window?.let { w ->
         w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         val dm = resources.displayMetrics
-        val width = minOf(dp(280), (dm.widthPixels * 0.66f).toInt())
+        // 宽度按最长那一项的文字长度自适应（不撑满到 66% 屏宽）
+        val maxW = (dm.widthPixels * 0.66f).toInt()
+        var textW = 0
+        entries.forEach { e ->
+            val tv = this.text(e.label, c.onSurface, 16f)
+            tv.measure(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            if (tv.measuredWidth > textW) textW = tv.measuredWidth
+        }
+        val hasCheck = entries.any { it.checked }
+        val width = (dp(8 + 8 + 16 + 16 + 22 + 14) + textW +
+            (if (hasCheck) dp(30) else 0) + dp(10)).coerceIn(dp(168), maxW)
         w.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
         w.setGravity(Gravity.TOP or Gravity.END)
         val loc = IntArray(2)
