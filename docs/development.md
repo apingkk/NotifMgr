@@ -5,9 +5,10 @@
 ## 环境要求
 
 - JDK 17+
-- Android SDK：platform 36 + build-tools（aapt2 / zipalign / d8 / apksigner）
-- kotlinc 2.x
-- 不需要 Gradle，也不需要 Android Studio
+- Android SDK：platform 36（`platforms/android-36/android.jar`）
+- Gradle 9.9.4（仓库自带 wrapper `./gradlew`，首次运行会自动下载）
+- Android Gradle Plugin 9.5.3（内建 Kotlin，不需要另外装 kotlinc）
+- 不需要 Android Studio
 
 ## 构建
 
@@ -15,38 +16,71 @@
 # 1) 下载 Shizuku API（4 个 aar 的 classes.jar 放到 ./.shizuku，只需一次）
 sh tools/get-shizuku-jars.sh
 
-# 2) 构建调试版
-SDK=~/Android/Sdk KOTLIN=~/kotlinc SHIZUKU=./.shizuku sh build.sh
-# 产物：./NotifMgr-debug.apk
+# 2) 配置 SDK 路径（local.properties 不入库）
+echo "sdk.dir=$HOME/Android/Sdk" > local.properties
+
+# 3) 构建
+./gradlew assembleRelease    # 产物 build/outputs/apk/release/NotifMgr-release.apk
+./gradlew exportRelease      # 再复制一份到项目根：./NotifMgr-release.apk
+./gradlew assembleDebug      # 调试版（AGP 自带 debug 签名）
 ```
 
-`build.sh` 会自动探测常见路径；也可以用环境变量指定：
-`SDK` `AJ` `TOOLS` `D8` `SIGNER` `KOTLIN` `SHIZUKU` `KS` `KS_PASS` `KS_KEY_PASS` `KS_ALIAS` `OUT`。
+- 版本号仍然写在 `AndroidManifest.xml`（`android:versionCode` / `android:versionName`）；
+  `minSdk 26` / `targetSdk 36` 写在 `build.gradle.kts`。
+- `build.gradle.kts` 直接把源码目录指到仓库根的 `src/`、`res/`、`AndroidManifest.xml`，
+  没有搬目录结构。
+- 在 ARM 设备上构建（Termux / proot）：AGP 默认从 Maven 下载的 aapt2 是 x86_64 二进制，跑不起来。
+  把本机的 aarch64 aapt2 路径写进 `~/.gradle/gradle.properties`：
 
-构建流程：aapt2 compile → aapt2 link → javac（R.java）→ kotlinc（`-jvm-target 1.8`）→
-d8（含 kotlin-stdlib 与 Shizuku classes.jar）→ zipalign → apksigner（v1 / v2 / v3）。
+```properties
+android.aapt2FromMavenOverride=/path/to/aapt2
+```
 
+  SDK 的 `build-tools/36.0.0` 要放齐 `aapt2` `aapt` `aidl` `zipalign` `dexdump` `split-select`
+  和 `core-lambda-stubs.jar`、`source.properties`（`Pkg.Revision=36.0.0`），
+  少一个 AGP 就报 `Installed Build Tools revision 36.0.0 is corrupted`。
+
+## 旧的手工构建（备用）
+
+`build.sh` 是不依赖 Gradle 的手工脚本：aapt2 compile → aapt2 link → javac（R.java）→
+kotlinc → d8 → zipalign → apksigner（v1 / v2 / v3）。产物目录是 `build-legacy/`，
+不会清空 Gradle 的 `build/`。它需要 JDK 25 原生的 kotlinc（2.5.0）与 SDK 的 d8 / apksigner：
+
+```sh
+SDK=~/Android/Sdk KOTLIN=~/kotlinc SHIZUKU=./.shizuku sh build.sh
+# 产物：./NotifMgr-debug.apk；发布版见「发布签名」里的 build.sh 示例
+```
+
+可用环境变量：`SDK` `AJ` `TOOLS` `D8` `SIGNER` `KOTLIN` `SHIZUKU` `KS` `KS_PASS` `KS_KEY_PASS` `KS_ALIAS` `OUT`。
 d8 可能提示 kotlin metadata 版本警告，退出码为 0，可忽略。
 
 ## 发布签名
 
-调试版默认用 `debug.keystore`，只能自测。Release 版用作者自备的签名。
-想让用户能覆盖升级，就生成自己的 keystore：
+调试版用 AGP 自带的 debug 签名，只能自测。Release 版用作者自备的签名（仓库外）。
+
+Gradle 默认读仓库根旁边的 `../NotifMgr-signing/`：`notifmgr.jks` + `password.txt`（一行口令）；
+找不到就退回 debug 签名。可用环境变量覆盖：`NOTIFMGR_SIGNING_DIR`（材料目录）、
+`KS_PASS` / `KS_KEY_PASS`（口令）、`KS_ALIAS`（默认 `notifmgr`）。
 
 ```sh
-# 1) 生成 keystore（JDK 9+ 默认 PKCS12，-storepass 和 -keypass 必须相同）
+# 用现成签名出发布版，并复制到项目根 ./NotifMgr-release.apk
+./gradlew exportRelease
+
+# 检查签名（可选）
+java -jar $SDK/build-tools/<版本>/lib/apksigner.jar verify --print-certs NotifMgr-release.apk
+```
+
+没有现成签名就自己生成（生成的 keystore 放到 `../NotifMgr-signing/`，口令写进 `password.txt`）：
+
+```sh
 keytool -genkeypair -v -keystore notifmgr.jks -alias notifmgr \
   -keyalg RSA -keysize 4096 -validity 10000 \
   -storepass '你的口令' -keypass '你的口令' \
   -dname "CN=你的名字, O=NotifMgr, C=CN"
-
-# 2) 用这个 keystore 构建
-KS=./notifmgr.jks KS_PASS='你的口令' KS_KEY_PASS='你的口令' KS_ALIAS=notifmgr \
-  OUT=NotifMgr-release.apk sh build.sh
-
-# 3) 检查签名（可选）
-java -jar $SDK/build-tools/<版本>/lib/apksigner.jar verify --print-certs NotifMgr-release.apk
 ```
+
+旧的手工脚本同样能发布签名（见上节）：
+`KS=./notifmgr.jks KS_PASS='你的口令' KS_KEY_PASS='你的口令' KS_ALIAS=notifmgr OUT=NotifMgr-release.apk sh build.sh`
 
 **重要**：
 
@@ -85,7 +119,12 @@ cmd notification allow_listener com.eta.notifmgr/com.eta.notifmgr.ListenerServic
 ```
 AndroidManifest.xml
 AGENTS.md                    # 维护 / 修 bug 交接：构建、安装、数据源、踩过的坑
-build.sh                     # 手动构建脚本
+build.gradle.kts             # Gradle 构建脚本（AGP 9 + 内建 Kotlin）
+settings.gradle.kts          # 仓库源（google / mavenCentral）
+gradle.properties            # JVM 参数、AndroidX 开关
+gradlew / gradle/            # Gradle wrapper（9.9.4）
+local.properties             # sdk.dir（不入库，自己建）
+build.sh                     # 旧的手工构建脚本（备用）
 src/com/eta/notifmgr/
   MainActivity.kt            # 通知列表（按应用）
   ChannelsActivity.kt        # 应用通知类别

@@ -1,5 +1,6 @@
 # 构建产物
 build/
+build-legacy/
 *.apk
 *.idsig
 .shizuku/
@@ -7,8 +8,12 @@ build/
 *.keystore
 *.jks
 
+# Gradle
+.gradle/
+.kotlin/
+local.properties
+
 # IDE / 系统
 .idea/
 *.iml
-.gradle/
 .DS_Store

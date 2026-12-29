@@ -1,5 +1,6 @@
 #!/bin/sh
-# NotifMgr 构建脚本（不使用 Gradle）：
+# NotifMgr 构建脚本（旧的手工构建，备用；日常构建请用 ./gradlew assembleRelease）
+# 不使用 Gradle：
 #   aapt2 compile → aapt2 link → javac(R.java) → kotlinc → d8 → zipalign → apksigner
 #
 # 依赖（都可用环境变量指定）：
@@ -92,44 +93,46 @@ KS_KEY_PASS=${KS_KEY_PASS:-$KS_PASS}
 KS_ALIAS=${KS_ALIAS:-androiddebugkey}
 
 # ---------- 构建 ----------
-rm -rf build && mkdir -p build/gen build/classes build/dex
+rm -rf build-legacy && mkdir -p build-legacy/gen build-legacy/classes build-legacy/dex
 
 echo "[1/8] aapt2 compile"
-"$AAPT2" compile --dir res -o build/res.zip
+"$AAPT2" compile --dir res -o build-legacy/res.zip
 
 echo "[2/8] aapt2 link"
-"$AAPT2" link -o build/base.apk -I "$AJ" --manifest AndroidManifest.xml build/res.zip \
-  --java build/gen --min-sdk-version 26 --target-sdk-version 36
+# Gradle 要求 manifest 不含 package 属性，这里临时补一份给 aapt2（只在 build-legacy/ 内）
+sed 's|<manifest |<manifest package="com.eta.notifmgr" |' AndroidManifest.xml > build-legacy/AndroidManifest.xml
+"$AAPT2" link -o build-legacy/base.apk -I "$AJ" --manifest build-legacy/AndroidManifest.xml build-legacy/res.zip \
+  --java build-legacy/gen --min-sdk-version 26 --target-sdk-version 36
 
 echo "[3/8] javac (R.java)"
-find build/gen -name '*.java' > build/r.txt
-javac -nowarn --release 8 -classpath "$AJ" -d build/classes @build/r.txt
+find build-legacy/gen -name '*.java' > build-legacy/r.txt
+javac -nowarn --release 8 -classpath "$AJ" -d build-legacy/classes @build-legacy/r.txt
 
 echo "[4/8] kotlinc"
-"$KOTLIN/bin/kotlinc" -jvm-target 1.8 -nowarn -classpath "$AJ:build/classes:$SHJARS" -d build/classes \
+"$KOTLIN/bin/kotlinc" -jvm-target 1.8 -nowarn -classpath "$AJ:build-legacy/classes:$SHJARS" -d build-legacy/classes \
   $(find src -name '*.kt')
 
 echo "[5/8] d8"
-find build/classes -name '*.class' > build/inputs.txt
-printf '%s\n' "$STDLIB" >> build/inputs.txt
+find build-legacy/classes -name '*.class' > build-legacy/inputs.txt
+printf '%s\n' "$STDLIB" >> build-legacy/inputs.txt
 for j in "$SHIZUKU/api-classes.jar" "$SHIZUKU/aidl-classes.jar" "$SHIZUKU/shared-classes.jar" "$SHIZUKU/provider-classes.jar"; do
-  [ -f "$j" ] && printf '%s\n' "$j" >> build/inputs.txt
+  [ -f "$j" ] && printf '%s\n' "$j" >> build-legacy/inputs.txt
 done
 java -Xmx1g -cp "$D8" com.android.tools.r8.D8 --min-api 26 --lib "$AJ" \
-  --output build/dex @build/inputs.txt
+  --output build-legacy/dex @build-legacy/inputs.txt
 
 echo "[6/8] package"
-cp build/base.apk build/unsigned.apk
-(cd build/dex && zip -qj ../unsigned.apk *.dex)
+cp build-legacy/base.apk build-legacy/unsigned.apk
+(cd build-legacy/dex && zip -qj ../unsigned.apk *.dex)
 
 echo "[7/8] zipalign"
-"$ZIPALIGN" -f -p 4 build/unsigned.apk build/aligned.apk
+"$ZIPALIGN" -f -p 4 build-legacy/unsigned.apk build-legacy/aligned.apk
 
 echo "[8/8] apksigner"
 OUT=${OUT:-$ROOT/NotifMgr-debug.apk}
 java -jar "$SIGNER" sign --ks "$KS" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_KEY_PASS" \
   --ks-key-alias "$KS_ALIAS" --v1-signing-enabled true --v2-signing-enabled true \
-  --v3-signing-enabled true --out "$OUT" build/aligned.apk
+  --v3-signing-enabled true --out "$OUT" build-legacy/aligned.apk
 java -jar "$SIGNER" verify --verbose --print-certs "$OUT" | head -8
 "$AAPT2" dump badging "$OUT" | head -4
 ls -l "$OUT"

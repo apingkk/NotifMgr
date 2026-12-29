@@ -26,25 +26,36 @@
 硬性约束：不承诺所有系统通知都能关闭，不承诺已撤销的通知可以恢复。
 命令与代码只出现在 advanced / development。`AGENTS.md`（本文件）保持开发者视角。
 
-## 构建
+## 构建（Gradle）
 
 ```sh
 cd /workspace/NotifMgr
 
-# 发布版（和 GitHub Release 同签名）
-PW=$(cat /workspace/NotifMgr-signing/password.txt)
-KS=/workspace/NotifMgr-signing/notifmgr.jks KS_PASS="$PW" KS_KEY_PASS="$PW" KS_ALIAS=notifmgr \
-  OUT=$PWD/NotifMgr-release.apk sh build.sh
+# 发布版（和 GitHub Release 同签名；自动读 ../NotifMgr-signing/notifmgr.jks + password.txt，并复制到 ./NotifMgr-release.apk）
+./gradlew exportRelease
 
-# 调试版（默认，不传 KS 就行）
-sh build.sh
+# 只出包：build/outputs/apk/release/NotifMgr-release.apk
+./gradlew assembleRelease
+
+# 调试版（AGP 自带 debug 签名，产物根目录 ./NotifMgr-debug.apk 用 exportDebug）
+./gradlew assembleDebug
 ```
 
-- 流程：aapt2 compile → aapt2 link → javac(R.java) → kotlinc(-jvm-target 1.8) → d8（含 kotlin-stdlib + 4 个 Shizuku classes.jar）→ zipalign → apksigner（v1/v2/v3）。
-- `build.sh` 会自动探测 `/workspace/apkbuild` 下的 SDK / kotlinc / Shizuku classes.jar / debug.keystore；换机器时用环境变量 `SDK` `AJ` `TOOLS` `D8` `SIGNER` `KOTLIN` `SHIZUKU` `KS` `KS_PASS` `KS_KEY_PASS` `KS_ALIAS` `OUT` 指定。
-- 首次克隆后若没有 Shizuku classes.jar：`sh tools/get-shizuku-jars.sh`（下载 API 13.1.5 的 4 个 aar 并解出 classes.jar 到 `./.shizuku`）。
-- d8 会打一堆 "kotlin metadata version 2.5.0 … max 2.2.0" 的警告，退出码 0，可忽略。
+- 构建：AGP 9.5.3（内建 Kotlin，不 apply kotlin-android 插件）+ Gradle 9.9.4（`./gradlew` / 本机 `/workspace/apkbuild/gradle-9.9.4/bin/gradle`）。
+  源码/资源目录没搬：`build.gradle.kts` 的 `sourceSets.main` 指到仓库根的 `src/`、`res/`、`AndroidManifest.xml`。
+  **坑**：`java.setSrcDirs("src")` 和 `kotlin.setSrcDirs("src")` 两个都要设。只设 java 时 AGP 9 内建 Kotlin 压根不编译 .kt，
+  dex 里只有 kotlin-stdlib，装上启动就 `ClassNotFoundException: com.eta.notifmgr.LogProvider`（provider 先崩）。
+- `AndroidManifest.xml` 里**不能有 `package` 属性**（AGP 8+ 强制，改由 `namespace = "com.eta.notifmgr"`）；
+  `minSdk 26` / `targetSdk 36` 在 `build.gradle.kts`；`versionCode` / `versionName` 仍留在 manifest（DSL 不重复设）。
+- 本机（ARM 设备 proot）特有配置（**不入库**）：
+  - `local.properties`：`sdk.dir=/workspace/gradle-sdk`（`platforms/android-36` 软链到 apkbuild/sdk、`build-tools/36.0.0` 软链 armtools 的 aapt2 等）
+  - `~/.gradle/gradle.properties`：`android.aapt2FromMavenOverride=/workspace/apkbuild/armtools/build-tools/aapt2`（AGP 从 Maven 下的 aapt2 是 x86_64）
+  - `/workspace/gradle-sdk/build-tools/36.0.0` 必须有 `core-lambda-stubs.jar`（官方 zip 里拿的），否则报 "Installed Build Tools revision 36.0.0 is corrupted"
+- 首次克隆后若没有 Shizuku classes.jar：`sh tools/get-shizuku-jars.sh`（下载 API 13.1.5 的 4 个 aar 并解出 classes.jar 到 `./.shizuku`；`dependencies` 里用 `fileTree(".shizuku")` 引）。
 - 改版本号：`AndroidManifest.xml` 的 `android:versionCode` / `android:versionName`（`AboutActivity` 的版本信息是从 PackageManager 读的，不用改代码）。
+- 旧的 `build.sh` 仍保留（手工 aapt2+kotlinc+d8，产物目录 `build-legacy/`，不会清 Gradle 的 `build/`），备用；
+  其中 aapt2 link 前会用 sed 临时补 `package` 属性（因为 manifest 已按 AGP 要求去掉了）。
+  d8 会打一堆 "kotlin metadata version 2.5.0 … max 2.0" 的警告，退出码 0，可忽略。
 
 ## 安装 / 换签名后必做
 
