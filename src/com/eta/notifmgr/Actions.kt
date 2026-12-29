@@ -113,13 +113,14 @@ private fun Activity.openChannelSetting(pkg: String, ch: String?) {
 }
 
 private fun Activity.snoozeDialog(i: ListenerService.Item, c: M3, onChanged: () -> Unit) {
-    val opts = listOf("15 分钟", "1 小时", "4 小时", "明天 9 点")
+    val opts = listOf("15 分钟", "1 小时", "4 小时", "明天 9 点", "9999 分钟（约 7 天）")
     optionsDialog("延时通知", opts, c, "交给系统接管，无法回读是否生效") { which ->
         val ms = when (which) {
             0 -> 15 * 60_000L
             1 -> 60 * 60_000L
             2 -> 4 * 60 * 60_000L
-            else -> msUntilTomorrow9()
+            3 -> msUntilTomorrow9()
+            else -> 9999 * 60_000L
         }
         val ok = ListenerService.snoozeKey(i.key, ms)
         toast(if (ok) "已请求延时：${opts[which]}" else "延时失败（监听器未连接？）")

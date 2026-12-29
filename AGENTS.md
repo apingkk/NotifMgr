@@ -124,6 +124,9 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 发测试通知（⋮ →「发一条测试通知」）需要 `POST_NOTIFICATIONS` 运行时权限（targetSdk 36），没授权会走 `requestPermissions(…,1002)`；
   之前一直没生效就是因为没申请权限。日志里没有 GrantPermissionsActivity 时先看权限是不是 DENY 且已被「不再询问」。
 - `cancelKey` 仍保留（简单路径）；`cancelVerified` 成功且通知不在了会 `removeByKey`。
+- 延时选项 `snoozeDialog`：15 分钟 / 1 小时 / 4 小时 / 明天 9 点 / 9999 分钟（约 7 天）。系统（Android 16 / Honor）对 `snoozeNotification` 时长没有上限：
+  实机用 `cmd notification snooze --for 599940000 <key>` 验证 accepted，dumpsys `Pending snoozed` until 正好是 7 天后（同日 07:54）；`cmd notification unsnooze <key>` 可撤。
+  ⚠ `cmd notification snooze` 对同一包的多条通知会一起 snooze，实验完记得把所有 key unsnooze 恢复。
 
 ### 正在运行
 - 进程：`dumpsys activity lru`（~9 ms，`#154: prcp IMPB -------T 8970:proc/u0a429 act:…`，正则 `^\s*#\s*(\d+):\s+(\S+)\s+(\S+)\s+(\S+)\s+(\d+):(.+)/([^/\s]+)`），只取主用户（uid `u0a*`/`u0i*`/纯数字），过滤 user 128。
