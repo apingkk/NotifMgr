@@ -295,6 +295,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 - 提交信息写客观变更日志（新增 / 修复 / 改进 / 移除），不复述聊天过程。
 - 提交身份 `Apingkk <apingkk@users.noreply.github.com>`；推送用自己有 repo 权限的 GitHub 凭据（不要把 token、脚本路径写进仓库）。
+- 推送含 `.github/workflows/` 的提交需要 token 带 `workflow` scope（classic PAT 勾 workflow 即可）。
 - 发 Release：用 GitHub Release 页或 `gh release create`，上传带版本号的 APK；版本号同时改 manifest 的 `versionCode` / `versionName`。
 - **更新日志（Release 说明）要简短干练**：2~4 条要点即可（改了什么、修了什么），不写实现细节、不贴日志、不复述聊天过程。
 
