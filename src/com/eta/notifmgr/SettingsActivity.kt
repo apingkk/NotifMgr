@@ -14,8 +14,8 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -52,21 +52,23 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(c.surface)
         }
-        root.setOnApplyWindowInsetsListener { v, ins ->
-            v.setPadding(0, ins.systemWindowInsetTop, 0, ins.systemWindowInsetBottom)
-            ins
-        }
+        root.stableInsets()
         root.addView(pageHeader(c, "设置", listOf("⟳" to { runSelfCheck() })), lp())
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(4), dp(16), dp(8))
+            setPadding(dp(16), dp(4), dp(16), dp(84))
         }
         svScroll = ScrollView(this).apply { addView(content) }
-        root.addView(svScroll, lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         val nav = bottomNav(c, Tab.SET) { t -> switchTab(t) }
-        navHider = NavHider(nav)
+        navHider = NavHider(nav, this)
         svScroll.setOnScrollChangeListener { _, _, y, _, old -> navHider?.onScroll(y, old) }
-        root.addView(nav, lp())
+        // 导航栏浮在内容之上（叠层），上滑隐藏后没有空白
+        val body = FrameLayout(this)
+        body.addView(svScroll, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        body.addView(nav, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        root.addView(body, lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         m3Window(c)
         refresh()
@@ -116,8 +118,12 @@ class SettingsActivity : Activity() {
         group("外观", "look") { sectionAppearance() }
         group("权限方式", "mode") { sectionMode(cur) }
         group("状态自检" + if (checkBusy) "（检查中…）" else "", "check") { sectionCheck() }
-        group("已延时（${Snoozed.all(this).size}）", "snoozed") { sectionSnoozed() }
-        group("已隐藏（${Hidden.all(this).size}）", "hidden") { sectionHidden() }
+        group("规则（${Hidden.all(this).size + Snoozed.all(this).size}）", "rules") {
+            subTitle("已隐藏（${Hidden.all(this).size}）")
+            sectionHidden()
+            subTitle("已延时（${Snoozed.all(this).size}）")
+            sectionSnoozed()
+        }
         group("其它", "other") { sectionOther(cur) }
     }
 
@@ -142,6 +148,24 @@ class SettingsActivity : Activity() {
     }
 
     /** 权限方式：三格分段选择（普通 / Shizuku / Root），下面是所选方式的说明 + 当前状态 */
+    /** 分组内的二级小标题（已隐藏 / 已延时）：primary 小字 + 左侧短竖条 */
+    private fun subTitle(t: String) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(14); leftMargin = dp(4)
+            }
+        }
+        row.addView(View(this).apply {
+            background = rounded(this@SettingsActivity, c.primary, 2)
+            layoutParams = LinearLayout.LayoutParams(dp(3), dp(13)).apply { marginEnd = dp(8) }
+        })
+        row.addView(text(t, c.primary, 13f, true))
+        content.addView(row)
+    }
+
     private fun sectionMode(cur: Mode?) {
         val seg = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -248,8 +272,10 @@ class SettingsActivity : Activity() {
             content.addView(sbox, lp().apply { topMargin = dp(8) })
             content.addView(text("这段时间里这个类型的通知到达会被自动延时（不显示），到期自动恢复。点任意一条可取消延时。",
                 c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(8), dp(4), 0) })
+        } else {
+            content.addView(text("没有延时的通知类型。", c.onSurfaceVariant, 12f)
+                .apply { setPadding(dp(4), dp(2), dp(4), 0) })
         }
-
     }
 
     private fun sectionHidden() {

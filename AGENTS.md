@@ -200,15 +200,20 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   未选中 onSurfaceVariant。（v1.1.1 起改成整条；之前的「小号居中胶囊」被用户嫌丑已废弃）
   **坑**：竖排 LinearLayout 里 `addView(view)` 默认宽 = MATCH_PARENT，会把胶囊撑满屏、把文字压成单字；
   胶囊、每项的 item、文字都要显式 `LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)`。
-- 上滑隐藏导航：`NavHider(nav)`（`BottomNav.kt`）+ 各页 ScrollView 的 `setOnScrollChangeListener { _,_,y,_,old -> hider.onScroll(y, old) }`。
-  y>6dp 且 dy>8dp 隐藏（translationY=高度+10dp, alpha 0, 180ms），dy<-8dp 或回到顶部显示。RunningActivity 的滚动监听里原来就有 appendNext()，两个调用要一起保留。
+- 上滑隐藏导航（v1.1.2 起带沉浸）：`NavHider(nav, this)`（`BottomNav.kt`）+ 各页 ScrollView 的 `setOnScrollChangeListener { _,_,y,_,old -> hider.onScroll(y, old) }`。
+  y>6dp 且 dy>8dp 隐藏（nav translationY=高度+10dp + alpha 0, 180ms）**同时 `WindowInsetsControllerCompat.hide(statusBars)`**（BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE）；
+  dy<-8dp 或回到顶部则显示 + `show(statusBars)`。RunningActivity 的滚动监听里原来就有 appendNext()，两个调用要一起保留。
+  **导航栏浮在内容之上**：三个一级页面的主体改成 `FrameLayout(weight=1)`，内容 `MATCH_PARENT` + `nav` 以 `FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)` 叠上去；
+  这样隐藏后没有空白。内容底部 padding 加到 **84dp**（Main 的 listBox、Running/Settings 的 content），最后一项才不会被导航挡住。
+  **状态栏 inset 必须冻结**：根布局改用 `View.stableInsets()`（`BottomNav.kt`，记 max top inset），否则隐藏状态栏时 inset→0、标题会顶到摄像头下面。
 - 下拉刷新：`androidx.swiperefreshlayout:swiperefreshlayout:1.2.0`（新增依赖）。**只加在 MainActivity 和 RunningActivity**（Settings 不加）。
   Main 的 `swRefresh` 回调里 Thread 跑 `ChanStore.all(this, true)` 再 `runOnUiThread { forceRefresh(); isRefreshing=false }`；
   Running 的回调是 `loadNow(true)`，完成/失败分支都要 `swRefresh?.isRefreshing = false`。
 - 设置页「权限方式」是三格分段选择器（`sectionMode`：`surfaceContainerLow` 圆角 14 条 + 4dp 内边距，3 个等宽 cell 垂直 padding 8dp，取 13.5sp；
   选中 `tint(primary,.12)` 圆角 11 + primary 字，去掉下划线——v1.1.1 用户嫌原来的分段框太大太突兀，缩小了），
   下面一行是所选模式的 `desc` + `Sh.status()`。不再是三行单选。
-- 设置页分组顺序（v1.1.1 起）：**外观 → 权限方式 → 状态自检 → 已延时(N) → 已隐藏(N) → 其它**（外观置顶是用户要求）。
+- 设置页分组顺序（v1.1.2 起）：**外观 → 权限方式 → 状态自检 → 规则(N) → 其它**。用户要求把「已隐藏」「已延时」合并成一栏 `group("规则（N）", "rules")`，
+  里面用 `subTitle("已隐藏（N）")` / `subTitle("已延时（N）")` 两个二级小标题（primary 13sp + 左侧 3dp primary 竖条）分别接 `sectionHidden()` / `sectionSnoozed()`。
 - 设置 / 关于的标题一律 3–5 个字（**用户规则**）：组标题「权限方式 / 状态自检 / 已延时（N）/ 已隐藏（N）/ 外观 / 其它」，
   行标题「通知使用权 / 重读类别 / 导出日志 / 关于」，关于页「版本 / 简介 / 制作 / 依赖 / 权限 / 许可 / 源码」。别再写「打开系统通知使用权设置」这种 6–8 字的长标题。
   `switchTab`：`startActivity(FLAG_ACTIVITY_NO_ANIMATION)` + `overridePendingTransition(0,0)` + `finish()` —— 一级页面**不叠返回栈**，任一 tab 按返回直接回桌面。

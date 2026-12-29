@@ -10,6 +10,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 /** 底部导航的三个一级页面（整条式，参考 KernelSU 的底部导航） */
 enum class Tab(val key: String, val label: String, val icon: Int, val cls: Class<out Activity>) {
@@ -71,10 +74,11 @@ fun Context.bottomNav(c: M3, current: Tab, onPick: (Tab) -> Unit): View {
 }
 
 /**
- * 内容区上滑（往下翻）时把导航栏淡出藏起来，往下拉（往回滚）或回到顶部时再露出来。
+ * 内容区上滑（往下翻）时把导航栏淡出藏起来，**同时隐藏状态栏（沉浸）**；
+ * 往下拉（往回滚）或回到顶部时再露出来、恢复状态栏。
  * 用法：列表 ScrollView 的 onScrollChange 里调 onScroll(y, oldY)。
  */
-class NavHider(private val nav: View) {
+class NavHider(private val nav: View, private val activity: Activity? = null) {
     private var hidden = false
 
     fun onScroll(y: Int, oldY: Int) {
@@ -91,6 +95,7 @@ class NavHider(private val nav: View) {
         hidden = true
         nav.animate().cancel()
         nav.animate().translationY((nav.height + dpOf(10)).toFloat()).alpha(0f).setDuration(180).start()
+        setStatusBar(hide = true)
     }
 
     fun show() {
@@ -98,6 +103,31 @@ class NavHider(private val nav: View) {
         hidden = false
         nav.animate().cancel()
         nav.animate().translationY(0f).alpha(1f).setDuration(180).start()
+        setStatusBar(hide = false)
+    }
+
+    /** 沉浸：隐藏/恢复状态栏（下拉状态栏仍可临时呼出） */
+    private fun setStatusBar(hide: Boolean) {
+        val a = activity ?: return
+        try {
+            val wic = WindowCompat.getInsetsController(a.window, a.window.decorView)
+            wic.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (hide) wic.hide(WindowInsetsCompat.Type.statusBars())
+            else wic.show(WindowInsetsCompat.Type.statusBars())
+        } catch (_: Throwable) { }
+    }
+}
+
+/**
+ * 根布局用：记住状态栏高度（隐藏状态栏时 inset 会变 0，这里不让它回落），
+ * 这样沉浸时内容不会往上跳。
+ */
+fun View.stableInsets() {
+    var top = 0
+    setOnApplyWindowInsetsListener { v, ins ->
+        if (ins.systemWindowInsetTop > top) top = ins.systemWindowInsetTop
+        v.setPadding(0, top, 0, ins.systemWindowInsetBottom)
+        ins
     }
 }
 

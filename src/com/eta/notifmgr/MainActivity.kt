@@ -19,6 +19,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.ScrollView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import android.widget.TextView
@@ -55,10 +56,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(c.surface)
         }
-        root.setOnApplyWindowInsetsListener { v, ins ->
-            v.setPadding(0, ins.systemWindowInsetTop, 0, ins.systemWindowInsetBottom)
-            ins
-        }
+        root.stableInsets()
 
         val p = dp(16)
         // 顶栏：标题 + 刷新 + 菜单
@@ -97,7 +95,7 @@ class MainActivity : Activity() {
 
         listBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, dp(12), dp(8))
+            setPadding(dp(12), 0, dp(12), dp(84))
         }
         // 下拉刷新：重新读类别（force）+ 刷新列表
         val sv = ScrollView(this).apply { addView(listBox) }
@@ -115,12 +113,16 @@ class MainActivity : Activity() {
                 }.start()
             }
         }
-        root.addView(swRefresh, lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-
+        // 导航栏浮在内容之上（FrameLayout 叠层）：上滑隐藏后不会有空白
+        val body = FrameLayout(this)
+        body.addView(swRefresh, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val nav = bottomNav(c, Tab.NOTI) { t -> switchTab(t) }
-        navHider = NavHider(nav)
+        body.addView(nav, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        navHider = NavHider(nav, this)
         sv.setOnScrollChangeListener { _, _, y, _, old -> navHider?.onScroll(y, old) }
-        root.addView(nav, lp())
+        root.addView(body, lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         setContentView(root)
         m3Window(c)

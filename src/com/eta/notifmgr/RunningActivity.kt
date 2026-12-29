@@ -21,6 +21,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.ScrollView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import android.widget.TextView
@@ -71,15 +72,12 @@ class RunningActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(c.surface)
         }
-        root.setOnApplyWindowInsetsListener { v, ins ->
-            v.setPadding(0, ins.systemWindowInsetTop, 0, ins.systemWindowInsetBottom)
-            ins
-        }
+        root.stableInsets()
         root.addView(pageHeader(c, "正在运行", listOf("⟳" to { loadNow(true) })), lp())
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(4), dp(16), dp(8))
+            setPadding(dp(16), dp(4), dp(16), dp(84))
         }
 
         // ---- 内存卡片 ----
@@ -170,7 +168,7 @@ class RunningActivity : Activity() {
 
         sv = ScrollView(this).apply { addView(content) }
         val nav = bottomNav(c, Tab.RUN) { t -> switchTab(t) }
-        navHider = NavHider(nav)
+        navHider = NavHider(nav, this)
 
         // 下拉刷新 = 手动重读一次
         swRefresh = SwipeRefreshLayout(this).apply {
@@ -183,8 +181,13 @@ class RunningActivity : Activity() {
             val child = sv.getChildAt(0) ?: return@setOnScrollChangeListener
             if (scrollY + sv.height >= child.height - dp(900)) appendNext()
         }
-        root.addView(swRefresh, lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(nav, lp())
+        // 导航栏浮在内容之上（叠层），上滑隐藏后没有空白
+        val body = FrameLayout(this)
+        body.addView(swRefresh, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        body.addView(nav, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        root.addView(body, lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         m3Window(c)
     }
