@@ -54,13 +54,14 @@ class SettingsActivity : Activity() {
             v.setPadding(0, ins.systemWindowInsetTop, 0, ins.systemWindowInsetBottom)
             ins
         }
-        root.addView(header("设置") { runSelfCheck() }, lp())
+        root.addView(pageHeader(c, "设置", listOf("⟳" to { runSelfCheck() })), lp())
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(4), dp(16), dp(28))
+            setPadding(dp(16), dp(4), dp(16), dp(8))
         }
         root.addView(ScrollView(this).apply { addView(content) },
             lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(bottomNav(c, Tab.SET) { t -> switchTab(t) }, lp())
         setContentView(root)
         m3Window(c)
         refresh()
@@ -413,32 +414,6 @@ class SettingsActivity : Activity() {
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(text("›", c.onSurfaceVariant, 18f).apply { setPadding(dp(8), 0, 0, 0) })
         return row
-    }
-
-    /** 大标题顶栏：← + 标题 + 右侧 ⟳（参考 KernelSU 设置页的排版） */
-    private fun header(title: String, onRefresh: () -> Unit): View {
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(6), dp(4), dp(8), dp(0))
-        }
-        row.addView(text("←", c.onSurface, 22f).apply {
-            setPadding(dp(6), dp(4), dp(14), dp(4))
-            isClickable = true
-            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
-            setOnClickListener { finish() }
-        })
-        row.addView(View(this), lp(0, 1, 1f))
-        row.addView(text("⟳", c.onSurfaceVariant, 20f).apply {
-            setPadding(dp(12), dp(4), dp(12), dp(4))
-            isClickable = true
-            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
-            setOnClickListener { onRefresh() }
-        })
-        col.addView(row, lp())
-        col.addView(text(title, c.onSurface, 28f, true).apply { setPadding(dp(20), dp(0), 0, dp(6)) })
-        return col
     }
 
     private fun select(m: Mode) {

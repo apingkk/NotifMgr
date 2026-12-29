@@ -72,12 +72,11 @@ class RunningActivity : Activity() {
             v.setPadding(0, ins.systemWindowInsetTop, 0, ins.systemWindowInsetBottom)
             ins
         }
-        root.addView(topBar(c, "正在运行", onBack = { finish() },
-            actions = listOf("⟳" to { loadNow(true) })), lp())
+        root.addView(pageHeader(c, "正在运行", listOf("⟳" to { loadNow(true) })), lp())
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(4), dp(16), dp(28))
+            setPadding(dp(16), dp(4), dp(16), dp(8))
         }
 
         // ---- 内存卡片 ----
@@ -172,6 +171,7 @@ class RunningActivity : Activity() {
             if (scrollY + sv.height >= child.height - dp(900)) appendNext()
         }
         root.addView(sv, lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(bottomNav(c, Tab.RUN) { t -> switchTab(t) }, lp())
         setContentView(root)
         m3Window(c)
     }

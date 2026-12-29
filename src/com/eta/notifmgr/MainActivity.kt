@@ -67,7 +67,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(p, dp(14), dp(8), dp(2))
         }
-        head.addView(text("通知管理", c.onSurface, 24f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(text("通知管理", c.onSurface, 26f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // 权限方式：点一下展开选择（普通 / Shizuku / Root）
         tvMode = pill("", c) { showModePicker() }
         // 记下手指点下的位置，权限菜单跟着这个点弹出
@@ -78,9 +78,6 @@ class MainActivity : Activity() {
             false
         }
         head.addView(tvMode, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
-        // 「正在运行」快捷入口
-        head.addView(pill("▶ 运行", c) { startActivity(Intent(this, RunningActivity::class.java)) },
-            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(2) })
         head.addView(iconBtn("⟳") { chans = ChanStore.all(this, true); forceRefresh() })
         head.addView(roundIconBtn(c, R.drawable.ic_menu_hamburger) { v -> showMenu(v) })
         root.addView(head, lp())
@@ -110,10 +107,11 @@ class MainActivity : Activity() {
 
         listBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, dp(12), dp(16))
+            setPadding(dp(12), 0, dp(12), dp(8))
         }
         root.addView(ScrollView(this).apply { addView(listBox) },
             lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(bottomNav(c, Tab.NOTI) { t -> switchTab(t) }, lp())
 
         setContentView(root)
         m3Window(c)
@@ -343,8 +341,6 @@ class MainActivity : Activity() {
 
     private fun showMenu(anchor: View) {
         menuPopup(anchor, c, listOf(
-            MenuEntry(R.drawable.ic_menu_run, "运行中应用") { startActivity(Intent(this, RunningActivity::class.java)) },
-            MenuEntry(R.drawable.ic_menu_tune, "设置") { startActivity(Intent(this, SettingsActivity::class.java)) },
             MenuEntry(R.drawable.ic_menu_bell, "通知使用权") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
             MenuEntry(R.drawable.ic_menu_add, "测试通知") { postTest() },
             MenuEntry(R.drawable.ic_menu_search, "按包名查看") {

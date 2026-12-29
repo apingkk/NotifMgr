@@ -89,7 +89,8 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 | 文件 | 职责 |
 |---|---|
-| `MainActivity.kt` | 主页：按应用的通知列表（淡色卡片）、顶栏胶囊（权限方式 / ▶ 运行）+ ☰ 菜单（运行中应用 / 设置 / 通知使用权 / 测试通知 / 关于…） |
+| `MainActivity.kt` | 主页（底部导航 Tab 1）：按应用的通知列表（淡色卡片）、顶栏胶囊（权限方式）+ ⟳ + ☰ 菜单（通知使用权 / 测试通知 / 关于…） |
+| `BottomNav.kt` | 底部胶囊导航：`Tab` 枚举（NOTI / RUN / SET）+ `bottomNav(c, current) { switchTab(it) }` + `pageHeader(c, title, actions)` 大标题顶栏 + `Activity.switchTab` |
 | `ChannelsActivity.kt` | 应用通知类别页（开关状态、类别列表、展开类别下的活跃通知） |
 | `RunningActivity.kt` | 正在运行的应用（内存卡、过滤、RSS/PSS 切换、懒加载卡片、详情 Dialog、强制停止/杀进程） |
 | `Running.kt` | 运行中数据的读取与解析（dumpsys activity lru / services / ps / smaps_rollup） |
@@ -193,10 +194,14 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 ### UI 约定
 - 顶栏 `Root ▾` / `▶ 运行` 是两个 `pill()` 淡色描边胶囊（tint(primary, 0.08) 底 + 0.26 描边），不要改回实心 primaryContainer。
   点权限胶囊不弹大对话框，而是 `Ui.smallMenuAt(x, y, c, header, entries)` 贴着手指位置的小菜单（`MainActivity` 用 `tvMode.setOnTouchListener` 记 `modeTapX/Y`，`SmallEntry(label, checked, onClick)`，宽 180dp / 圆角 20）。首次启动仍用 `optionsDialog`（只列 普通 / Shizuku / Root 三行，说明放 desc）。
+- 底部导航（参考 KernelSU）：`bottomNav(c, current) { switchTab(it) }` 加在三个一级页面 root 的最后（ScrollView 之后）。
+  胶囊 `rounded(c.surfaceContainer, 28, tint(outlineVariant,.55), 1)`，每项竖排 图标 22dp + 11sp 文字，选中项 `rounded(tint(primary,.12), 20)` + primary 色。
+  `switchTab`：`startActivity(FLAG_ACTIVITY_NO_ANIMATION)` + `overridePendingTransition(0,0)` + `finish()` —— 一级页面**不叠返回栈**，任一 tab 按返回直接回桌面。
+  三个一级页面用同款 `pageHeader(c, title, actions)`（26sp 标题 + ⟳），**不再有返回箭头**；运行中 / 设置已从 ☰ 菜单和「▶ 运行」胶囊里移除（避免重复入口）。
 - 首页右上角菜单按钮是圆形淡底的 `roundIconBtn(c, R.drawable.ic_menu_hamburger) {}`（38dp，`surfaceContainerHigh` 圆底 + onSurfaceVariant 图标，替代原来的 `⋮` 字符）。
   `menuPopup` 的宽度按最长一项的文字量测出来（dp(8+8+16+16+22+14) + 最长文字宽 + 有勾选时 30dp），不再固定 66% 屏宽。
   点开的菜单是右上角悬浮卡片：`Ui.kt` 的 `menuPopup(anchor, c, entries)`（Dialog + Gravity.TOP or END，宽 min(280dp, 66% 屏)，圆角 24，每项 `MenuEntry(icon, label, checked?, onClick)`，图标是 `res/drawable/ic_menu_*.xml` 矢量）。新增菜单项 = 加一个 ic_menu 图标 + 一条 MenuEntry。
-  菜单文案要短（运行中应用 / 设置 / 通知使用权 / 测试通知 / 按包名查看 / 重读类别 / 重绑监听器 / 电池优化 / 清空列表 / 使用说明 / 关于），别写长句。
+  菜单文案要短（通知使用权 / 测试通知 / 按包名查看 / 重读类别 / 重绑监听器 / 电池优化 / 清空列表 / 使用说明 / 关于），别写长句。
 - M3 配色全部来自 `M3.of(ctx)`：`Theme.followSystem(ctx)`（默认 true）+ Android 12+ → 系统动态色（缺的 tone 用 CIELAB 的 L* 插值）；
   否则 `Theme.preset(ctx)` 的固定配色（`purple` = 官方 baseline 原值，其余用 `seeded(seed,dark)` 生成）。
   **改了配色要让各页换色**：`Theme.key(ctx)` 是「来源|深浅|纯黑」指纹，各 Activity 在 onCreate 存 `themeKey0`，onResume 比较不同就 `recreate()`
@@ -247,4 +252,6 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - **v1.0.5（6）** 延时档位加 9999 分钟（约 7 天）。实测 `snoozeNotification` 时长无上限；⚠ `cmd notification snooze` 会把同包多条一起 snooze，实验后要逐条 unsnooze 核对 `Pending snoozed`。
 - **v1.0.6（7）** 延时改为按通知类型（渠道）：新增 `Snoozed.kt`，`ListenerService.handle()` 命中规则自动续延；档位 15m/1h/4h/明天9点/1天/7天/30天/永久（10 年，`PERMANENT_MS=315360000000`）；取消走 `ListenerService.unsnoozeKey(k)`＝`snoozeNotification(k, 1L)`；设置页新增「已延时的通知类型」区块。
 - **v1.0.7（8）** 新增 `Diag.kt`（`files/diag.log`，300 KB 自动清空，只记包名/渠道/结果/错误）+ `LogExport.kt` / `LogProvider`（`com.eta.notifmgr.logs`，导出自检/规则/日志/logcat，可在设置页导出并分享）。`briefKey()` 脱敏要取 `split('|').last()`（Honor 聚合通知 key 的 tag 里也含 `|`）。
+- **v1.0.8（9）** 主题设置页 `ThemeActivity`（浅色/深色预览卡、跟随系统、启用 Monet、强调色、纯黑背景）；`Theme.kt` 加 `theme_mode` / `theme_pure_black`；设置页大标题顶栏 + `actionRow(title, sub)` + 外观=主题设置入口；`menuPopup` 宽度按最长文字量测；`applyThemeNow` 改 recreate（header 不在 content 里换不了色）。
+- **v1.0.9（10）** 底部胶囊导航 `BottomNav.kt`（参考 KernelSU）：`Tab` 枚举 + `bottomNav(c, current) { switchTab(it) }` + `pageHeader(c, title, actions)`；三个一级页面（Main / Running / Settings）都挂导航栏，`switchTab` 用 FLAG_ACTIVITY_NO_ANIMATION + overridePendingTransition(0,0) + finish()（不叠返回栈）；去掉「▶ 运行」胶囊与 ☰ 里的「运行中应用 / 设置」项；**坑**：竖排 LinearLayout 里 `addView(text(...))` 默认宽 MATCH_PARENT，标签要 `gravity = Gravity.CENTER_HORIZONTAL` 才会居中。
 - 已装机的那个版本永远以 `dumpsys package com.eta.notifmgr | grep versionName` 为准。
