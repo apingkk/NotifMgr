@@ -233,7 +233,7 @@ fun Context.m3Input(hint: String, c: M3): EditText {
     return et
 }
 
-private fun Context.dialogWindow(d: Dialog) {
+fun Context.dialogWindow(d: Dialog) {
     d.window?.let { w ->
         w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         w.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)

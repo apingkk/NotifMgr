@@ -63,8 +63,10 @@ object Hidden {
         if (!s.remove(k)) {
             s.add(k)
             putInfo(c, k, RuleInfo(createdAt = System.currentTimeMillis(), chanName = ChanStore.chanName(c, pkg, ch)))
+            Diag.d(c, "hidden + $k")
         } else {
             sp(c).edit().remove(META + k).apply()
+            Diag.d(c, "hidden - $k")
         }
         sp(c).edit().putStringSet(KEY, s).apply()
     }
@@ -83,6 +85,7 @@ object Hidden {
                 chanName = chanName?.takeIf { it.isNotEmpty() } ?: old?.chanName ?: ""
             ))
             sp(c).edit().putStringSet(KEY, s).apply()
+            Diag.d(c, "hidden + $k")
         } else {
             val old = info(c, k)
             if (old == null || (old.chanName.isEmpty() && !chanName.isNullOrEmpty())) {
@@ -108,13 +111,17 @@ object Hidden {
         if (pkg == null || ch == null) return
         val k = "$pkg|$ch"
         val s = all(c).toMutableSet()
-        if (s.remove(k)) sp(c).edit().putStringSet(KEY, s).apply()
+        if (s.remove(k)) {
+            sp(c).edit().putStringSet(KEY, s).apply()
+            Diag.d(c, "hidden - $k")
+        }
         sp(c).edit().remove(META + k).apply()
     }
 
     /** 恢复全部隐藏规则（连附加信息一起清掉） */
     @Synchronized
     fun removeAll(c: Context) {
+        Diag.d(c, "hidden - ALL (${all(c).size})")
         sp(c).edit().remove(KEY).apply()
         val e = sp(c).edit()
         sp(c).all.keys.filter { it.startsWith(META) }.forEach { e.remove(it) }

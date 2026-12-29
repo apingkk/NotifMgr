@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.eta.notifmgr"
-    android:versionCode="7"
-    android:versionName="1.0.6">
+    android:versionCode="8"
+    android:versionName="1.0.7">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
@@ -50,6 +50,13 @@
                 android:name="android.service.notification.default_filter_types"
                 android:value="CONVERSATIONS|ALERTING|SILENT|ONGOING" />
         </service>
+
+        <!-- 日志分享用：只读打开 logs 目录下的文件（data 目录可访问性差时才需要 provider 给别的 App 读） -->
+        <provider
+            android:name=".LogProvider"
+            android:authorities="com.eta.notifmgr.logs"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <!-- Shizuku：通过 provider 接收 binder，需要 moe.shizuku.manager.permission.API_V23 -->
         <provider

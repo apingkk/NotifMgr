@@ -142,6 +142,7 @@ class MainActivity : Activity() {
         val cur = Sh.mode(this)
         if (m != cur) {
             val err = Sh.trySetMode(this, m)
+            Diag.d(this, "mode -> ${m.key} err=${err ?: "ok"}")
             if (err != null) toast(err)
         }
         chans = ChanStore.all(this, false)
@@ -160,6 +161,7 @@ class MainActivity : Activity() {
             val m = modes[which]
             if (m != cur) {
                 val err = Sh.trySetMode(this, m)
+                Diag.d(this, "mode -> ${m.key} err=${err ?: "ok"}")
                 if (err != null) {
                     toast(err)
                     // 选不了就先用普通模式，之后可随时切换
@@ -222,8 +224,10 @@ class MainActivity : Activity() {
         if (m == Mode.ROOT || m == Mode.SHIZUKU) {
             rebindBusy = true
             val comp = ComponentName(this, ListenerService::class.java).flattenToString()
+            Diag.d(this, "rebind requested force=$force mode=${m.key}")
             Thread {
                 Sh.run(this, "cmd notification allow_listener $comp", 8000)
+                Diag.d(this, "rebind result err=${Sh.lastErr.ifEmpty { "ok" }} connected=${ListenerService.connected}")
                 runOnUiThread {
                     rebindBusy = false
                     forceRefresh()
@@ -440,7 +444,9 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 1002 && pendingTest) {
             pendingTest = false
-            if (grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) doPostTest()
+            val ok = grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+            Diag.d(this, "POST_NOTIFICATIONS granted=$ok")
+            if (ok) doPostTest()
             else toast("没有通知权限，发不了测试通知")
         }
     }
@@ -456,6 +462,7 @@ class MainActivity : Activity() {
             .setAutoCancel(true)
             .build()
         nm.notify(1000 + counter, n)
+        Diag.d(this, "test notification posted count=$counter")
     }
 
     private fun toast(s: String) {

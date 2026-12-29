@@ -131,6 +131,12 @@ class ListenerService : NotificationListenerService() {
         }
     }
 
+    /** key 里的 tag 段可能是应用自己塞的任意内容，写日志前打成「…」 */
+    private fun briefKey(k: String): String {
+        val p = k.split('|')
+        return if (p.size >= 5) "${p[0]}|${p[1]}|${p[2]}|…|${p.last()}" else k
+    }
+
     /** 调试日志：files/listener.log（排查「某条通知为什么没显示」用） */
     private fun dbg(s: String) {
         try {
@@ -142,7 +148,7 @@ class ListenerService : NotificationListenerService() {
 
     private fun handle(sbn: StatusBarNotification?, rm: RankingMap?) {
         if (sbn == null) return
-        dbg("HANDLE ${sbn.packageName} ${sbn.key} nnull=${sbn.notification == null}")
+        dbg("HANDLE ${sbn.packageName} ${briefKey(sbn.key)} nnull=${sbn.notification == null}")
         if (sbn.notification == null) return
         val ch = sbn.notification.channelId
         if (ch != null) Hidden.remember(this, sbn.packageName, ch)
@@ -151,6 +157,7 @@ class ListenerService : NotificationListenerService() {
             try {
                 cancelNotification(sbn.key)
                 Hidden.hit(this, sbn.packageName, ch)
+                dbg("HIDDEN-RULE ${sbn.packageName} / $ch → cancel")
                 Log.i(TAG, "hidden-cancel ${sbn.packageName} / $ch")
             } catch (t: Throwable) { Log.w(TAG, "cancel failed", t) }
             removeByKey(sbn.key)
@@ -164,6 +171,7 @@ class ListenerService : NotificationListenerService() {
                 try {
                     snoozeNotification(sbn.key, remain)
                     Snoozed.hit(this, sbn.packageName, ch, sbn.key)
+                    dbg("SNOOZE-RULE ${sbn.packageName} / $ch → snooze ${remain / 60_000}m")
                     Log.i(TAG, "snooze-rule ${sbn.packageName} / $ch remain=${remain / 60_000}m")
                 } catch (t: Throwable) { Log.w(TAG, "snooze rule failed", t) }
                 removeByKey(sbn.key)
@@ -177,6 +185,7 @@ class ListenerService : NotificationListenerService() {
         connected = true
         instance = this
         Log.i(TAG, "listener connected")
+        Diag.d(this, "listener connected")
         try {
             val cur = activeNotifications
             val rm = currentRanking
@@ -189,6 +198,7 @@ class ListenerService : NotificationListenerService() {
         connected = false
         if (instance === this) instance = null
         Log.i(TAG, "listener disconnected")
+        Diag.d(this, "listener disconnected（mode=${Sh.mode(this)?.key ?: "-"}）")
         // 掉线后（进程还活着的情况）在后台尝试让系统重新绑一下：
         // AOSP 的 requestRebind() 在「本来就没被 snooze」时是空操作，
         // 真正有效的是走 shell 语义的 `cmd notification allow_listener`（需要 Root / Shizuku）。
@@ -224,7 +234,7 @@ class ListenerService : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn == null) return
-        dbg("REM ${sbn.packageName} ${sbn.key}")
+        dbg("REM ${sbn.packageName} ${briefKey(sbn.key)}")
         removeByKey(sbn.key)
     }
 }

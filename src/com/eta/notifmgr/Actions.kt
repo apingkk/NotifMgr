@@ -38,12 +38,14 @@ fun Activity.notifActions(i: ListenerService.Item, c: M3, onChanged: () -> Unit)
                 if (chId.isNullOrEmpty()) return@optionsDialog
                 if (hiddenNow) {
                     Hidden.remove(this, i.pkg, chId)
+                    Diag.d(this, "act unhide ${i.pkg}|$chId")
                     toast("已删除隐藏规则；后续通知会重新显示（已撤销的旧通知无法恢复）")
                     onChanged()
                 } else {
                     val risky = i.pkg in SYSTEM_PKGS ||
                         RISKY_CH.any { chId.contains(it, ignoreCase = true) }
                     val doHide = {
+                        Diag.d(this, "act hide ${i.pkg}|$chId risky=$risky")
                         Hidden.add(this, i.pkg, chId, ChanStore.chanName(this, i.pkg, chId), i.imp)
                         closeWithVerify(i, c, hiddenSaved = true, onChanged = onChanged)
                     }
@@ -70,8 +72,10 @@ fun Activity.notifActions(i: ListenerService.Item, c: M3, onChanged: () -> Unit)
  * 这时给出两条后续路径：去系统渠道设置 / 强行停止应用。
  */
 private fun Activity.closeWithVerify(i: ListenerService.Item, c: M3, hiddenSaved: Boolean, onChanged: () -> Unit) {
+    val diagTarget = "${i.pkg}|${i.channel ?: "-"}"
     ListenerService.cancelVerified(i.key) { ok, stillThere ->
         runOnUiThread {
+            Diag.d(this, "act close $diagTarget ok=$ok stillThere=$stillThere hiddenSaved=$hiddenSaved")
             when {
                 !ok -> toast("撤销失败（监听器未连接？）")
                 stillThere -> {
@@ -129,6 +133,7 @@ private fun Activity.snoozeDialog(i: ListenerService.Item, c: M3, onChanged: () 
         optionsDialog("延时这条通知", opts, c, "这个通知没有渠道，只能单条延时") { which ->
             val ms = if (which == 3) msUntilTomorrow9() else durMs(which)
             val ok = ListenerService.snoozeKey(i.key, ms)
+            Diag.d(this, "act snooze-key ${i.pkg}|- ms=$ms ok=$ok")
             toast(if (ok) "已请求延时：${opts[which]}" else "延时失败（监听器未连接？）")
             onChanged()
         }
@@ -153,6 +158,7 @@ private fun Activity.snoozeDialog(i: ListenerService.Item, c: M3, onChanged: () 
         val keys = ListenerService.items().filter { it.pkg == i.pkg && it.channel == chId }.map { it.key }
         keys.forEach { ListenerService.snoozeKey(it, ms) }
         Snoozed.put(this, i.pkg, chId, until, chName, keys)
+        Diag.d(this, "act snooze-type ${i.pkg}|$chId idx=$k ms=$ms keys=${keys.size}")
         toast(
             if (k == names.size - 1) "已永久延时此类型（可在设置里取消）"
             else "已延时此类型：${names[k]}（${keys.size} 条）"
@@ -175,6 +181,7 @@ private fun durMs(idx: Int): Long = when (idx) {
 
 /** 取消某类型的延时：删规则 + 把当时被延时的通知用极短 snooze 拉回来 */
 private fun Activity.cancelTypeSnooze(pkg: String, chId: String) {
+    Diag.d(this, "act unsnooze-type $pkg|$chId")
     val r = Snoozed.remove(this, pkg, chId)
     val keys = r?.keys ?: emptyList()
     var back = 0

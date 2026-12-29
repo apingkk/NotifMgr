@@ -72,6 +72,8 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 | `Channels.kt` | `Chan`、`ChanStore`（dumpsys 解析 + 60s 缓存）、`AppMeta`（label/version） |
 | `Sh.kt` | 三种权限方式（NORMAL / SHIZUKU / ROOT）执行 shell；`trySetMode` 先实测再写入 `cfg` 的 `mode` |
 | `Hidden.kt` | 隐藏规则（`hidden` prefs：`set` = 包名\|渠道ID；`seen` = 见过的渠道；`m:包名\|渠道ID` = `createdAt\|lastHit\|hits\|imp\|chanName`） |
+| `Diag.kt` | 操作日志 `files/diag.log`（`d(x, msg)`；只记包名 / 渠道 / 结果 / 错误，不记通知标题正文） |
+| `LogExport.kt` + `LogProvider` | 日志导出：`build()` 拼文本（设备 / 自检 / 规则 / 设置 / listener.log / diag.log / logcat）、`save()` 写 `Android/data/<pkg>/files/logs/notifmgr-log-yyyyMMdd-HHmmss.txt`；`LogProvider`（authority `com.eta.notifmgr.logs`）只读打开该目录文件并用 ACTION_SEND 分享，`query` 返回 DISPLAY_NAME/SIZE |
 | `Snoozed.kt` | 按通知类型延时（`snooze` prefs：`r:包名\|渠道ID` = `until\u0001createdAt\u0001hits\u0001chanName\u0001keys(\u0002 分隔)`） |
 | `SelfCheck.kt` | 状态自检（通知使用权 / 监听器连接 / 权限方式 / 类别读取 / types 实际值 / 规则数） |
 | `M3.kt` | Material 3 动态配色（CIELAB 近似 tone） |
@@ -132,6 +134,14 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 延时选项：15 分钟 / 1 小时 / 4 小时 / 明天 9 点 / 1 天 / 7 天 / 30 天 / 永久（10 年，`PERMANENT_MS=315360000000`）。系统（Android 16 / Honor）对 `snoozeNotification` 时长没有上限（实测 10 年也被接受：until 2036-12-26）：
   实机用 `cmd notification snooze --for 599940000 <key>` 验证 accepted，dumpsys `Pending snoozed` until 正好是 7 天后（同日 07:54）；`cmd notification unsnooze <key>` 可撤。
   ⚠ `cmd notification snooze` 对同一包的多条通知会一起 snooze，实验完记得把所有 key unsnooze 恢复。
+
+### 日志与导出（v1.0.7）
+- 日志导出入口：设置页「其它」→「导出日志（排查问题用）」。后台线程 `LogExport.build` + `save`（会跑 SelfCheck 与 2 条 logcat shell，约 2~4 秒），完成后弹对话框：文件路径、大小、分享 / 复制路径。
+- 文件在 `getExternalFilesDir(null)/logs`（即 `/storage/emulated/0/Android/data/com.eta.notifmgr/files/logs/`）；`LogProvider`（`com.eta.notifmgr.logs`，exported=false + grantUriPermissions）负责只读分享。
+- 隐私：导出不带通知标题/正文；`ListenerService.briefKey()` 把 key 的 tag 段换成 `…`（key 形如 `user|pkg|id|tag|uid`，tag 里可能带内容；注意 Honor 聚合通知的 key tag 里也含 `|`，所以 uid 取 `split('|').last()` 而不是 `[4]`）。
+- `diag.log` 记：listener connected/disconnected、rebind 请求与结果（含 err）、权限方式切换（mode -> x err=）、隐藏规则增删（hidden +/−）、延时规则增删与取消（snooze ± / act snooze-type）、关闭结果（act close … ok/stillThere）、POST_NOTIFICATIONS 授权结果、测试通知、导出本身。250 行截尾进导出文本，单文件 300KB 自动清空。
+- logcat 段：`logcat -d -t 4000 -s NotifMgr:V | tail -n 200` + `logcat -d -t 4000 -s NotificationService:V NotificationListeners:V ManagedServices:V | grep -i notifmgr | tail -n 120`；`clean()` 丢掉含 `beginning of` 的二进制块和 >400 字符的行。实测 Honor 上 `logcat -s NotifMgr:V` 恒为空（系统不保留该 tag），所以靠 diag.log + listener.log；系统 NotificationListeners/NotificationService 里 notifmgr 行正常。
+- 普通模式（无 root/shizuku）读 logcat 用 Runtime.exec 自己进程的，可能为空（提示「读不到 logcat：普通模式受限」）。
 
 ### 正在运行
 - 进程：`dumpsys activity lru`（~9 ms，`#154: prcp IMPB -------T 8970:proc/u0a429 act:…`，正则 `^\s*#\s*(\d+):\s+(\S+)\s+(\S+)\s+(\S+)\s+(\d+):(.+)/([^/\s]+)`），只取主用户（uid `u0a*`/`u0i*`/纯数字），过滤 user 128。

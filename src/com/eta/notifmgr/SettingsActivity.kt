@@ -1,6 +1,10 @@
 package com.eta.notifmgr
 
 import android.app.Activity
+import android.app.Dialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.drawable.RippleDrawable
@@ -20,6 +24,7 @@ class SettingsActivity : Activity() {
     private lateinit var content: LinearLayout
     private var checks: List<CheckItem>? = null
     private var checkBusy = false
+    private var exportBusy = false
 
     private val permListener = Shizuku.OnRequestPermissionResultListener { _, grant ->
         runOnUiThread {
@@ -253,6 +258,8 @@ class SettingsActivity : Activity() {
             forceRefresh()
         })
         other.addView(divider())
+        other.addView(actionRow("导出日志（排查问题用）") { exportLog() })
+        other.addView(divider())
         other.addView(actionRow("关于本应用") { startActivity(Intent(this, AboutActivity::class.java)) })
         content.addView(other, lp().apply { topMargin = dp(8) })
         content.addView(text(
@@ -334,9 +341,86 @@ class SettingsActivity : Activity() {
 
     private fun select(m: Mode) {
         val err = Sh.trySetMode(this, m)
+        Diag.d(this, "mode -> ${m.key} err=${err ?: "ok"}")
         if (err != null) toast(err)
         runSelfCheck()
         forceRefresh()
+    }
+
+    /** 导出日志：后台线程拼文本 + 写文件，完成后弹对话框（分享 / 复制路径） */
+    private fun exportLog() {
+        if (exportBusy) { toast("正在整理日志…"); return }
+        exportBusy = true
+        toast("正在整理日志…")
+        val app = applicationContext
+        Thread {
+            var file: java.io.File? = null
+            var len = 0
+            var err: String? = null
+            try {
+                val text = LogExport.build(app)
+                val f = LogExport.save(app, text)
+                Diag.d(app, "log exported ${f.name} ${text.length} chars")
+                file = f
+                len = text.toByteArray(Charsets.UTF_8).size
+            } catch (t: Throwable) {
+                err = t.toString()
+                Diag.d(app, "log export FAILED $err")
+            }
+            runOnUiThread {
+                exportBusy = false
+                if (file == null) { toast("导出失败：${err?.take(120) ?: "未知错误"}"); return@runOnUiThread }
+                showExportDialog(file, len)
+            }
+        }.start()
+    }
+
+    private fun showExportDialog(f: java.io.File, bytes: Int) {
+        val d = Dialog(this)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(24), dp(24), dp(12))
+            background = rounded(this@SettingsActivity, c.surfaceContainerHigh, 28)
+        }
+        box.addView(text("日志已导出", c.onSurface, 20f, true))
+        val kb = (bytes + 1023) / 1024
+        box.addView(text(
+            "文件：${f.absolutePath}\n大小：$kb KB（$bytes 字节）\n\n" +
+                "包含：设备与系统版本、应用版本、权限方式、状态自检、隐藏 / 延时规则摘要、设置、" +
+                "listener.log、diag.log、logcat 片段。\n不含通知标题和正文。",
+            c.onSurfaceVariant, 13f).apply { setLineSpacing(0f, 1.2f); setPadding(0, dp(12), 0, 0) })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+        row.addView(button("复制路径", Btn.TEXT, c) {
+            try {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("log path", f.absolutePath))
+                toast("路径已复制")
+            } catch (t: Throwable) { toast("复制失败：$t") }
+        })
+        row.addView(button("分享", Btn.FILLED, c) {
+            d.dismiss()
+            shareLog(f)
+        })
+        box.addView(row, lp().apply { topMargin = dp(12) })
+        d.setContentView(box)
+        dialogWindow(d)
+    }
+
+    private fun shareLog(f: java.io.File) {
+        try {
+            val uri = LogExport.uriFor(f.name)
+            val i = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "通知管理日志 ${f.name}")
+                putExtra(Intent.EXTRA_TEXT, "通知管理（NotifMgr）导出的诊断日志，不含通知正文。")
+                clipData = ClipData.newUri(contentResolver, "log", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(i, "分享日志"))
+        } catch (t: Throwable) {
+            toast("分享失败：${t.message ?: t.toString()}")
+        }
     }
 
     private fun toast(s: String) {

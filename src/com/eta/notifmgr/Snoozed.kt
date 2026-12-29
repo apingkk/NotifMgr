@@ -67,6 +67,7 @@ object Snoozed {
     fun put(c: Context, pkg: String, ch: String, until: Long, chanName: String, keys: List<String>) {
         val r = SnoozeRule(until, System.currentTimeMillis(), 0, chanName, keys.takeLast(MAX_KEYS))
         sp(c).edit().putString("r:$pkg|$ch", encode(r)).apply()
+        Diag.d(c, "snooze + $pkg|$ch until=${Hidden.fmtTime(until)} keys=${keys.size}")
     }
 
     @Synchronized
@@ -85,6 +86,7 @@ object Snoozed {
         val k = "r:$pkg|$ch"
         val r = parse(sp(c).getString(k, null))
         sp(c).edit().remove(k).apply()
+        Diag.d(c, "snooze - $k")
         return r
     }
 
