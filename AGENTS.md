@@ -213,7 +213,11 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - **设备内存详情（v1.1.3）**：`Running.MemDetail` + `Running.loadMemDetail(c)` 解析 `dumpsys meminfo` 末尾几行
   （Total RAM / Free RAM〔cached pss + cached kernel + free〕/ GPU〔dmabuf + private〕/ Used RAM〔used pss + kernel〕/ Lost RAM /
   ZRAM〔physical, in swap, total swap〕/ Tuning〔oom, restore limit〕）。⚠ Honor 上 `dumpsys meminfo` 要 **5.6 秒**，所以
-  **只在 RunningActivity 展开内存卡时按需读**（`memExpanded`；20 秒内缓存 `memDetail`；`memDetailLoading` 防重入）。
+  **v1.1.4 起改为「进页面后台预读 + 点开即用」**：`RunningActivity.onResume` → `prefetchMemDetail()`（后台线程跑 `loadMemDetail`，不发通知、不阻塞界面），
+  用户点内存卡时数据已经在缓存里，瞬间展开；缓存跨 Activity 实例（`companion object { cDetail / cAt }`，切 tab 会 finish 重建，仍能命中），
+  `MEM_DETAIL_TTL = 60s`；过期后点开先显示旧数据再后台刷新（`rebuildMemDetail` 里加载中且有缓存时仍画旧值，底部提示「刷新中…」）；
+  手动刷新（⟳ / 下拉）会把 `memDetailAt` / `cAt` 置 0 并触发重读。`memDetailLoading` 防重入；普通模式不预读。
+  首次进页面 ~5.6 秒内就点开的话仍会看到「读取中…」，之后都是热的。
   UI：点内存卡（`card(..., onClick = { toggleMemDetail() })`）展开 `memDetailBox`，标题右侧 ▾/▴。
   分组：设备内存（已用/可用）→ 已用内存分解（已用 PSS/内核）→ 可用内存分解（缓存 PSS/缓存内核/实际可用）→ 其他（GPU/丢失内存）
   → ZRAM（物理/交换已用）→ 内存阈值（OOM/恢复限制）。`detailBar()` 按数值切多段；`fractionBar()` 单值占总量比；

@@ -63,10 +63,16 @@ class RunningActivity : Activity() {
     private var swRefresh: SwipeRefreshLayout? = null
     private var navHider: NavHider? = null
     /** 内存详情展开状态与缓存（dumpsys meminfo 要 5 秒左右，只在展开时按需读） */
+    private val MEM_DETAIL_TTL = 60_000L
     private var memExpanded = false
     private var memDetail: Running.MemDetail? = null
     private var memDetailAt = 0L
     private var memDetailLoading = false
+    companion object {
+        /** 内存详情跨 Activity 实例缓存（切 tab 会 finish 重建，用静态缓存点开就是热数据） */
+        private var cDetail: Running.MemDetail? = null
+        private var cAt = 0L
+    }
     private lateinit var memDetailBox: LinearLayout
     private lateinit var tvMemChevron: TextView
 
@@ -213,16 +219,39 @@ class RunningActivity : Activity() {
 
     // ---------------- 设备内存详情（点击内存卡展开） ----------------
 
+    /** 取当前可用的缓存（本实例优先，其次跨实例缓存） */
+    private fun cachedDetail(): Pair<Running.MemDetail?, Long> {
+        if (memDetail != null && memDetailAt >= cAt) return memDetail to memDetailAt
+        return cDetail to cAt
+    }
+
+    /** 进页面就后台预读一次：dumpsys meminfo 要 ~5.6 秒，提前读好，点卡片时直接展开 */
+    private fun prefetchMemDetail() {
+        if (memDetailLoading) return
+        val (d, at) = cachedDetail()
+        if (d != null && System.currentTimeMillis() - at < MEM_DETAIL_TTL) return
+        val m = Sh.mode(this)
+        if (m == null || m == Mode.NORMAL) return   // 普通模式读不了，别白跑
+        loadMemDetail()
+    }
+
     private fun toggleMemDetail() {
         memExpanded = !memExpanded
-        if (memExpanded && (memDetail == null || System.currentTimeMillis() - memDetailAt > 20000)) loadMemDetail()
-        else rebuildMemDetail()
+        if (memExpanded) {
+            // 先显示已有缓存（有就瞬间出来），过期了再后台刷新
+            val (d, at) = cachedDetail()
+            if (d != null) { memDetail = d; memDetailAt = at }
+            rebuildMemDetail()
+            if (d == null || System.currentTimeMillis() - at > MEM_DETAIL_TTL) loadMemDetail()
+        } else {
+            rebuildMemDetail()
+        }
     }
 
     private fun loadMemDetail() {
         if (memDetailLoading) return
         memDetailLoading = true
-        rebuildMemDetail()
+        if (memExpanded) rebuildMemDetail()
         Thread {
             val d = try { Running.loadMemDetail(this) } catch (t: Throwable) {
                 Running.MemDetail().also { it.err = t.toString() }
@@ -231,7 +260,9 @@ class RunningActivity : Activity() {
                 memDetailLoading = false
                 memDetail = d
                 memDetailAt = System.currentTimeMillis()
-                rebuildMemDetail()
+                cDetail = d
+                cAt = memDetailAt
+                if (memExpanded) rebuildMemDetail()
             }
         }.start()
     }
@@ -252,13 +283,14 @@ class RunningActivity : Activity() {
         memDetailBox.visibility = View.VISIBLE
         tvMemChevron.text = "▴"
 
-        if (memDetailLoading) {
-            memDetailBox.addView(text("读取中…（dumpsys meminfo 要几秒）", c.onSurfaceVariant, 12f)
-                .apply { setPadding(0, dp(10), 0, 0) })
+        val d = memDetail
+        if (d == null) {
+            if (memDetailLoading) {
+                memDetailBox.addView(text("读取中…（dumpsys meminfo 要几秒）", c.onSurfaceVariant, 12f)
+                    .apply { setPadding(0, dp(10), 0, 0) })
+            }
             return
         }
-        val d = memDetail
-        if (d == null) return
         if (!d.ok) {
             memDetailBox.addView(text(d.err.ifEmpty { "读取失败" }, c.error, 12f)
                 .apply { setPadding(0, dp(10), 0, 0) })
@@ -309,8 +341,10 @@ class RunningActivity : Activity() {
         memDetailBox.addView(kvRow("恢复限制", fmtKb(d.restoreKb)))
         memDetailBox.addView(fractionBar(d.restoreKb, d.totalKb, c.outline))
 
-        memDetailBox.addView(text("数据来自 dumpsys meminfo（点卡片收起）", c.onSurfaceVariant, 11.5f)
-            .apply { setPadding(0, dp(10), 0, 0) })
+        memDetailBox.addView(text(
+            (if (memDetailLoading) "数据：dumpsys meminfo · 刷新中…\n" else "数据：dumpsys meminfo\n") +
+                "点卡片收起；进页面时会后台预读一次（约 5 秒，只读一次）",
+            c.onSurfaceVariant, 11.5f).apply { setPadding(0, dp(10), 0, 0) })
     }
 
     private fun detailTitle(t: String) {
@@ -409,6 +443,7 @@ class RunningActivity : Activity() {
         super.onResume()
         if (themeKey0 != Theme.key(this)) { recreate(); return }
         loadNow(false)
+        prefetchMemDetail()
     }
 
     // ---------------- 数据 ----------------
@@ -416,6 +451,8 @@ class RunningActivity : Activity() {
     private fun loadNow(manual: Boolean) {
         if (loading) return
         loading = true
+        // 手动刷新（⟳ / 下拉）时把内存详情的缓存也标旧，下一轮 prefetch 会重读
+        if (manual) { memDetailAt = 0L; cAt = 0L }
         Thread {
             val s = Running.load(this)
             runOnUiThread {
@@ -423,6 +460,7 @@ class RunningActivity : Activity() {
                 snap = s
                 render(s, manual)
                 swRefresh?.isRefreshing = false
+                if (manual) prefetchMemDetail()
             }
         }.start()
     }
