@@ -65,6 +65,10 @@ class RunningActivity : Activity() {
     /** 内存详情展开状态与缓存（dumpsys meminfo 要 5 秒左右，只在展开时按需读） */
     private val MEM_DETAIL_TTL = 60_000L
     private var memExpanded = false
+    /** 内存/刷新说明是否展开 */
+    private var tipsOpen = false
+    private lateinit var tvTips: TextView
+    private lateinit var tvTipsBody: TextView
     private var memDetail: Running.MemDetail? = null
     private var memDetailAt = 0L
     private var memDetailLoading = false
@@ -125,8 +129,27 @@ class RunningActivity : Activity() {
         }
         memCard.addView(memDetailBox)
         content.addView(memCard, lp())
-        content.addView(text("内存：卡片里是系统 RAM 统计。RSS 来自 ps，含共享页，通常偏大；PSS 来自 /proc/*/smaps_rollup，按比例分摊共享页，和系统设置里显示的一致。\n刷新：进入本页时自动读取一次，之后点右上 ⟳ 手动刷新。",
-            c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(8), dp(4), 0) })
+
+        // 说明默认收起：一行提示 + 「查看说明」展开
+        val tipsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(8), dp(4), 0)
+            isClickable = true
+            setOnClickListener { tipsOpen = !tipsOpen; renderTips() }
+        }
+        tvTips = text("", c.primary, 12.5f, true)
+        tipsRow.addView(tvTips)
+        content.addView(tipsRow)
+        tvTipsBody = text(
+            "内存口径：卡片顶部「已用 / 总计 / 可用」来自系统 MemoryInfo（§ 可回收缓存也算进「可用」）；" +
+                "展开项是 dumpsys meminfo 的分解（已用 PSS + 内核；可用 = 缓存 PSS + 缓存内核 + 实际可用）。\n" +
+                "缓存属于可回收内存，不是被真正占满。\n" +
+                "RSS 来自 ps，含共享页，通常偏大；PSS 来自 /proc/*/smaps_rollup，按比例分摊共享页，和系统设置里显示的一致。\n" +
+                "刷新：进入本页时自动读取一次，之后下拉刷新或点右上 ⟳。",
+            c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(4), dp(4), 0) }
+        content.addView(tvTipsBody)
+        renderTips()
 
         // ---- 搜索 + 内存口径切换（RSS / PSS，放在搜索框右边，给过滤标签腾出整行） ----
         val search = m3Input("搜索应用 / 包名 / 进程", c)
@@ -219,6 +242,11 @@ class RunningActivity : Activity() {
         m3Window(c)
     }
 
+    private fun renderTips() {
+        tvTips.text = if (tipsOpen) "收起说明 ▴" else "PSS · 系统内存统计 · 查看说明 ▾"
+        tvTipsBody.visibility = if (tipsOpen) View.VISIBLE else View.GONE
+    }
+
     // ---------------- 设备内存详情（点击内存卡展开） ----------------
 
     /** 取当前可用的缓存（本实例优先，其次跨实例缓存） */
@@ -300,19 +328,19 @@ class RunningActivity : Activity() {
         }
 
         // ---- 设备内存 ----
-        detailTitle("设备内存")
+        detailTitle("设备内存 · 系统 MemoryInfo 口径")
         memDetailBox.addView(detailBar(listOf(c.primary to d.usedKb, c.outlineVariant to d.freeKb)))
         memDetailBox.addView(legendRow(c.primary, "已用", fmtKb(d.usedKb)))
         memDetailBox.addView(legendRow(c.outlineVariant, "可用", fmtKb(d.freeKb)))
 
         // ---- 已用内存分解 ----
-        detailTitle("已用内存分解")
+        detailTitle("已用内存分解 · PSS + 内核")
         memDetailBox.addView(detailBar(listOf(c.primary to d.usedPssKb, tint(c.primary, 0.45f) to d.kernelKb)))
         memDetailBox.addView(legendRow(c.primary, "已用 PSS", fmtKb(d.usedPssKb)))
         memDetailBox.addView(legendRow(tint(c.primary, 0.45f), "内核", fmtKb(d.kernelKb)))
 
         // ---- 可用内存分解 ----
-        detailTitle("可用内存分解")
+        detailTitle("可用内存分解 · 缓存 + 实际可用")
         memDetailBox.addView(detailBar(listOf(
             tint(c.primary, 0.35f) to d.cachedPssKb,
             tint(c.primary, 0.18f) to d.cachedKernelKb,

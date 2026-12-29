@@ -430,8 +430,14 @@ fun Context.inputDialog(title: String, hint: String, c: M3, onOk: (String) -> Un
     dialogWindow(d)
 }
 
-/** 顶栏弹出菜单的一项：图标 + 文字 + 可选勾选态 */
-data class MenuEntry(val icon: Int, val label: String, val checked: Boolean = false, val onClick: () -> Unit)
+/** 顶栏弹出菜单的一项：图标 + 文字 + 可选勾选态；group 非空时在它前面画一个分组小标题（如「快捷操作」） */
+data class MenuEntry(
+    val icon: Int,
+    val label: String,
+    val checked: Boolean = false,
+    val group: String? = null,
+    val onClick: () -> Unit
+)
 
 /**
  * 仿系统 PopupMenu 的右上角悬浮菜单：圆角大卡片、每项图标 + 文字、贴着 anchor 下方右侧弹出。
@@ -445,8 +451,18 @@ fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>) {
         background = glassBg(c, 24)
         elevation = dp(8).toFloat()
     }
+    var lastGroup: String? = null
     entries.forEachIndexed { i, e ->
-        if (i > 0 && entries[i - 1].checked != e.checked && e.checked) {
+        val g = e.group
+        if (g != null && g != lastGroup) {
+            // 分组小标题（11sp onSurfaceVariant），不参与点击
+            box.addView(this.text(g, c.onSurfaceVariant, 11f, true).apply {
+                setPadding(dp(16), dp(10), dp(16), dp(4))
+            })
+            lastGroup = g
+        }
+        if (i > 0 && g == null && entries[i - 1].group == null &&
+            entries[i - 1].checked != e.checked && e.checked) {
             // 在「开关类」项前画一条细分隔线（对应系统菜单里开关组的分组样式）
             box.addView(View(this).apply {
                 setBackgroundColor(tint(c.outlineVariant, 0.6f))

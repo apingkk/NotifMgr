@@ -129,7 +129,7 @@ object Running {
     const val K_SYS = 5
     const val K_CCH = 6
     const val K_OTHER = 7
-    val KIND_NAMES = arrayOf("前台", "可见", "可感知", "服务", "常驻", "系统", "缓存", "其他")
+    val KIND_NAMES = arrayOf("前台运行", "可见", "可感知", "服务", "常驻", "系统", "缓存", "其他")
 
     fun kindOf(adj: String): Int = when {
         adj.startsWith("fg") -> K_FG

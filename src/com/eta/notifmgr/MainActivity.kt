@@ -39,6 +39,8 @@ class MainActivity : Activity() {
     private var themeKey0 = ""
     private var swRefresh: SwipeRefreshLayout? = null
     private var navHider: NavHider? = null
+    /** 主页搜索词（按应用名 / 包名过滤应用卡片） */
+    private var query = ""
     private val permListener = Shizuku.OnRequestPermissionResultListener { _, _ ->
         runOnUiThread { ChanStore.invalidate(); chans = ChanStore.all(this, true); forceRefresh() }
     }
@@ -97,6 +99,24 @@ class MainActivity : Activity() {
             }
         }
         header.addView(tvStatus, lp())
+
+        // 搜索框（按应用名 / 包名过滤列表）
+        val search = m3Input("搜索应用 / 包名", c).apply {
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    query = s?.toString()?.trim() ?: ""
+                    forceRefresh()
+                }
+            })
+        }
+        val searchWrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(0), dp(12), dp(6))
+        }
+        searchWrap.addView(search, lp())
+        header.addView(searchWrap, lp())
 
         listBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -257,20 +277,32 @@ class MainActivity : Activity() {
             items.forEach { append(it.key).append(':').append(it.imp).append(';') }
             pkgs.forEach { append(it).append('=').append(chans[it]?.second?.size ?: -1).append(',') }
             append(Hidden.all(this@MainActivity).size)
-            append('|').append(conn).append(g)
+            append('|').append(conn).append(g).append('|').append(query)
         }
         if (sig == lastSig) return
         lastSig = sig
 
         listBox.removeAllViews()
-        if (items.isEmpty()) {
-            listBox.addView(text("当前没有通知。\n点右上 ⟳ 刷新；测试可点右上 ⋮ →「发一条测试通知」。",
+        val by = LinkedHashMap<String, MutableList<ListenerService.Item>>()
+        items.forEach { by.getOrPut(it.pkg) { ArrayList() }.add(it) }
+        if (by.isEmpty()) {
+            listBox.addView(text("当前没有通知。\n下拉刷新；测试可点右上 ☰ →「测试通知」。",
                 c.onSurfaceVariant, 14f).apply { setPadding(0, dp(8), 0, 0) })
             return
         }
-        val by = LinkedHashMap<String, MutableList<ListenerService.Item>>()
-        items.forEach { by.getOrPut(it.pkg) { ArrayList() }.add(it) }
-        val ordered = by.entries.sortedByDescending { e -> e.value.maxOfOrNull { it.ts } ?: 0L }
+        var ordered = by.entries.sortedByDescending { e -> e.value.maxOfOrNull { it.ts } ?: 0L }
+        if (query.isNotEmpty()) {
+            val q = query.lowercase()
+            ordered = ordered.filter { e ->
+                e.key.lowercase().contains(q) ||
+                    AppMeta.label(packageManager, e.key).lowercase().contains(q)
+            }
+            if (ordered.isEmpty()) {
+                listBox.addView(text("没有匹配「$query」的应用。\n换个关键词，或清空搜索框。",
+                    c.onSurfaceVariant, 14f).apply { setPadding(0, dp(8), 0, 0) })
+                return
+            }
+        }
         ordered.forEach { (pkg, list) ->
             listBox.addView(appRow(pkg, list), lp().apply { bottomMargin = dp(8) })
         }
@@ -321,22 +353,23 @@ class MainActivity : Activity() {
         col.addView(chips)
 
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(14) })
+        row.addView(text("›", c.onSurfaceVariant, 18f).apply { setPadding(dp(6), 0, 0, 0) })
         return row
     }
 
     private fun showMenu(anchor: View) {
         menuPopup(anchor, c, listOf(
-            MenuEntry(R.drawable.ic_menu_bell, "通知使用权") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-            MenuEntry(R.drawable.ic_menu_add, "测试通知") { postTest() },
-            MenuEntry(R.drawable.ic_menu_search, "按包名查看") {
-                inputDialog("输入包名", "如 com.tencent.mm", c) { pk ->
-                    startActivity(Intent(this, ChannelsActivity::class.java).putExtra("pkg", pk))
-                }
-            },
+            // 快捷操作
+            MenuEntry(R.drawable.ic_menu_add, "测试通知", group = "快捷操作") { postTest() },
             MenuEntry(R.drawable.ic_menu_refresh, "重读类别") {
                 chans = ChanStore.all(this, true)
                 forceRefresh()
                 toast(if (ChanStore.suError.isEmpty()) "已重新读取类别" else "读取失败：${ChanStore.suError.take(80)}")
+            },
+            MenuEntry(R.drawable.ic_menu_trash, "清空已记录通知") { askClearList() },
+            // 权限与连接
+            MenuEntry(R.drawable.ic_menu_bell, "通知使用权", group = "权限与连接") {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             },
             MenuEntry(R.drawable.ic_menu_link, "重绑监听器") {
                 val ok = tryRebind(force = true)
@@ -344,10 +377,30 @@ class MainActivity : Activity() {
                 forceRefresh()
             },
             MenuEntry(R.drawable.ic_menu_battery, "电池优化") { requestIgnoreBatteryOpt() },
-            MenuEntry(R.drawable.ic_menu_trash, "清空列表") { ListenerService.clear(); forceRefresh() },
+            // 数据与帮助
+            MenuEntry(R.drawable.ic_menu_search, "按包名查看", group = "数据与帮助") {
+                inputDialog("输入包名", "如 com.tencent.mm", c) { pk ->
+                    startActivity(Intent(this, ChannelsActivity::class.java).putExtra("pkg", pk))
+                }
+            },
             MenuEntry(R.drawable.ic_menu_help, "使用说明") { showHelp() },
             MenuEntry(R.drawable.ic_menu_info, "关于") { startActivity(Intent(this, AboutActivity::class.java)) },
         ))
+    }
+
+    /** 清空已记录通知：先确认，并说明不会动系统通知与规则 */
+    private fun askClearList() {
+        val n = ListenerService.items().size
+        if (n == 0) { toast("列表里没有通知"); return }
+        confirmDialog("清空已记录通知？",
+            "当前列表里有 $n 条通知记录。\n\n" +
+                "只会清空本应用这边的列表，不会撤销系统里的通知，也不会删除隐藏或延时规则。\n" +
+                "新通知到达后会重新出现。",
+            "清空", c) {
+            ListenerService.clear()
+            forceRefresh()
+            toast("已清空 $n 条记录")
+        }
     }
 
     /** 使用说明：重点解释「过夜后监听器未连接」的原因和处置 */
