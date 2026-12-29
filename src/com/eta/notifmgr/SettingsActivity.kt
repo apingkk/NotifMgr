@@ -155,6 +155,40 @@ class SettingsActivity : Activity() {
                 c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(8), dp(4), 0) })
         }
 
+        // ---------- 已延时的通知类型 ----------
+        val snoozedNow = Snoozed.all(this)
+        content.addView(section("已延时的通知类型（${snoozedNow.size}）"))
+        if (snoozedNow.isNotEmpty()) {
+            val sbox = card(c, c.surfaceContainerLow, 20, 0)
+            snoozedNow.entries.sortedBy { it.value.until }.forEachIndexed { idx, (key, r) ->
+                val i = key.indexOf('|')
+                if (i <= 0) return@forEachIndexed
+                val pkg = key.substring(0, i)
+                val chId = key.substring(i + 1)
+                val appName = AppMeta.label(packageManager, pkg)
+                val chName = r.chanName.takeIf { it.isNotEmpty() }
+                    ?: ChanStore.all(this, false)[pkg]?.second?.firstOrNull { it.id == chId }?.name?.takeIf { it.isNotEmpty() }
+                    ?: chId
+                if (idx > 0) sbox.addView(divider())
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(18), dp(12), dp(18), dp(12))
+                    isClickable = true
+                    background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
+                    setOnClickListener { askUnSnooze(pkg, chId, appName, chName, r) }
+                }
+                row.addView(text("$appName · $chName", c.onSurface, 15f, true))
+                row.addView(text("包名：$pkg · 渠道：$chId", c.onSurfaceVariant, 12f).apply { setPadding(0, dp(3), 0, 0) })
+                row.addView(text(
+                    "延时到：${Hidden.fmtTime(r.until)}" + (if (r.hits > 0) " · 已自动延时 ${r.hits} 次" else ""),
+                    c.onSurfaceVariant, 12f).apply { setPadding(0, dp(2), 0, 0) })
+                sbox.addView(row)
+            }
+            content.addView(sbox, lp().apply { topMargin = dp(8) })
+            content.addView(text("这段时间里这个类型的通知到达会被自动延时（不显示），到期自动恢复。点任意一条可取消延时。",
+                c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(8), dp(4), 0) })
+        }
+
         // ---------- 已隐藏的通知 ----------
         val hidden = Hidden.all(this)
         content.addView(section("已隐藏的通知（${hidden.size}）"))
@@ -222,10 +256,11 @@ class SettingsActivity : Activity() {
         other.addView(actionRow("关于本应用") { startActivity(Intent(this, AboutActivity::class.java)) })
         content.addView(other, lp().apply { topMargin = dp(8) })
         content.addView(text(
-            "本应用不改任何渠道设置（开关 / 重要度 / 锁屏 / 铃声），只做两件事：\n" +
+            "本应用不改任何渠道设置（开关 / 重要度 / 锁屏 / 铃声），只做三件事：\n" +
                 "1. 通知监听撤销当前这一条（系统可拒绝，比如常驻 / 前台服务通知）；\n" +
-                "2. 本机隐藏规则：后续同渠道通知到达时自动撤销。\n" +
-                "隐藏规则保存在本机 SharedPreferences（hidden），重启后仍在；改渠道请去系统「应用通知设置」。",
+                "2. 按通知类型延时（snooze）：整类一起延时，之后同类型新通知也自动延时，到期自动恢复；\n" +
+                "3. 本机隐藏规则：后续同渠道通知到达时自动撤销。\n" +
+                "规则都保存在本机 SharedPreferences（hidden / snooze），重启后仍在；改渠道请去系统「应用通知设置」。",
             c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(8), dp(4), 0) })
     }
 
@@ -242,6 +277,23 @@ class SettingsActivity : Activity() {
             Hidden.remove(this, pkg, chId)
             toast("已恢复：$appName / $chId（后续新通知会正常显示）")
             runSelfCheck()
+            forceRefresh()
+        }
+    }
+
+    private fun askUnSnooze(pkg: String, chId: String, appName: String, chName: String, r: SnoozeRule) {
+        confirmDialog("取消延时？",
+            "类型：$appName · $chName\n包名：$pkg\n渠道：$chId\n延时到：${Hidden.fmtTime(r.until)}\n\n" +
+                "取消后删除这条规则，之后这个类型的新通知正常显示；\n" +
+                "已被延时的通知会尝试立刻拉回来（个别拉不回就等它自然到期）。",
+            "取消延时", c) {
+            val keys = r.keys
+            var back = 0
+            keys.forEach { k -> if (ListenerService.unsnoozeKey(k)) back++ }
+            Snoozed.remove(this, pkg, chId)
+            // 通知回来后会重新进列表，等一会儿再刷一次页面
+            content.postDelayed({ if (!isFinishing) forceRefresh() }, 600)
+            toast("已取消延时" + if (back > 0) "，$back 条通知已拉回" else "")
             forceRefresh()
         }
     }

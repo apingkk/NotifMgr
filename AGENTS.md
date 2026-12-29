@@ -72,6 +72,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 | `Channels.kt` | `Chan`、`ChanStore`（dumpsys 解析 + 60s 缓存）、`AppMeta`（label/version） |
 | `Sh.kt` | 三种权限方式（NORMAL / SHIZUKU / ROOT）执行 shell；`trySetMode` 先实测再写入 `cfg` 的 `mode` |
 | `Hidden.kt` | 隐藏规则（`hidden` prefs：`set` = 包名\|渠道ID；`seen` = 见过的渠道；`m:包名\|渠道ID` = `createdAt\|lastHit\|hits\|imp\|chanName`） |
+| `Snoozed.kt` | 按通知类型延时（`snooze` prefs：`r:包名\|渠道ID` = `until\u0001createdAt\u0001hits\u0001chanName\u0001keys(\u0002 分隔)`） |
 | `SelfCheck.kt` | 状态自检（通知使用权 / 监听器连接 / 权限方式 / 类别读取 / types 实际值 / 规则数） |
 | `M3.kt` | Material 3 动态配色（CIELAB 近似 tone） |
 | `Ui.kt` | dp/tint/blend/lp/rounded/text/chip/tag/button/card/topBar/m3Input/optionsDialog/inputDialog/m3Window/pill/m3Switch/appIcon |
@@ -124,7 +125,11 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 发测试通知（⋮ →「发一条测试通知」）需要 `POST_NOTIFICATIONS` 运行时权限（targetSdk 36），没授权会走 `requestPermissions(…,1002)`；
   之前一直没生效就是因为没申请权限。日志里没有 GrantPermissionsActivity 时先看权限是不是 DENY 且已被「不再询问」。
 - `cancelKey` 仍保留（简单路径）；`cancelVerified` 成功且通知不在了会 `removeByKey`。
-- 延时选项 `snoozeDialog`：15 分钟 / 1 小时 / 4 小时 / 明天 9 点 / 9999 分钟（约 7 天）。系统（Android 16 / Honor）对 `snoozeNotification` 时长没有上限：
+- 延时是**按通知类型（渠道）**的（v1.0.6 起）：`Actions.snoozeDialog` 会延时当前同包同渠道的所有通知并把规则写入 `Snoozed`；
+  `ListenerService.handle()` 收到同类型新通知时按剩余时间 `snoozeNotification` 并 `Snoozed.hit()`；到期自动失效。没有渠道 ID 的通知退化为单条 `snoozeKey`。
+  取消：`Snoozed.remove` + 对规则里记下的 key 调 `ListenerService.unsnoozeKey(k)`（=`snoozeNotification(k, 1L)`，1ms 后到期回来；监听器没有 unsnooze API，也不需要 root）；
+  设置页「已延时的通知类型」列表是唯一入口（延时中通知不会出现在列表里，所以点不到通知）。渠道卡上有「已延时」tag。
+- 延时选项：15 分钟 / 1 小时 / 4 小时 / 明天 9 点 / 1 天 / 7 天 / 30 天 / 永久（10 年，`PERMANENT_MS=315360000000`）。系统（Android 16 / Honor）对 `snoozeNotification` 时长没有上限（实测 10 年也被接受：until 2036-12-26）：
   实机用 `cmd notification snooze --for 599940000 <key>` 验证 accepted，dumpsys `Pending snoozed` until 正好是 7 天后（同日 07:54）；`cmd notification unsnooze <key>` 可撤。
   ⚠ `cmd notification snooze` 对同一包的多条通知会一起 snooze，实验完记得把所有 key unsnooze 恢复。
 

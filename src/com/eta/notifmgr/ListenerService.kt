@@ -110,6 +110,18 @@ class ListenerService : NotificationListenerService() {
             }.start()
         }
 
+        /**
+         * 取消对某条通知的延时：用极短（1ms）的 snooze 让它立刻到期回来。
+         * 监听器没有 unsnooze API，这是不依赖 root 的做法。
+         */
+        fun unsnoozeKey(key: String?): Boolean {
+            val s = instance ?: return false
+            if (key == null) return false
+            return try {
+                s.snoozeNotification(key, 1L); true
+            } catch (t: Throwable) { Log.w(TAG, "unsnooze failed", t); false }
+        }
+
         fun snoozeKey(key: String?, durationMs: Long): Boolean {
             val s = instance ?: return false
             if (key == null) return false
@@ -143,6 +155,20 @@ class ListenerService : NotificationListenerService() {
             } catch (t: Throwable) { Log.w(TAG, "cancel failed", t) }
             removeByKey(sbn.key)
             return
+        }
+        // 规则：这个通知类型在延时中 → 继续按剩余时间延时（到期后规则自动失效）
+        if (ch != null) {
+            val sr = Snoozed.get(this, sbn.packageName, ch)
+            if (sr != null) {
+                val remain = (sr.until - System.currentTimeMillis()).coerceAtLeast(1L)
+                try {
+                    snoozeNotification(sbn.key, remain)
+                    Snoozed.hit(this, sbn.packageName, ch, sbn.key)
+                    Log.i(TAG, "snooze-rule ${sbn.packageName} / $ch remain=${remain / 60_000}m")
+                } catch (t: Throwable) { Log.w(TAG, "snooze rule failed", t) }
+                removeByKey(sbn.key)
+                return
+            }
         }
         put(sbn, impOf(sbn, rm))
     }

@@ -27,6 +27,7 @@ class ChannelsActivity : Activity() {
     private lateinit var content: LinearLayout
     private val expanded = HashSet<String>()
     private var lastSig = "?"
+    private var snoozeNow: Map<String, SnoozeRule> = emptyMap()
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() { refresh(); handler.postDelayed(this, 2000) }
@@ -90,12 +91,14 @@ class ChannelsActivity : Activity() {
         Hidden.seen(this, pkg).forEach { id -> if (!merged.containsKey(id)) merged[id] = Chan(id = id) }
 
         val hiddenAll = Hidden.all(this)
+        snoozeNow = Snoozed.all(this)
         val sig = buildString {
             append(pkg).append('|').append(allow)
             merged.values.forEach { append(it.id).append(':').append(it.imp).append(':').append(it.deleted).append(',') }
             items.forEach { append(it.key).append(':').append(it.imp).append(';') }
             expanded.sorted().forEach { append("e:").append(it).append(',') }
             append(hiddenAll.size)
+            snoozeNow.forEach { (k, r) -> append(k).append('@').append(r.until).append(',') }
         }
         if (sig == lastSig) return
         lastSig = sig
@@ -162,7 +165,7 @@ class ChannelsActivity : Activity() {
         }
 
         content.addView(text("点击类别：展开该类别下正在显示的通知，再点通知可关闭 / 延时 / 隐藏此类\n长按类别：打开系统类别设置页\n" +
-            "方式：关闭 / 延时 = 通知监听撤销（本应用不改渠道设置）；隐藏此类 = 本机规则，后续同渠道通知到达时自动撤销（旧通知无法恢复）",
+            "方式：关闭 = 通知监听撤销；延时此类型 = 整类延时（之后同类新通知也自动延时，到期恢复）；隐藏此类 = 本机规则（旧通知无法恢复）",
             c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(6), dp(4), 0) })
     }
 
@@ -193,6 +196,10 @@ class ChannelsActivity : Activity() {
 
         if (notifs.isNotEmpty()) {
             head.addView(tag("${notifs.size} 条", c.primary, c.isDark),
+                lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
+        }
+        if (isChannel && snoozeNow.containsKey("$pkg|${ch.id}")) {
+            head.addView(tag("已延时", TAG_BLUE, c.isDark),
                 lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
         }
         if (hidden) head.addView(tag("已隐藏", TAG_GRAY, c.isDark),

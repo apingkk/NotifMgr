@@ -25,11 +25,11 @@ fun Activity.notifActions(i: ListenerService.Item, c: M3, onChanged: () -> Unit)
     val hiddenNow = !chId.isNullOrEmpty() && Hidden.contains(this, i.pkg, chId)
     val opts = ArrayList<String>()
     opts.add("关闭当前通知")
-    opts.add("延时通知…")
+    opts.add("延时此类型…")
     if (!chId.isNullOrEmpty()) {
         opts.add(if (hiddenNow) "取消隐藏此类" else "隐藏此类通知")
     }
-    val desc = "关闭 / 延时 = 通知监听撤销（延时无回执）\n隐藏此类 = 本机规则，同渠道后续通知自动撤销"
+    val desc = "关闭 = 通知监听撤销（无回执，可能被系统拒绝）\n延时此类型 = 整类一起延时，同类新通知也自动延时（到期恢复）\n隐藏此类 = 本机规则，同类后续通知自动撤销"
     optionsDialog(title, opts, c, desc) { which ->
         when (which) {
             0 -> closeWithVerify(i, c, hiddenSaved = false, onChanged = onChanged)
@@ -112,20 +112,74 @@ private fun Activity.openChannelSetting(pkg: String, ch: String?) {
     } catch (t: Throwable) { toast("打不开系统类别设置：$t") }
 }
 
+/** 永久：系统对 snooze 时长没有上限（实测 10 年也接受），这里就按 10 年算 */
+private const val PERMANENT_MS = 315360000000L
+
+/**
+ * 延时通知 —— 按「通知类型」（包名 + 渠道）生效：
+ * 当前同类型的所有通知一起延时，之后同类型的新通知到达也会自动延时，直到到期。
+ * 没有渠道 ID 的旧式通知只能单条延时。
+ */
 private fun Activity.snoozeDialog(i: ListenerService.Item, c: M3, onChanged: () -> Unit) {
-    val opts = listOf("15 分钟", "1 小时", "4 小时", "明天 9 点", "9999 分钟（约 7 天）")
-    optionsDialog("延时通知", opts, c, "交给系统接管，无法回读是否生效") { which ->
-        val ms = when (which) {
-            0 -> 15 * 60_000L
-            1 -> 60 * 60_000L
-            2 -> 4 * 60 * 60_000L
-            3 -> msUntilTomorrow9()
-            else -> 9999 * 60_000L
+    val chId = i.channel
+    val now = System.currentTimeMillis()
+    if (chId.isNullOrEmpty()) {
+        // 没有渠道：退化为单条
+        val opts = listOf("15 分钟", "1 小时", "4 小时", "明天 9 点", "1 天", "7 天", "30 天")
+        optionsDialog("延时这条通知", opts, c, "这个通知没有渠道，只能单条延时") { which ->
+            val ms = if (which == 3) msUntilTomorrow9() else durMs(which)
+            val ok = ListenerService.snoozeKey(i.key, ms)
+            toast(if (ok) "已请求延时：${opts[which]}" else "延时失败（监听器未连接？）")
+            onChanged()
         }
-        val ok = ListenerService.snoozeKey(i.key, ms)
-        toast(if (ok) "已请求延时：${opts[which]}" else "延时失败（监听器未连接？）")
+        return
+    }
+    val rule = Snoozed.get(this, i.pkg, chId)
+    val chName = ChanStore.chanName(this, i.pkg, chId).takeIf { it.isNotEmpty() } ?: chId
+    val names = listOf("15 分钟", "1 小时", "4 小时", "明天 9 点", "1 天", "7 天", "30 天", "永久（手动取消）")
+    val opts = ArrayList<String>()
+    if (rule != null) opts.add("取消延时（恢复此类型）")
+    opts.addAll(names)
+    val desc = if (rule != null) {
+        "类型：$chName\n正在延时中，到 ${Hidden.fmtTime(rule.until)} 自动恢复" +
+            (if (rule.hits > 0) " · 已自动延时 ${rule.hits} 次" else "")
+    } else "类型：$chName\n整类一起延时，之后同类型新通知也会自动延时；到期自动恢复"
+    optionsDialog("延时此类型", opts, c, desc) { which ->
+        val off = if (rule != null) 1 else 0
+        if (rule != null && which == 0) { cancelTypeSnooze(i.pkg, chId); onChanged(); return@optionsDialog }
+        val k = which - off
+        val ms = if (k == 3) msUntilTomorrow9() else durMs(k)
+        val until = now + ms
+        val keys = ListenerService.items().filter { it.pkg == i.pkg && it.channel == chId }.map { it.key }
+        keys.forEach { ListenerService.snoozeKey(it, ms) }
+        Snoozed.put(this, i.pkg, chId, until, chName, keys)
+        toast(
+            if (k == names.size - 1) "已永久延时此类型（可在设置里取消）"
+            else "已延时此类型：${names[k]}（${keys.size} 条）"
+        )
         onChanged()
     }
+}
+
+/** 延时档位：0 15分 / 1 1时 / 2 4时 / 3 明天9点（返回 0，由调用方换算）/ 4 1天 / 5 7天 / 6 30天 / 7 永久 */
+private fun durMs(idx: Int): Long = when (idx) {
+    0 -> 15 * 60_000L
+    1 -> 60 * 60_000L
+    2 -> 4 * 60 * 60_000L
+    3 -> 0L
+    4 -> 24 * 60 * 60_000L
+    5 -> 7 * 24 * 60 * 60_000L
+    6 -> 30 * 24 * 60 * 60_000L
+    else -> PERMANENT_MS
+}
+
+/** 取消某类型的延时：删规则 + 把当时被延时的通知用极短 snooze 拉回来 */
+private fun Activity.cancelTypeSnooze(pkg: String, chId: String) {
+    val r = Snoozed.remove(this, pkg, chId)
+    val keys = r?.keys ?: emptyList()
+    var back = 0
+    keys.forEach { k -> if (ListenerService.unsnoozeKey(k)) back++ }
+    toast("已取消此类型的延时" + if (back > 0) "，$back 条通知已拉回" else "（没有正在延时的通知）")
 }
 
 private fun msUntilTomorrow9(): Long {
