@@ -39,6 +39,88 @@ object Running {
         var sig = ""
     }
 
+    /**
+     * 设备内存详情（来自 `dumpsys meminfo` 末尾那几行，Honor 上大约 5 秒，所以只在展开时按需加载）：
+     *   Total RAM: 15,602,372K (status normal)
+     *    Free RAM: 8,650,625K (5,188,797K cached pss + 2,529,672K cached kernel + 932,156K free)
+     *         GPU: 1,988,896K (1,894,948K dmabuf + 93,948K private)
+     *    Used RAM: 10,531,257K (7,785,805K used pss + 2,745,452K kernel)
+     *    Lost RAM: 2,002,872K
+     *        ZRAM: 2,427,308K physical used for 8,132,532K in swap (16,777,212K total swap)
+     *      Tuning: 384 (large 512), oom 322,560K, restore limit 107,520K (high-end-gfx)
+     */
+    class MemDetail {
+        var ok = false
+        var err = ""
+        var totalKb = 0L; var freeKb = 0L
+        var cachedPssKb = 0L; var cachedKernelKb = 0L; var realFreeKb = 0L
+        var usedKb = 0L; var usedPssKb = 0L; var kernelKb = 0L
+        var gpuKb = 0L; var gpuDmabufKb = 0L; var gpuPrivateKb = 0L
+        var lostKb = 0L
+        var zramPhysicalKb = 0L; var zramSwapKb = 0L; var swapTotalKb = 0L
+        var oomKb = 0L; var restoreKb = 0L
+        var tuning = ""
+    }
+
+    private val RE_NUM = Regex("""([0-9][0-9,]*)K""")
+
+    private fun nums(seg: String): List<Long> =
+        RE_NUM.findAll(seg).mapNotNull { it.groupValues[1].replace(",", "").toLongOrNull() }.toList()
+
+    fun loadMemDetail(c: Context): MemDetail {
+        val d = MemDetail()
+        if (Sh.mode(c) == null || Sh.mode(c) == Mode.NORMAL) {
+            d.err = "需要 Root 或 Shizuku 权限"
+            return d
+        }
+        val cmd = "dumpsys meminfo | /system/bin/grep -E '^(Total RAM| Free RAM| +GPU| Used RAM| Lost RAM| +ZRAM| +Tuning):'"
+        val out = Sh.run(c, cmd, 20000)
+        if (out.isEmpty()) {
+            d.err = "读取失败：${Sh.lastErr.ifEmpty { "没有输出" }}"
+            return d
+        }
+        for (ln in out.lineSequence()) {
+            val t = ln.trim()
+            when {
+                t.startsWith("Total RAM:") -> nums(t).firstOrNull()?.let { d.totalKb = it }
+                t.startsWith("Free RAM:") -> {
+                    nums(t).let { v ->
+                        d.freeKb = v.getOrElse(0) { 0L }
+                        d.cachedPssKb = v.getOrElse(1) { 0L }
+                        d.cachedKernelKb = v.getOrElse(2) { 0L }
+                        d.realFreeKb = v.getOrElse(3) { 0L }
+                    }
+                }
+                t.startsWith("GPU:") -> nums(t).let { v ->
+                    d.gpuKb = v.getOrElse(0) { 0L }
+                    d.gpuDmabufKb = v.getOrElse(1) { 0L }
+                    d.gpuPrivateKb = v.getOrElse(2) { 0L }
+                }
+                t.startsWith("Used RAM:") -> nums(t).let { v ->
+                    d.usedKb = v.getOrElse(0) { 0L }
+                    d.usedPssKb = v.getOrElse(1) { 0L }
+                    d.kernelKb = v.getOrElse(2) { 0L }
+                }
+                t.startsWith("Lost RAM:") -> nums(t).firstOrNull()?.let { d.lostKb = it }
+                t.startsWith("ZRAM:") -> nums(t).let { v ->
+                    d.zramPhysicalKb = v.getOrElse(0) { 0L }
+                    d.zramSwapKb = v.getOrElse(1) { 0L }
+                    d.swapTotalKb = v.getOrElse(2) { 0L }
+                }
+                t.startsWith("Tuning:") -> {
+                    d.tuning = t
+                    val oom = Regex("""oom\s+([0-9][0-9,]*)K""").find(t)?.groupValues?.get(1)
+                    val res = Regex("""restore limit\s+([0-9][0-9,]*)K""").find(t)?.groupValues?.get(1)
+                    d.oomKb = oom?.replace(",", "")?.toLongOrNull() ?: 0L
+                    d.restoreKb = res?.replace(",", "")?.toLongOrNull() ?: 0L
+                }
+            }
+        }
+        d.ok = d.totalKb > 0 && d.usedKb > 0
+        if (!d.ok) d.err = "没解析到内存数据（ROM 的 dumpsys meminfo 格式可能不同）"
+        return d
+    }
+
     const val K_FG = 0
     const val K_VIS = 1
     const val K_PRCP = 2

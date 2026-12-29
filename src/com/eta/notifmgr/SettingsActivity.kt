@@ -23,7 +23,6 @@ import rikka.shizuku.Shizuku
 
 class SettingsActivity : Activity() {
     private lateinit var c: M3
-    private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
     private var checks: List<CheckItem>? = null
     private var checkBusy = false
@@ -48,28 +47,36 @@ class SettingsActivity : Activity() {
         super.onCreate(b)
         c = M3.of(this)
         themeKey0 = Theme.key(this)
-        root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val rootF = FrameLayout(this).apply { setBackgroundColor(c.surface) }
+        // 顶栏：浮在内容之上，上滑时跟导航栏一起收起
+        val header = pageHeader(c, "设置", listOf("⟳" to { runSelfCheck() })).apply {
             setBackgroundColor(c.surface)
+            statusBarPadding()
         }
-        root.stableInsets()
-        root.addView(pageHeader(c, "设置", listOf("⟳" to { runSelfCheck() })), lp())
+        rootF.addView(header, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(4), dp(16), dp(84))
         }
+        content.padTopFor(header)
         svScroll = ScrollView(this).apply { addView(content) }
+
         val nav = bottomNav(c, Tab.SET) { t -> switchTab(t) }
-        navHider = NavHider(nav, this)
+        navHider = NavHider(nav, header, this)
         svScroll.setOnScrollChangeListener { _, _, y, _, old -> navHider?.onScroll(y, old) }
+
         // 导航栏浮在内容之上（叠层），上滑隐藏后没有空白
         val body = FrameLayout(this)
         body.addView(svScroll, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         body.addView(nav, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-        root.addView(body, lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        setContentView(root)
+        body.bottomInsetPadding()
+        rootF.addView(body, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(rootF)
         m3Window(c)
         refresh()
     }

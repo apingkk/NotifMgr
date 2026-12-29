@@ -62,32 +62,43 @@ class RunningActivity : Activity() {
     private var themeKey0 = ""
     private var swRefresh: SwipeRefreshLayout? = null
     private var navHider: NavHider? = null
+    /** 内存详情展开状态与缓存（dumpsys meminfo 要 5 秒左右，只在展开时按需读） */
+    private var memExpanded = false
+    private var memDetail: Running.MemDetail? = null
+    private var memDetailAt = 0L
+    private var memDetailLoading = false
+    private lateinit var memDetailBox: LinearLayout
+    private lateinit var tvMemChevron: TextView
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         c = M3.of(this)
         themeKey0 = Theme.key(this)
         memPss = getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("mem_pss", false)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val root = FrameLayout(this).apply { setBackgroundColor(c.surface) }
+        // 顶栏：浮在内容之上，上滑时跟导航栏一起收起
+        val header = pageHeader(c, "正在运行", listOf("⟳" to { loadNow(true) })).apply {
             setBackgroundColor(c.surface)
+            statusBarPadding()
         }
-        root.stableInsets()
-        root.addView(pageHeader(c, "正在运行", listOf("⟳" to { loadNow(true) })), lp())
+        root.addView(header, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(4), dp(16), dp(84))
         }
 
-        // ---- 内存卡片 ----
-        val memCard = card(c, c.surfaceContainerHigh, 20, 16)
+        // ---- 内存卡片（点一下展开「设备内存」详情） ----
+        val memCard = card(c, c.surfaceContainerHigh, 20, 16, onClick = { toggleMemDetail() })
         val mr = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         tvMem = text("读取中…", c.onSurface, 16f, true)
         mr.addView(tvMem, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        tvMemChevron = text("▾", c.onSurfaceVariant, 16f).apply { setPadding(dp(8), 0, dp(2), 0) }
+        mr.addView(tvMemChevron, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         memCard.addView(mr)
         bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -102,6 +113,11 @@ class RunningActivity : Activity() {
             setPadding(0, dp(8), 0, 0)
         }
         memCard.addView(statChips)
+        memDetailBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        memCard.addView(memDetailBox)
         content.addView(memCard, lp())
         content.addView(text("内存：卡片里是系统 RAM 统计。RSS 来自 ps，含共享页，通常偏大；PSS 来自 /proc/*/smaps_rollup，按比例分摊共享页，和系统设置里显示的一致。\n刷新：进入本页时自动读取一次，之后点右上 ⟳ 手动刷新。",
             c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(8), dp(4), 0) })
@@ -168,7 +184,8 @@ class RunningActivity : Activity() {
 
         sv = ScrollView(this).apply { addView(content) }
         val nav = bottomNav(c, Tab.RUN) { t -> switchTab(t) }
-        navHider = NavHider(nav, this)
+        content.padTopFor(header)
+        navHider = NavHider(nav, header, this)
 
         // 下拉刷新 = 手动重读一次
         swRefresh = SwipeRefreshLayout(this).apply {
@@ -187,9 +204,184 @@ class RunningActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         body.addView(nav, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-        root.addView(body, lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        body.bottomInsetPadding()
+        root.addView(body, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
         m3Window(c)
+    }
+
+    // ---------------- 设备内存详情（点击内存卡展开） ----------------
+
+    private fun toggleMemDetail() {
+        memExpanded = !memExpanded
+        if (memExpanded && (memDetail == null || System.currentTimeMillis() - memDetailAt > 20000)) loadMemDetail()
+        else rebuildMemDetail()
+    }
+
+    private fun loadMemDetail() {
+        if (memDetailLoading) return
+        memDetailLoading = true
+        rebuildMemDetail()
+        Thread {
+            val d = try { Running.loadMemDetail(this) } catch (t: Throwable) {
+                Running.MemDetail().also { it.err = t.toString() }
+            }
+            runOnUiThread {
+                memDetailLoading = false
+                memDetail = d
+                memDetailAt = System.currentTimeMillis()
+                rebuildMemDetail()
+            }
+        }.start()
+    }
+
+    private fun fmtKb(kb: Long): String = when {
+        kb >= 1024L * 1024L -> String.format(java.util.Locale.US, "%.2f GB", kb / 1048576.0)
+        kb >= 1024L -> String.format(java.util.Locale.US, "%.2f MB", kb / 1024.0)
+        else -> "$kb KB"
+    }
+
+    private fun rebuildMemDetail() {
+        memDetailBox.removeAllViews()
+        if (!memExpanded) {
+            memDetailBox.visibility = View.GONE
+            tvMemChevron.text = "▾"
+            return
+        }
+        memDetailBox.visibility = View.VISIBLE
+        tvMemChevron.text = "▴"
+
+        if (memDetailLoading) {
+            memDetailBox.addView(text("读取中…（dumpsys meminfo 要几秒）", c.onSurfaceVariant, 12f)
+                .apply { setPadding(0, dp(10), 0, 0) })
+            return
+        }
+        val d = memDetail
+        if (d == null) return
+        if (!d.ok) {
+            memDetailBox.addView(text(d.err.ifEmpty { "读取失败" }, c.error, 12f)
+                .apply { setPadding(0, dp(10), 0, 0) })
+            return
+        }
+
+        // ---- 设备内存 ----
+        detailTitle("设备内存")
+        memDetailBox.addView(detailBar(listOf(c.primary to d.usedKb, c.outlineVariant to d.freeKb)))
+        memDetailBox.addView(legendRow(c.primary, "已用", fmtKb(d.usedKb)))
+        memDetailBox.addView(legendRow(c.outlineVariant, "可用", fmtKb(d.freeKb)))
+
+        // ---- 已用内存分解 ----
+        detailTitle("已用内存分解")
+        memDetailBox.addView(detailBar(listOf(c.primary to d.usedPssKb, tint(c.primary, 0.45f) to d.kernelKb)))
+        memDetailBox.addView(legendRow(c.primary, "已用 PSS", fmtKb(d.usedPssKb)))
+        memDetailBox.addView(legendRow(tint(c.primary, 0.45f), "内核", fmtKb(d.kernelKb)))
+
+        // ---- 可用内存分解 ----
+        detailTitle("可用内存分解")
+        memDetailBox.addView(detailBar(listOf(
+            tint(c.primary, 0.35f) to d.cachedPssKb,
+            tint(c.primary, 0.18f) to d.cachedKernelKb,
+            c.outlineVariant to d.realFreeKb
+        )))
+        memDetailBox.addView(legendRow(tint(c.primary, 0.35f), "缓存 PSS", fmtKb(d.cachedPssKb)))
+        memDetailBox.addView(legendRow(tint(c.primary, 0.18f), "缓存内核", fmtKb(d.cachedKernelKb)))
+        memDetailBox.addView(legendRow(c.outlineVariant, "实际可用", fmtKb(d.realFreeKb)))
+
+        // ---- 其他 ----
+        detailTitle("其他")
+        memDetailBox.addView(kvRow("GPU", fmtKb(d.gpuKb)))
+        memDetailBox.addView(fractionBar(d.gpuKb, d.totalKb, c.tertiary))
+        memDetailBox.addView(kvRow("丢失内存", fmtKb(d.lostKb)))
+        memDetailBox.addView(fractionBar(d.lostKb, d.totalKb, c.tertiary))
+
+        // ---- ZRAM ----
+        detailTitle("ZRAM")
+        memDetailBox.addView(kvRow("ZRAM 物理", fmtKb(d.zramPhysicalKb)))
+        memDetailBox.addView(fractionBar(d.zramPhysicalKb, d.swapTotalKb, c.primary))
+        memDetailBox.addView(kvRow("ZRAM 交换已用", fmtKb(d.zramSwapKb) + " / " + fmtKb(d.swapTotalKb)))
+        memDetailBox.addView(fractionBar(d.zramSwapKb, d.swapTotalKb, c.primary))
+
+        // ---- 内存阈值 ----
+        detailTitle("内存阈值")
+        memDetailBox.addView(kvRow("OOM 阈值", fmtKb(d.oomKb)))
+        memDetailBox.addView(fractionBar(d.oomKb, d.totalKb, c.outline))
+        memDetailBox.addView(kvRow("恢复限制", fmtKb(d.restoreKb)))
+        memDetailBox.addView(fractionBar(d.restoreKb, d.totalKb, c.outline))
+
+        memDetailBox.addView(text("数据来自 dumpsys meminfo（点卡片收起）", c.onSurfaceVariant, 11.5f)
+            .apply { setPadding(0, dp(10), 0, 0) })
+    }
+
+    private fun detailTitle(t: String) {
+        memDetailBox.addView(text(t, c.onSurface, 14f, true).apply { setPadding(0, dp(14), 0, 0) })
+    }
+
+    /** 两段/多段比例条（按数值切分整条宽度） */
+    private fun detailBar(parts: List<Pair<Int, Long>>): View {
+        val total = parts.sumOf { it.second }.coerceAtLeast(1L)
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = rounded(this@RunningActivity, tint(c.onSurface, 0.08f), 4)
+            clipToOutline = true
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)).apply {
+                topMargin = dp(8)
+            }
+        }
+        parts.forEach { (col, v) ->
+            if (v > 0) row.addView(View(this).apply {
+                setBackgroundColor(col)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, v.toFloat() / total)
+            })
+        }
+        return row
+    }
+
+    /** 固定最大值里的占比条（GPU / 丢失内存 / ZRAM / 阈值用） */
+    private fun fractionBar(v: Long, max: Long, color: Int): View {
+        val f = if (max > 0) (v.toFloat() / max).coerceIn(0f, 1f) else 0f
+        val box = FrameLayout(this).apply {
+            background = rounded(this@RunningActivity, tint(c.onSurface, 0.08f), 4)
+            clipToOutline = true
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)).apply {
+                topMargin = dp(4); bottomMargin = dp(6)
+            }
+        }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        if (f > 0f) row.addView(View(this).apply {
+            setBackgroundColor(color)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, f)
+        })
+        row.addView(View(this), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, (1f - f).coerceAtLeast(0.0001f)))
+        box.addView(row, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        return box
+    }
+
+    private fun legendRow(color: Int, label: String, value: String): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, 0)
+        }
+        row.addView(View(this).apply {
+            background = rounded(this@RunningActivity, color, 4, tint(c.onSurface, 0.18f), 1)
+            layoutParams = LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(8) }
+        })
+        row.addView(text(label, c.onSurfaceVariant, 13f), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(text(value, c.onSurface, 13f, true))
+        return row
+    }
+
+    private fun kvRow(label: String, value: String): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        row.addView(text(label, c.onSurfaceVariant, 13f), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(text(value, c.onSurface, 13f, true))
+        return row
     }
 
     private fun styleToggle() {

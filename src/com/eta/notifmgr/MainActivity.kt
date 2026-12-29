@@ -52,14 +52,19 @@ class MainActivity : Activity() {
         c = M3.of(this)
         themeKey0 = Theme.key(this)
 
-        val root = LinearLayout(this).apply {
+        val root = FrameLayout(this).apply { setBackgroundColor(c.surface) }
+
+        // 顶栏容器（标题行 + 状态行）：浮在内容之上，上滑时跟导航栏一起收起
+        val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(c.surface)
         }
-        root.stableInsets()
+        root.addView(header, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+        header.statusBarPadding()
 
         val p = dp(16)
-        // 顶栏：标题 + 刷新 + 菜单
+        // 顶栏：标题 + 菜单
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -68,7 +73,7 @@ class MainActivity : Activity() {
         head.addView(text("通知管理", c.onSurface, 26f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // 权限方式在 设置 → 权限方式 里改；刷新用下拉刷新
         head.addView(roundIconBtn(c, R.drawable.ic_menu_hamburger) { v -> showMenu(v) })
-        root.addView(head, lp())
+        header.addView(head, lp())
 
         tvStatus = text("", c.onSurfaceVariant, 13f).apply {
             setPadding(p, dp(2), p, dp(8))
@@ -91,7 +96,7 @@ class MainActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); true
             }
         }
-        root.addView(tvStatus, lp())
+        header.addView(tvStatus, lp())
 
         listBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -120,9 +125,12 @@ class MainActivity : Activity() {
         val nav = bottomNav(c, Tab.NOTI) { t -> switchTab(t) }
         body.addView(nav, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-        navHider = NavHider(nav, this)
+        listBox.padTopFor(header)
+        body.bottomInsetPadding()
+        navHider = NavHider(nav, header, this)
         sv.setOnScrollChangeListener { _, _, y, _, old -> navHider?.onScroll(y, old) }
-        root.addView(body, lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(body, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         setContentView(root)
         m3Window(c)

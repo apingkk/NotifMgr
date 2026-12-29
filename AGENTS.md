@@ -200,12 +200,24 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   未选中 onSurfaceVariant。（v1.1.1 起改成整条；之前的「小号居中胶囊」被用户嫌丑已废弃）
   **坑**：竖排 LinearLayout 里 `addView(view)` 默认宽 = MATCH_PARENT，会把胶囊撑满屏、把文字压成单字；
   胶囊、每项的 item、文字都要显式 `LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)`。
-- 上滑隐藏导航（v1.1.2 起带沉浸）：`NavHider(nav, this)`（`BottomNav.kt`）+ 各页 ScrollView 的 `setOnScrollChangeListener { _,_,y,_,old -> hider.onScroll(y, old) }`。
-  y>6dp 且 dy>8dp 隐藏（nav translationY=高度+10dp + alpha 0, 180ms）**同时 `WindowInsetsControllerCompat.hide(statusBars)`**（BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE）；
-  dy<-8dp 或回到顶部则显示 + `show(statusBars)`。RunningActivity 的滚动监听里原来就有 appendNext()，两个调用要一起保留。
-  **导航栏浮在内容之上**：三个一级页面的主体改成 `FrameLayout(weight=1)`，内容 `MATCH_PARENT` + `nav` 以 `FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)` 叠上去；
-  这样隐藏后没有空白。内容底部 padding 加到 **84dp**（Main 的 listBox、Running/Settings 的 content），最后一项才不会被导航挡住。
-  **状态栏 inset 必须冻结**：根布局改用 `View.stableInsets()`（`BottomNav.kt`，记 max top inset），否则隐藏状态栏时 inset→0、标题会顶到摄像头下面。
+- **页面骨架（v1.1.3 起）：root 是 FrameLayout**，`header`（顶栏）叠在最上面（`Gravity.TOP`，自带 `c.surface` 背景 + `statusBarPadding()`），
+  `body`（FrameLayout MATCH：内容 ScrollView/SwipeRefresh + nav 在 `Gravity.BOTTOM`）铺满，`body.bottomInsetPadding()` 留手势条。
+  内容区用 `padTopFor(header)` 加顶部 padding（= 顶栏实测高度，顶栏变高会自动跟），底部 padding 固定 84dp（给导航栏让位）。
+  `statusBarPadding()` / `bottomInsetPadding()` 都会**冻结 max inset**，沉浸时 inset 变 0 也不跳。
+  三个一级页都按这个骨架写（Main 的 header = 标题行 + 状态行；Running / Settings 的 header 就是 `pageHeader()`）。
+- 上滑隐藏（v1.1.3 起顶栏也一起藏）：`NavHider(nav, header, this)`，`NavHider(nav, this)`（`BottomNav.kt`）+ 各页 ScrollView 的 `setOnScrollChangeListener { _,_,y,_,old -> hider.onScroll(y, old) }`。
+  y>6dp 且 dy>8dp 隐藏：nav translationY=高度+10dp + alpha 0；**header translationY=-header.height + alpha 0**；
+  **`WindowInsetsControllerCompat.hide(statusBars)`**（BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE）；三者 180ms。
+  dy<-8dp 或回到顶部则全部恢复 + `show(statusBars)`。RunningActivity 的滚动监听里原来就有 appendNext()，两个调用要一起保留。
+
+- **设备内存详情（v1.1.3）**：`Running.MemDetail` + `Running.loadMemDetail(c)` 解析 `dumpsys meminfo` 末尾几行
+  （Total RAM / Free RAM〔cached pss + cached kernel + free〕/ GPU〔dmabuf + private〕/ Used RAM〔used pss + kernel〕/ Lost RAM /
+  ZRAM〔physical, in swap, total swap〕/ Tuning〔oom, restore limit〕）。⚠ Honor 上 `dumpsys meminfo` 要 **5.6 秒**，所以
+  **只在 RunningActivity 展开内存卡时按需读**（`memExpanded`；20 秒内缓存 `memDetail`；`memDetailLoading` 防重入）。
+  UI：点内存卡（`card(..., onClick = { toggleMemDetail() })`）展开 `memDetailBox`，标题右侧 ▾/▴。
+  分组：设备内存（已用/可用）→ 已用内存分解（已用 PSS/内核）→ 可用内存分解（缓存 PSS/缓存内核/实际可用）→ 其他（GPU/丢失内存）
+  → ZRAM（物理/交换已用）→ 内存阈值（OOM/恢复限制）。`detailBar()` 按数值切多段；`fractionBar()` 单值占总量比；
+  `legendRow()` 圆点+标签+数值（圆点带 1dp 淡描边，不然浅色看不见）。数值都按 1024 换算（`fmtKb`）。
 - 下拉刷新：`androidx.swiperefreshlayout:swiperefreshlayout:1.2.0`（新增依赖）。**只加在 MainActivity 和 RunningActivity**（Settings 不加）。
   Main 的 `swRefresh` 回调里 Thread 跑 `ChanStore.all(this, true)` 再 `runOnUiThread { forceRefresh(); isRefreshing=false }`；
   Running 的回调是 `loadNow(true)`，完成/失败分支都要 `swRefresh?.isRefreshing = false`。

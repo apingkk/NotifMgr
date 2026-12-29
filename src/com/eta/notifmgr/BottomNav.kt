@@ -74,11 +74,11 @@ fun Context.bottomNav(c: M3, current: Tab, onPick: (Tab) -> Unit): View {
 }
 
 /**
- * 内容区上滑（往下翻）时把导航栏淡出藏起来，**同时隐藏状态栏（沉浸）**；
+ * 内容区上滑（往下翻）时把**顶栏 + 导航栏一起淡出藏起来**，**同时隐藏状态栏（沉浸）**；
  * 往下拉（往回滚）或回到顶部时再露出来、恢复状态栏。
  * 用法：列表 ScrollView 的 onScrollChange 里调 onScroll(y, oldY)。
  */
-class NavHider(private val nav: View, private val activity: Activity? = null) {
+class NavHider(private val nav: View, private val header: View? = null, private val activity: Activity? = null) {
     private var hidden = false
 
     fun onScroll(y: Int, oldY: Int) {
@@ -95,6 +95,10 @@ class NavHider(private val nav: View, private val activity: Activity? = null) {
         hidden = true
         nav.animate().cancel()
         nav.animate().translationY((nav.height + dpOf(10)).toFloat()).alpha(0f).setDuration(180).start()
+        header?.let {
+            it.animate().cancel()
+            it.animate().translationY((-it.height).toFloat()).alpha(0f).setDuration(180).start()
+        }
         setStatusBar(hide = true)
     }
 
@@ -103,6 +107,10 @@ class NavHider(private val nav: View, private val activity: Activity? = null) {
         hidden = false
         nav.animate().cancel()
         nav.animate().translationY(0f).alpha(1f).setDuration(180).start()
+        header?.let {
+            it.animate().cancel()
+            it.animate().translationY(0f).alpha(1f).setDuration(180).start()
+        }
         setStatusBar(hide = false)
     }
 
@@ -119,16 +127,44 @@ class NavHider(private val nav: View, private val activity: Activity? = null) {
 }
 
 /**
- * 根布局用：记住状态栏高度（隐藏状态栏时 inset 会变 0，这里不让它回落），
- * 这样沉浸时内容不会往上跳。
+ * 顶栏用：加状态栏高度的 paddingTop，并冻结最大值。
+ * 这样沉浸隐藏状态栏时顶栏不会往上跳（inset 变 0 也不改 padding）。
  */
-fun View.stableInsets() {
+fun View.statusBarPadding(): View {
+    val base = paddingTop
     var top = 0
     setOnApplyWindowInsetsListener { v, ins ->
         if (ins.systemWindowInsetTop > top) top = ins.systemWindowInsetTop
-        v.setPadding(0, top, 0, ins.systemWindowInsetBottom)
+        val want = base + top
+        if (v.paddingTop != want) v.setPadding(v.paddingLeft, want, v.paddingRight, v.paddingBottom)
         ins
     }
+    return this
+}
+
+/**
+ * 内容区用：顶部留出顶栏高度（顶栏浮在内容上面，布局完成后按实际高度设置）。
+ * 顶栏高度变化（比如状态行文字变了）会自动跟着调。
+ */
+fun View.padTopFor(header: View): View {
+    header.addOnLayoutChangeListener { _, l, t, r, bt, _, _, _, _ ->
+        val h = bt - t
+        if (h > 0 && paddingTop != h) setPadding(paddingLeft, h, paddingRight, paddingBottom)
+    }
+    return this
+}
+
+/** 内容区用：底部留出手势条高度（root 不再整体 padding） */
+fun View.bottomInsetPadding(): View {
+    val base = paddingBottom
+    var max = 0
+    setOnApplyWindowInsetsListener { v, ins ->
+        if (ins.systemWindowInsetBottom > max) max = ins.systemWindowInsetBottom
+        val want = base + max
+        if (v.paddingBottom != want) v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, want)
+        ins
+    }
+    return this
 }
 
 /** 一级页面的大标题顶栏：26sp 标题 + 右侧动作（⟳ 等） */
