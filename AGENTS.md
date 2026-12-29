@@ -71,7 +71,8 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 | `Actions.kt` | 单条通知的操作对话框（关闭当前 / 延时 / 隐藏此类） |
 | `Channels.kt` | `Chan`、`ChanStore`（dumpsys 解析 + 60s 缓存）、`AppMeta`（label/version） |
 | `Sh.kt` | 三种权限方式（NORMAL / SHIZUKU / ROOT）执行 shell；`trySetMode` 先实测再写入 `cfg` 的 `mode` |
-| `Hidden.kt` | 隐藏规则（`hidden` prefs：`set` = 包名\|渠道ID；`seen` = 见过的渠道） |
+| `Hidden.kt` | 隐藏规则（`hidden` prefs：`set` = 包名\|渠道ID；`seen` = 见过的渠道；`m:包名\|渠道ID` = `createdAt\|lastHit\|hits\|imp\|chanName`） |
+| `SelfCheck.kt` | 状态自检（通知使用权 / 监听器连接 / 权限方式 / 类别读取 / types 实际值 / 规则数） |
 | `M3.kt` | Material 3 动态配色（CIELAB 近似 tone） |
 | `Ui.kt` | dp/tint/blend/lp/rounded/text/chip/tag/button/card/topBar/m3Input/optionsDialog/inputDialog/m3Window/pill/m3Switch/appIcon |
 
@@ -103,6 +104,25 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   + **全新安装** 才拿到 15；已存在的记录只会在卸载（`removingPackage`）时清掉。`cmd notification allow/disallow_listener` 不动它。本机 Honor 的系统「通知使用权」页没有类型过滤 UI。
 - 常驻通知（`FLAG_ONGOING_EVENT`，如代理软件的常驻通知）能被列出但 `cancelNotification` 会被系统直接拒绝。
 - `cmd notification post` 发的测试通知不会进监听器；测试就用 App 自己 `postTest()`。
+
+### 操作结果回读 / 隐藏规则（v1.0.3）
+- 本应用**从不改任何渠道设置**（开关 / 重要度 / 锁屏 / 铃声），也没有任何「恢复渠道原始值」「备份 policy 数据库」的逻辑；
+  别按「能改渠道」的假设加功能。所有操作只有三种来源：通知监听撤销、本机隐藏规则、跳系统设置页。
+- `ListenerService.cancelVerified(key) { ok, stillThere -> }`：`cancelNotification` 没回执，等 350ms 查 `activeNotifications` 看 key 还在不在。
+  **常驻 / 前台服务通知（`FLAG_ONGOING_EVENT`，Item.ongoing）系统会直接拒绝撤销**——实测 Eta 的 `eta_mcp_server_foreground`、android 的 `lsposed_status` 都拒绝。
+  被拒时弹两个出路：打开系统类别设置 / `am force-stop` 该应用。延时（`snoozeNotification`）没有回读手段，文案只能说「已请求延时」。
+- 系统包（`android` / `com.android.systemui` / `com.android.settings`）和风险渠道关键词（USB、ACCESSIBILITY、DEVICE_ADMIN、safety_center、
+  FOREGROUND_SERVICE、HEAVY_WEIGHT_APP、AlertWindowNotification、VPN、SECURITY、ACCOUNT；见 `Actions.kt` 的 `RISKY_CH`）隐藏前先 `confirmDialog`。
+- 隐藏规则附加信息存在 `hidden` prefs 的 `m:pkg|ch`，值 `createdAt|lastHit|hits|imp|chanName`（chanName 放最后，可含 `|`，`split('|', limit=5)`）。
+  `Hidden.hit()` 在 `ListenerService.handle()` 规则命中时调用；`Hidden.remove/removeAll` 会连带删掉 `m:` 键。`removeAll` 还要清掉所有 `m:` 前缀键。
+- 「已隐藏的通知」（SettingsActivity）行内：应用名 + `启用中` tag + 渠道名（ID）+ 包名 + 创建/最近命中/命中次数；点开 `confirmDialog` 详情并「恢复规则」；
+  底部「恢复全部隐藏规则」要两次确认。恢复后调 `runSelfCheck()` 让自检里的规则条数跟着刷新。
+- 「状态自检」（`SelfCheck.run`，SettingsActivity 顶栏 ⟳ 或进页面时后台线程跑）：types 用
+  `abx2xml /data/system/notification_policy.xml /dev/stdout 2>/dev/null | grep -A2 'listener component="<pkg>/<cls>"' | grep -o 'types="[0-9]*"' | head -1`（实测 ~0.28s，Root/Shizuku 才有）。
+  位含义 对话1/提醒2/静默4/常驻8；`types="15"` 才是全类型。
+- 发测试通知（⋮ →「发一条测试通知」）需要 `POST_NOTIFICATIONS` 运行时权限（targetSdk 36），没授权会走 `requestPermissions(…,1002)`；
+  之前一直没生效就是因为没申请权限。日志里没有 GrantPermissionsActivity 时先看权限是不是 DENY 且已被「不再询问」。
+- `cancelKey` 仍保留（简单路径）；`cancelVerified` 成功且通知不在了会 `removeByKey`。
 
 ### 正在运行
 - 进程：`dumpsys activity lru`（~9 ms，`#154: prcp IMPB -------T 8970:proc/u0a429 act:…`，正则 `^\s*#\s*(\d+):\s+(\S+)\s+(\S+)\s+(\S+)\s+(\d+):(.+)/([^/\s]+)`），只取主用户（uid `u0a*`/`u0i*`/纯数字），过滤 user 128。

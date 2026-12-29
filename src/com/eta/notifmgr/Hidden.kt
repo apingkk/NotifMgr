@@ -1,12 +1,34 @@
 package com.eta.notifmgr
 
 import android.content.Context
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/** 隐藏规则 & 已见渠道：按 包名|渠道ID 存在 SharedPreferences */
+/** 一条隐藏规则的附加信息（存在同一份 SharedPreferences 里，键 "m:包名|渠道ID"） */
+data class RuleInfo(
+    val createdAt: Long = 0L,
+    val lastHit: Long = 0L,
+    val hits: Int = 0,
+    val imp: Int = -1,
+    val chanName: String = ""
+)
+
+/**
+ * 隐藏规则 & 已见渠道：按 包名|渠道ID 存在 SharedPreferences。
+ *
+ * - set  ：规则集合（"包名|渠道ID"）
+ * - seen ：监听器见过的（包名|渠道ID），没 root 时用来补类别列表
+ * - m:…  ：规则附加信息 "createdAt|lastHit|hits|imp|chanName"（chanName 放最后，可含 '|'）
+ *
+ * 注意：本应用不修改任何渠道设置，规则只做「本地记一笔 + 后续同渠道通知到达时自动撤销」。
+ * 删规则不会让已撤销的旧通知回来。
+ */
 object Hidden {
     private const val FILE = "hidden"
     private const val KEY = "set"
     private const val SEEN = "seen"
+    private const val META = "m:"
 
     private fun sp(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -17,25 +39,86 @@ object Hidden {
         return all(c).contains("$pkg|$ch")
     }
 
-    @Synchronized
-    fun toggle(c: Context, pkg: String, ch: String) {
-        val s = all(c).toMutableSet()
-        if (!s.remove("$pkg|$ch")) s.add("$pkg|$ch")
-        sp(c).edit().putStringSet(KEY, s).apply()
+    fun info(c: Context, key: String): RuleInfo? {
+        val raw = sp(c).getString(META + key, null) ?: return null
+        val p = raw.split('|', limit = 5)
+        if (p.size < 4) return null
+        return RuleInfo(
+            createdAt = p[0].toLongOrNull() ?: 0L,
+            lastHit = p[1].toLongOrNull() ?: 0L,
+            hits = p[2].toIntOrNull() ?: 0,
+            imp = p[3].toIntOrNull() ?: -1,
+            chanName = if (p.size > 4) p[4] else ""
+        )
+    }
+
+    private fun putInfo(c: Context, key: String, i: RuleInfo) {
+        sp(c).edit().putString(META + key, "${i.createdAt}|${i.lastHit}|${i.hits}|${i.imp}|${i.chanName}").apply()
     }
 
     @Synchronized
-    fun add(c: Context, pkg: String?, ch: String?) {
-        if (pkg == null || ch == null) return
+    fun toggle(c: Context, pkg: String, ch: String) {
         val s = all(c).toMutableSet()
-        if (s.add("$pkg|$ch")) sp(c).edit().putStringSet(KEY, s).apply()
+        val k = "$pkg|$ch"
+        if (!s.remove(k)) {
+            s.add(k)
+            putInfo(c, k, RuleInfo(createdAt = System.currentTimeMillis(), chanName = ChanStore.chanName(c, pkg, ch)))
+        } else {
+            sp(c).edit().remove(META + k).apply()
+        }
+        sp(c).edit().putStringSet(KEY, s).apply()
+    }
+
+    /** 新增规则；已存在则保留原来的创建时间与命中次数 */
+    @Synchronized
+    fun add(c: Context, pkg: String?, ch: String?, chanName: String? = null, imp: Int = -1) {
+        if (pkg == null || ch == null) return
+        val k = "$pkg|$ch"
+        val s = all(c).toMutableSet()
+        if (s.add(k)) {
+            val old = info(c, k)
+            putInfo(c, k, RuleInfo(
+                createdAt = old?.createdAt?.takeIf { it > 0 } ?: System.currentTimeMillis(),
+                lastHit = old?.lastHit ?: 0L, hits = old?.hits ?: 0, imp = imp,
+                chanName = chanName?.takeIf { it.isNotEmpty() } ?: old?.chanName ?: ""
+            ))
+            sp(c).edit().putStringSet(KEY, s).apply()
+        } else {
+            val old = info(c, k)
+            if (old == null || (old.chanName.isEmpty() && !chanName.isNullOrEmpty())) {
+                putInfo(c, k, (old ?: RuleInfo(createdAt = System.currentTimeMillis())).copy(
+                    imp = if (imp >= 0) imp else (old?.imp ?: -1),
+                    chanName = chanName?.takeIf { it.isNotEmpty() } ?: old?.chanName ?: "")
+                )
+            }
+        }
+    }
+
+    /** 规则命中一次（后续同渠道通知到达被自动撤销） */
+    @Synchronized
+    fun hit(c: Context, pkg: String?, ch: String?) {
+        if (pkg == null || ch == null) return
+        val k = "$pkg|$ch"
+        val old = info(c, k) ?: RuleInfo(createdAt = System.currentTimeMillis())
+        putInfo(c, k, old.copy(lastHit = System.currentTimeMillis(), hits = old.hits + 1))
     }
 
     @Synchronized
     fun remove(c: Context, pkg: String?, ch: String?) {
         if (pkg == null || ch == null) return
+        val k = "$pkg|$ch"
         val s = all(c).toMutableSet()
-        if (s.remove("$pkg|$ch")) sp(c).edit().putStringSet(KEY, s).apply()
+        if (s.remove(k)) sp(c).edit().putStringSet(KEY, s).apply()
+        sp(c).edit().remove(META + k).apply()
+    }
+
+    /** 恢复全部隐藏规则（连附加信息一起清掉） */
+    @Synchronized
+    fun removeAll(c: Context) {
+        sp(c).edit().remove(KEY).apply()
+        val e = sp(c).edit()
+        sp(c).all.keys.filter { it.startsWith(META) }.forEach { e.remove(it) }
+        e.apply()
     }
 
     @Synchronized
@@ -53,4 +136,7 @@ object Hidden {
         }
         return out
     }
+
+    fun fmtTime(t: Long): String =
+        if (t <= 0) "未知" else SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(t))
 }

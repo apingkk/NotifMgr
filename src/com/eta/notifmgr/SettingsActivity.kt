@@ -5,24 +5,27 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import rikka.shizuku.Shizuku
 
 class SettingsActivity : Activity() {
     private lateinit var c: M3
     private lateinit var content: LinearLayout
+    private var checks: List<CheckItem>? = null
+    private var checkBusy = false
 
     private val permListener = Shizuku.OnRequestPermissionResultListener { _, grant ->
         runOnUiThread {
             Toast.makeText(this, if (grant == android.content.pm.PackageManager.PERMISSION_GRANTED)
                 "已授予 Shizuku 权限" else "Shizuku 权限被拒绝", Toast.LENGTH_SHORT).show()
+            runSelfCheck()
             forceRefresh()
         }
     }
@@ -38,7 +41,8 @@ class SettingsActivity : Activity() {
             v.setPadding(0, ins.systemWindowInsetTop, 0, ins.systemWindowInsetBottom)
             ins
         }
-        root.addView(topBar(c, "设置", onBack = { finish() }), lp())
+        root.addView(topBar(c, "设置", onBack = { finish() },
+            actions = listOf("⟳" to { runSelfCheck() })), lp())
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(4), dp(16), dp(28))
@@ -54,6 +58,7 @@ class SettingsActivity : Activity() {
         super.onResume()
         try { Shizuku.addRequestPermissionResultListener(permListener) } catch (_: Throwable) {}
         forceRefresh()
+        runSelfCheck()
     }
 
     override fun onPause() {
@@ -62,6 +67,23 @@ class SettingsActivity : Activity() {
     }
 
     private fun forceRefresh() { refresh() }
+
+    /** 状态自检（后台线程跑 shell，结果回主线程刷新） */
+    private fun runSelfCheck() {
+        if (checkBusy) return
+        checkBusy = true
+        val app = applicationContext
+        Thread {
+            val r = try { SelfCheck.run(app) } catch (t: Throwable) {
+                listOf(CheckItem("自检", false, "出错：$t"))
+            }
+            runOnUiThread {
+                checkBusy = false
+                checks = r
+                refresh()
+            }
+        }.start()
+    }
 
     private fun refresh() {
         content.removeAllViews()
@@ -90,83 +112,167 @@ class SettingsActivity : Activity() {
         }
         content.addView(modes, lp().apply { topMargin = dp(8) })
 
-        val st = text(Sh.status(this), if (Sh.mode(this) == Mode.NORMAL || Sh.status(this).startsWith("可用"))
-            c.onSurfaceVariant else c.error, 13f).apply { setPadding(dp(4), dp(8), dp(4), 0) }
+        val status = Sh.status(this)
+        val st = text(status, if (cur == Mode.NORMAL || status.startsWith("可用")) c.onSurfaceVariant else c.error, 13f)
+            .apply { setPadding(dp(4), dp(8), dp(4), 0) }
         if (cur == Mode.SHIZUKU && Sh.shizukuAlive() && !Sh.shizukuGranted()) {
             st.setOnClickListener { Sh.requestShizukuPermission() }
             st.text = "未授权：点这里向 Shizuku 申请权限"
         }
         content.addView(st)
-        content.addView(text("提示：如果通知栏里明明有、列表里却少了（尤其是静默/常驻通知，例如代理软件的常驻通知），" +
-            "通常是系统给通知监听器的「通知类型」过滤只开了对话+提醒（notification_policy.xml 里 types=\"3\"）。" +
-            "Root 可以把本应用的 types 改成 15 后重启；改完就能看到全部类型的通知。",
-            c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(6), dp(4), 0) })
+
+        content.addView(text(
+            "关于通知监听器的「接收类型」（Android 13+）：\n" +
+                "位含义 对话=1、提醒=2、静默=4、常驻=8，即 3 = 对话+提醒，15 = 全部。\n" +
+                "本应用安装时声明的是 15；如果系统里实际是 3，那么静默通知、常驻（前台服务）通知不会回调到本应用。\n" +
+                "Root 可以改 notification_policy.xml 里的 types 再重启，但这是系统策略文件，\n" +
+                "不同 ROM 可能有额外校验，也可能被系统重新生成——改完请用上面的「⟳」自检看实际值，别只看改没改成功。",
+            c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(10), dp(4), 0) })
+
+        // ---------- 状态自检 ----------
+        content.addView(section("状态自检" + if (checkBusy) "（检查中…）" else ""))
+        val ck = checks
+        if (ck == null) {
+            content.addView(text("正在检查…", c.onSurfaceVariant, 13f).apply { setPadding(dp(4), dp(2), dp(4), 0) })
+        } else {
+            val box = card(c, c.surfaceContainerLow, 20, 4)
+            ck.forEachIndexed { i, it ->
+                if (i > 0) box.addView(divider())
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(18), dp(12), dp(18), dp(12))
+                }
+                val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                r.addView(text(it.name, c.onSurface, 15f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                r.addView(text(if (it.ok) "✓" else "!", if (it.ok) TAG_GREEN else c.error, 16f, true))
+                row.addView(r)
+                row.addView(text(it.detail, if (it.ok) c.onSurfaceVariant else c.error, 12f)
+                    .apply { setPadding(0, dp(3), 0, 0) })
+                box.addView(row)
+            }
+            content.addView(box, lp().apply { topMargin = dp(8) })
+            content.addView(text("只读检查：监听器连接 · 权限方式 · 类别能不能读到 · 系统给监听器的 types · 本机规则条数。",
+                c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(8), dp(4), 0) })
+        }
 
         // ---------- 已隐藏的通知 ----------
         val hidden = Hidden.all(this)
         content.addView(section("已隐藏的通知（${hidden.size}）"))
         if (hidden.isEmpty()) {
-            content.addView(text("没有隐藏的通知。\n在通知里选「隐藏此类通知」后，会出现在这里，随时可以取消隐藏。",
+            content.addView(text("没有隐藏的通知。\n在通知里选「隐藏此类通知」后，会出现在这里，随时可以恢复。",
                 c.onSurfaceVariant, 13f).apply { setPadding(dp(4), dp(2), dp(4), 0) })
         } else {
             val chanMap = ChanStore.all(this, false)
-            hidden.sorted().forEach { key ->
-                val i = key.indexOf('|')
-                if (i <= 0) return@forEach
-                val pkg = key.substring(0, i)
-                val chId = key.substring(i + 1)
-                val name = AppMeta.label(packageManager, pkg)
-                val chName = chanMap[pkg]?.second?.firstOrNull { it.id == chId }?.name
-                val shown = if (!chName.isNullOrEmpty()) "$chName（$chId）" else chId
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(18), dp(12), dp(18), dp(12))
-                    isClickable = true
-                    background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
-                    setOnClickListener { askUnhide(pkg, chId) }
+            val box = card(c, c.surfaceContainerLow, 20, 0)
+            hidden.sortedByDescending { Hidden.info(this, it)?.createdAt ?: 0L }
+                .forEachIndexed { idx, key ->
+                    val i = key.indexOf('|')
+                    if (i <= 0) return@forEachIndexed
+                    val pkg = key.substring(0, i)
+                    val chId = key.substring(i + 1)
+                    val ri = Hidden.info(this, key)
+                    val name = AppMeta.label(packageManager, pkg)
+                    val chName = chanMap[pkg]?.second?.firstOrNull { it.id == chId }?.name?.takeIf { it.isNotEmpty() }
+                        ?: ri?.chanName?.takeIf { it.isNotEmpty() }
+                    val shown = if (!chName.isNullOrEmpty()) "$chName（$chId）" else chId
+                    if (idx > 0) box.addView(divider())
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(18), dp(12), dp(18), dp(12))
+                        isClickable = true
+                        background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
+                        setOnClickListener { showRule(key, pkg, chId, name, shown, ri) }
+                    }
+                    val r1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                    r1.addView(text(name, c.onSurface, 15f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    r1.addView(tag("启用中", TAG_GREEN, c.isDark))
+                    row.addView(r1)
+                    row.addView(text("渠道：$shown", c.onSurfaceVariant, 12f).apply { setPadding(0, dp(3), 0, 0) })
+                    row.addView(text("包名：$pkg", c.onSurfaceVariant, 12f).apply { setPadding(0, dp(2), 0, 0) })
+                    row.addView(text(
+                        "隐藏方式：规则隐藏（后续通知自动撤销）\n" +
+                            "创建：${Hidden.fmtTime(ri?.createdAt ?: 0L)} · 最近命中：${Hidden.fmtTime(ri?.lastHit ?: 0L)} · 命中 ${ri?.hits ?: 0} 次",
+                        c.onSurfaceVariant, 12f).apply { setPadding(0, dp(2), 0, 0) })
+                    box.addView(row)
                 }
-                row.addView(text(name, c.onSurface, 15f, true))
-                row.addView(text(shown, c.onSurfaceVariant, 12f).apply { setPadding(0, dp(2), 0, 0) })
-                content.addView(row, lp())
-                content.addView(divider())
-            }
-            content.addView(text("点任意一条即可取消隐藏。取消后，这个类别的通知会重新显示在通知栏。",
+            content.addView(box, lp().apply { topMargin = dp(8) })
+            content.addView(text("点任意一条可以看详情并恢复规则。恢复后只会让后续新通知正常显示；已经被撤销的旧通知无法恢复。",
                 c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(8), dp(4), 0) })
+
+            val reset = card(c, c.surfaceContainerLow, 20, 0)
+            reset.addView(actionRow("恢复全部隐藏规则（${hidden.size} 条）") { askResetAll() })
+            content.addView(reset, lp().apply { topMargin = dp(10) })
         }
 
         // ---------- 其它 ----------
         content.addView(section("其它"))
         val other = card(c, c.surfaceContainerLow, 20, 0)
-        val r1 = actionRow("打开系统通知使用权设置") {
+        other.addView(actionRow("打开系统通知使用权设置") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        }
-        other.addView(r1)
+        })
         other.addView(divider())
-        val r2 = actionRow("重新读取通知类别与开关（当前模式：${cur?.title ?: "未选择"}）") {
+        other.addView(actionRow("重新读取通知类别与开关（当前模式：${cur?.title ?: "未选择"}）") {
             ChanStore.invalidate()
             val m = ChanStore.all(this, true)
             toast(if (ChanStore.suError.isEmpty()) "已读取，共 ${m.size} 个应用" else "读取失败：${ChanStore.suError.take(100)}")
+            runSelfCheck()
             forceRefresh()
-        }
-        other.addView(r2)
+        })
         other.addView(divider())
         other.addView(actionRow("关于本应用") { startActivity(Intent(this, AboutActivity::class.java)) })
         content.addView(other, lp().apply { topMargin = dp(8) })
-        content.addView(text("隐藏规则保存在本机 SharedPreferences（hidden）。关闭总开关需要到系统设置里操作。",
+        content.addView(text(
+            "本应用不改任何渠道设置（开关 / 重要度 / 锁屏 / 铃声），只做两件事：\n" +
+                "1. 通知监听撤销当前这一条（系统可拒绝，比如常驻 / 前台服务通知）；\n" +
+                "2. 本机隐藏规则：后续同渠道通知到达时自动撤销。\n" +
+                "隐藏规则保存在本机 SharedPreferences（hidden），重启后仍在；改渠道请去系统「应用通知设置」。",
             c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(8), dp(4), 0) })
     }
 
-    private fun section(t: String): android.widget.TextView =
+    /** 一条规则的详情 + 恢复入口 */
+    private fun showRule(key: String, pkg: String, chId: String, appName: String, shown: String, ri: RuleInfo?) {
+        val msg = "应用：$appName\n包名：$pkg\n渠道：$shown\n" +
+            "隐藏方式：规则隐藏（后续同渠道通知到达时自动撤销）\n" +
+            "创建：${Hidden.fmtTime(ri?.createdAt ?: 0L)}\n" +
+            "最近命中：${Hidden.fmtTime(ri?.lastHit ?: 0L)} · 命中 ${ri?.hits ?: 0} 次\n" +
+            "状态：启用中\n\n" +
+            "恢复只删除这条规则：之后该渠道的新通知会正常显示。\n已被撤销的旧通知无法回来（监听器不能把取消掉的通知重新发出来）。\n" +
+            "本应用没改过渠道设置，所以不需要也不存在「恢复渠道原始值」。"
+        confirmDialog("规则：$appName / $chId", msg, "恢复规则", c) {
+            Hidden.remove(this, pkg, chId)
+            toast("已恢复：$appName / $chId（后续新通知会正常显示）")
+            runSelfCheck()
+            forceRefresh()
+        }
+    }
+
+    private fun askResetAll() {
+        val n = Hidden.all(this).size
+        if (n == 0) return
+        confirmDialog("恢复全部隐藏规则？",
+            "将删除全部 $n 条隐藏规则，之后这些渠道的新通知会重新出现在通知栏。\n" +
+                "已经被撤销的旧通知无法恢复。",
+            "继续", c) {
+            confirmDialog("再次确认", "确认删除全部 $n 条隐藏规则？此操作不可撤销。", "全部恢复", c) {
+                Hidden.removeAll(this)
+                toast("已恢复全部隐藏规则（$n 条）")
+                runSelfCheck()
+                forceRefresh()
+            }
+        }
+    }
+
+    private fun section(t: String): TextView =
         text(t, c.onSurfaceVariant, 14f, true).apply { setPadding(dp(4), dp(22), dp(4), dp(8)) }
 
-    private fun divider(): android.view.View = android.view.View(this).apply {
+    private fun divider(): View = View(this).apply {
         setBackgroundColor(tint(c.outlineVariant, 0.55f))
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
             marginStart = dp(18)
         }
     }
 
-    private fun actionRow(label: String, onClick: () -> Unit): android.widget.TextView =
+    private fun actionRow(label: String, onClick: () -> Unit): TextView =
         text(label, c.onSurface, 15f).apply {
             setPadding(dp(18), dp(16), dp(18), dp(16))
             isClickable = true
@@ -177,15 +283,8 @@ class SettingsActivity : Activity() {
     private fun select(m: Mode) {
         val err = Sh.trySetMode(this, m)
         if (err != null) toast(err)
+        runSelfCheck()
         forceRefresh()
-    }
-
-    private fun askUnhide(pkg: String, ch: String) {
-        optionsDialog("取消隐藏？", listOf("取消隐藏（恢复此类别通知）"), c) {
-            Hidden.remove(this, pkg, ch)
-            toast("已取消隐藏")
-            forceRefresh()
-        }
     }
 
     private fun toast(s: String) {

@@ -21,7 +21,12 @@
 - **通知管理**
   - 主页按应用列出**正在显示的通知**：每条应用显示图标、名称、「N 条通知 · M 个类别」，以及按类型统计的小标签（横幅 / 响铃 / 静默 / 其他 / 已隐藏）。
   - 点进应用 → **通知类别**页（照系统「通知管理」样式）：允许通知开关状态 + 全部类别（名称、副标题「横幅, 锁屏, 铃声 / 锁屏, 铃声 / 静默通知 / 已关闭」、当前条数、已隐藏标记）。
-  - 点类别展开其下正在显示的通知 → 再点通知可选：**关闭当前通知 / 延时通知…（15 分钟、1 小时、4 小时、明天 9 点）/ 隐藏此类通知**。隐藏后，同渠道新通知会被自动撤销；隐藏规则可在 设置 →「已隐藏的通知」里随时取消。
+  - 点类别展开其下正在显示的通知 → 再点通知可选：**关闭当前通知 / 延时通知…（15 分钟、1 小时、4 小时、明天 9 点）/ 隐藏此类通知**。隐藏后，同渠道新通知会被自动撤销；隐藏规则可在 设置 →「已隐藏的通知」里查看与恢复。
+  - 每个操作都标了执行方式：关闭 / 延时 = 通知监听撤销；隐藏此类 = 本机规则；改渠道请去系统页。本应用不修改任何渠道设置。
+  - **操作结果回读**：撤销后等 350ms 检查这条通知是否还在。被系统拒绝（常驻 / 前台服务通知）时如实提示，并给出「打开系统类别设置」「强行停止该应用」两条出路；常驻通知会打「常驻」标签。
+  - 对 `android` / `com.android.systemui` / `com.android.settings` 及安全类渠道（USB、无障碍、设备管理、上层显示、VPN 等）执行隐藏前会二次确认。
+  - **已隐藏的通知**：每条规则显示应用名、包名、渠道名 + 渠道 ID、隐藏方式、创建时间、最近命中时间、命中次数、状态；点开可看详情并「恢复规则」，另有「恢复全部隐藏规则」（二次确认）。恢复只删除规则，已撤销的旧通知不会回来。
+- **状态自检**（设置页）：通知使用权、监听器连接、权限方式可用性、类别能否读到（应用数 / 类别数）、系统给监听器的接收类型 `types` 实际值（如 `15 = 对话+提醒+静默+常驻`）、本机规则条数。
   - 长按类别 → 打开系统类别设置页（真正关掉渠道的那个开关在系统页里）。
 - **正在运行的应用**（顶栏 `▶ 运行`）
   - 内存卡（已用 / 总计 / 可用 + 条）、状态统计（前台 / 可见 / 服务 / 常驻 / 缓存）、搜索、过滤（全部 / 用户 / 系统 / 有服务 / 仅缓存）。
@@ -76,7 +81,8 @@ java -jar $SDK/build-tools/<版本>/lib/apksigner.jar verify --print-certs Notif
 
 - **通知**：`NotificationListenerService` 接收正在显示的通知与 `RankingMap`（通知重要度，用来区分横幅 / 响铃 / 静默）。
   - 类别全集和「允许通知」总开关来自 `dumpsys notification --noredact`（需要 Root 或 Shizuku）。
-  - 隐藏此类：记录 `包名|渠道ID` 到 SharedPreferences，监听器收到同渠道通知立即 `cancelNotification`。
+  - 隐藏此类：记录 `包名|渠道ID` 到 SharedPreferences，监听器收到同渠道通知立即 `cancelNotification`，并累加命中次数 / 最近命中时间。
+  - 撤销回读：`cancelNotification` 没有回执，撤销 350ms 后查 `activeNotifications` 里该 key 是否还在，还在即视为系统拒绝（常驻 / 前台服务通知）。
 - **正在运行**：
   - 进程：`dumpsys activity lru`（oom adj / procState / pid / 进程名）
   - 服务：`dumpsys activity services`（在设备端用 awk 精简后传回）
@@ -119,14 +125,15 @@ src/com/eta/notifmgr/
   MainActivity.kt            # 通知列表（按应用）
   ChannelsActivity.kt        # 应用通知类别
   RunningActivity.kt         # 正在运行的应用
-  SettingsActivity.kt        # 设置（权限方式 / 已隐藏通知）
+  SettingsActivity.kt        # 设置（权限方式 / 状态自检 / 已隐藏通知）
+  SelfCheck.kt               # 状态自检（监听器 / 权限 / 类别 / types / 规则数）
   AboutActivity.kt           # 关于
   ListenerService.kt         # 通知监听
   Actions.kt                 # 关闭 / 延时 / 隐藏 对话框
   Running.kt                 # 运行中应用数据（dumpsys / ps / smaps_rollup）
   Channels.kt                # 类别 & 应用信息
   Sh.kt                      # Root / Shizuku / 普通 三种权限方式执行 shell
-  Hidden.kt                  # 隐藏规则
+  Hidden.kt                  # 隐藏规则（含创建时间 / 最近命中 / 命中次数）
   M3.kt / Ui.kt              # Material 3 配色与控件
 res/                         # 图标（自适应矢量图标）与字符串
 docs/screenshots/            # README 示意图

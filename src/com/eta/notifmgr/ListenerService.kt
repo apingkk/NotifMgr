@@ -14,7 +14,9 @@ class ListenerService : NotificationListenerService() {
     data class Item(
         val pkg: String, val title: String, val text: String,
         val time: String, val key: String, val channel: String?,
-        val imp: Int = 0, val ts: Long = 0L
+        val imp: Int = 0, val ts: Long = 0L,
+        /** FLAG_ONGOING_EVENT：常驻 / 前台服务通知，cancelNotification 常被系统拒绝 */
+        val ongoing: Boolean = false
     )
 
     companion object {
@@ -52,8 +54,9 @@ class ListenerService : NotificationListenerService() {
             val ts = sbn.postTime
             val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts))
             ITEMS.removeAll { it.key == sbn.key }
+            val ongoing = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0
             ITEMS.add(0, Item(sbn.packageName, str(n, Notification.EXTRA_TITLE), str(n, Notification.EXTRA_TEXT),
-                time, sbn.key, n.channelId, imp, ts))
+                time, sbn.key, n.channelId, imp, ts, ongoing))
             while (ITEMS.size > MAX) ITEMS.removeAt(ITEMS.size - 1)
         }
 
@@ -78,6 +81,33 @@ class ListenerService : NotificationListenerService() {
             return try {
                 s.cancelNotification(key); removeByKey(key); true
             } catch (t: Throwable) { Log.w(TAG, "cancel failed", t); false }
+        }
+
+        /**
+         * 撤销当前通知并回读结果：cancelNotification 本身没有回执，
+         * 等 350ms 再看 activeNotifications 里这条 key 是否还在。
+         * 回调参数 (调用是否成功, 通知是否仍在) —— 在后台线程回调，调用方自行切主线程。
+         * 常驻 / 前台服务通知系统会直接拒绝撤销，这条路径就是用来如实告诉用户的。
+         */
+        fun cancelVerified(key: String?, cb: ((Boolean, Boolean) -> Unit)? = null) {
+            val s = instance
+            if (s == null || key == null) { cb?.invoke(false, false); return }
+            try {
+                s.cancelNotification(key)
+            } catch (t: Throwable) {
+                Log.w(TAG, "cancel failed", t)
+                cb?.invoke(false, false)
+                return
+            }
+            Thread {
+                var stillThere = false
+                try {
+                    Thread.sleep(350)
+                    stillThere = s.activeNotifications?.any { it?.key == key } ?: false
+                } catch (_: Throwable) { }
+                if (!stillThere) removeByKey(key)
+                cb?.invoke(true, stillThere)
+            }.start()
         }
 
         fun snoozeKey(key: String?, durationMs: Long): Boolean {
@@ -108,6 +138,7 @@ class ListenerService : NotificationListenerService() {
         if (ch != null && Hidden.contains(this, sbn.packageName, ch)) {
             try {
                 cancelNotification(sbn.key)
+                Hidden.hit(this, sbn.packageName, ch)
                 Log.i(TAG, "hidden-cancel ${sbn.packageName} / $ch")
             } catch (t: Throwable) { Log.w(TAG, "cancel failed", t) }
             removeByKey(sbn.key)

@@ -161,7 +161,8 @@ class ChannelsActivity : Activity() {
             content.addView(channelCard(ch, noCh, hiddenSet, isChannel = false), lp().apply { bottomMargin = dp(10) })
         }
 
-        content.addView(text("点击类别：展开该类别下正在显示的通知，再点通知可关闭 / 延时 / 隐藏此类\n长按类别：打开系统类别设置页",
+        content.addView(text("点击类别：展开该类别下正在显示的通知，再点通知可关闭 / 延时 / 隐藏此类\n长按类别：打开系统类别设置页\n" +
+            "方式：关闭 / 延时 = 通知监听撤销（本应用不改渠道设置）；隐藏此类 = 本机规则，后续同渠道通知到达时自动撤销（旧通知无法恢复）",
             c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(6), dp(4), 0) })
     }
 
@@ -219,6 +220,11 @@ class ChannelsActivity : Activity() {
                 val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                 r.addView(text(if (n.title.isEmpty()) "(无标题)" else n.title, c.onSurface, 15f, true),
                     lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                if (n.ongoing) {
+                    r.addView(tag("常驻", TAG_GRAY, c.isDark),
+                        lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                            .apply { marginEnd = dp(6) })
+                }
                 r.addView(text(n.time, c.onSurfaceVariant, 12f))
                 row.addView(r)
                 if (n.text.isNotEmpty()) {

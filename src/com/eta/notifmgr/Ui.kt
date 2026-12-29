@@ -267,6 +267,27 @@ fun Context.optionsDialog(title: String, options: List<String>, c: M3, onPick: (
     dialogWindow(d)
 }
 
+/** 确认对话框：标题 + 多行说明 + 取消 / 确认 */
+fun Context.confirmDialog(title: String, message: String, okLabel: String, c: M3, onOk: () -> Unit) {
+    val d = Dialog(this)
+    val root = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(24), dp(24), dp(24), dp(12))
+        background = rounded(this@confirmDialog, c.surfaceContainerHigh, 28)
+    }
+    root.addView(this.text(title, c.onSurface, 20f, true))
+    root.addView(this.text(message, c.onSurfaceVariant, 14f).apply {
+        setLineSpacing(0f, 1.2f)
+        setPadding(0, dp(12), 0, 0)
+    })
+    val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+    btnRow.addView(button("取消", Btn.TEXT, c) { d.dismiss() })
+    btnRow.addView(button(okLabel, Btn.TEXT, c) { d.dismiss(); onOk() })
+    root.addView(btnRow, lp().apply { topMargin = dp(12) })
+    d.setContentView(root)
+    dialogWindow(d)
+}
+
 fun Context.inputDialog(title: String, hint: String, c: M3, onOk: (String) -> Unit) {
     val d = Dialog(this)
     val root = LinearLayout(this).apply {

@@ -396,7 +396,29 @@ class MainActivity : Activity() {
         }
     }
 
+    private var pendingTest = false
+
+    /** 发测试通知：Android 13+ 需要 POST_NOTIFICATIONS 运行时权限，没授权就先申请 */
     private fun postTest() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            pendingTest = true
+            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1002)
+            return
+        }
+        doPostTest()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 1002 && pendingTest) {
+            pendingTest = false
+            if (grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) doPostTest()
+            else toast("没有通知权限，发不了测试通知")
+        }
+    }
+
+    private fun doPostTest() {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         val ch = "test"
         nm.createNotificationChannel(NotificationChannel(ch, "测试", NotificationManager.IMPORTANCE_HIGH))
