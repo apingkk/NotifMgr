@@ -12,6 +12,20 @@
   - 证书 SHA-256：`4474c0d188e79546755330fcba21b76fdb22d6016a9223e34d5e170bad12a384`
   - **不要提交进仓库、不要外传**；丢了就没法再用同一签名升级。
 
+## 文档结构与编写规范（用户规则）
+
+对外文档分五份，新增功能先判断归属再动笔：
+
+- `README.md`：只面向首次访问者（用途 / 功能 / 安装 / 权限差异 / 已知限制），一屏到两屏（≤ 120 行）。
+  不写实现、文件路径、XML 字段、Shell 命令、数据库结构、完整排障过程；功能用用户视角描述。
+- `docs/usage.md`：操作与权限差异、动作的可撤销性。
+- `docs/compatibility.md`：兼容性结论必须标「已实测 / 理论可行 / 需用户验证」。
+- `docs/advanced.md`：原理、命令（标 adb shell / su / Termux）、ROM 差异、类型过滤、备份与回滚、高风险操作的影响/备份/恢复。
+- `docs/development.md`：构建、签名、安装、目录结构。
+
+硬性约束：不承诺所有系统通知都能关闭，不承诺已撤销的通知可以恢复。
+命令与代码只出现在 advanced / development。`AGENTS.md`（本文件）保持开发者视角。
+
 ## 构建
 
 ```sh
@@ -194,3 +208,15 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 推送：`https://x-access-token:$TOK@github.com/Apingkk/NotifMgr.git`（token 在 `~/.config/gh_token_classic`，classic PAT 有 repo scope）；提交身份 `Apingkk <apingkk@users.noreply.github.com>`。
 - 发 Release：`/root/.config/gh_release_classic.py apingkk/NotifMgr vX.Y.Z "标题" 说明.md 资产…`；版本号同时改 manifest 的 `versionCode` / `versionName`。
 - **更新日志（Release 说明）要简短干练**：2~4 条要点即可（改了什么、修了什么），不写实现细节、不贴日志、不复述聊天过程。
+
+## 版本历史（各版本实现要点，从长期记忆归档而来）
+
+- **v1.0.0（versionCode 1）** 首个开源版：通知监听 + 类别浏览 + 隐藏规则 + 按渠道延时 + 正在运行的应用（RSS/PSS 切换）+ 关于页 + 自适应图标。发布用自备签名（见「仓库与产物」），README 的 4 张示意图由 `tools/make_screens.py` 生成。
+- **v1.0.1（2）** 监听器掉线自动重连：`requestRebind()` **无效**（ManagedServices 里 `previous == enabled` 会直接 return），有效的是 `cmd notification allow_listener pkg/cls`（已授权时再调一次也会重新 bind，1 秒内恢复，需 uid 0/shell）；`MainActivity.tryRebind()` 8 s 节流 + `onListenerDisconnected` 15 s 节流兜底；菜单加「使用说明/常见问题」「电池优化白名单」「重新绑定通知监听器」。
+- **v1.0.2（3）** ⋮ 菜单改右上角悬浮卡片 `Ui.menuPopup()`；顶栏权限/运行胶囊改淡化样式；AGENTS.md 记下 UI 约定。
+- **v1.0.3（4）** `cancelVerified(key){ok,stillThere}` 操作回读（常驻通知被系统拒绝时给「打开系统类别设置 / 强行停止应用」）；`Hidden` 加元数据 `m:pkg|ch`（创建/最近命中/次数）并在设置页可查看与恢复；新增 `SelfCheck.kt` 自检；系统包与风险渠道隐藏前二次确认；修复测试通知未申请 POST_NOTIFICATIONS。
+- **v1.0.4（5）** 过滤标签带数量（全部/用户/系统 后加 `(N)`）；RSS|PSS 开关挪到搜索框右侧；⋮ 菜单文案精简；点权限胶囊改 `Ui.smallMenuAt(x,y,…)` 小菜单。
+- **v1.0.5（6）** 延时档位加 9999 分钟（约 7 天）。实测 `snoozeNotification` 时长无上限；⚠ `cmd notification snooze` 会把同包多条一起 snooze，实验后要逐条 unsnooze 核对 `Pending snoozed`。
+- **v1.0.6（7）** 延时改为按通知类型（渠道）：新增 `Snoozed.kt`，`ListenerService.handle()` 命中规则自动续延；档位 15m/1h/4h/明天9点/1天/7天/30天/永久（10 年，`PERMANENT_MS=315360000000`）；取消走 `ListenerService.unsnoozeKey(k)`＝`snoozeNotification(k, 1L)`；设置页新增「已延时的通知类型」区块。
+- **v1.0.7（8）** 新增 `Diag.kt`（`files/diag.log`，300 KB 自动清空，只记包名/渠道/结果/错误）+ `LogExport.kt` / `LogProvider`（`com.eta.notifmgr.logs`，导出自检/规则/日志/logcat，可在设置页导出并分享）。`briefKey()` 脱敏要取 `split('|').last()`（Honor 聚合通知 key 的 tag 里也含 `|`）。
+- 已装机的那个版本永远以 `dumpsys package com.eta.notifmgr | grep versionName` 为准。
