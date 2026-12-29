@@ -662,7 +662,7 @@ class RunningActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(20), dp(22), dp(12))
-            background = rounded(this@RunningActivity, c.surfaceContainerHigh, 28)
+            background = glassBg(c, 28)
         }
         val hr = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -710,7 +710,8 @@ class RunningActivity : Activity() {
             w.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(),
                 (resources.displayMetrics.heightPixels * 0.72f).toInt())
             w.setGravity(Gravity.CENTER)
-            w.setDimAmount(0.32f)
+            w.setDimAmount(0.20f)
+            applyWindowBlur(w, 30)
         }
         d.show()
     }

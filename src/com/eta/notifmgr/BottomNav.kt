@@ -42,7 +42,8 @@ fun Context.bottomNav(c: M3, current: Tab, onPick: (Tab) -> Unit): View {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(6), dp(6), dp(6), dp(6))
-        background = rounded(this@bottomNav, c.surfaceContainerHigh, 30, tint(c.outlineVariant, 0.45f), 1)
+        // 液态玻璃：渐变半透明 + 高光描边（View 只能做到这一层的“假玻璃”，真模糊给弹窗用）
+        background = glassBg(c, 30)
         elevation = dp(6).toFloat()
         clipToOutline = false
     }
@@ -53,7 +54,8 @@ fun Context.bottomNav(c: M3, current: Tab, onPick: (Tab) -> Unit): View {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(4), dp(8), dp(4), dp(8))
             isClickable = true
-            val bg = if (sel) rounded(this@bottomNav, c.surfaceContainerLowest, 24) else null
+            val bg = if (sel) rounded(this@bottomNav, tint(c.surfaceContainerLowest, 0.78f), 24,
+                tint(android.graphics.Color.WHITE, if (c.isDark) 0.14f else 0.55f), 1) else null
             background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), bg, null)
             setOnClickListener { onPick(t) }
         }

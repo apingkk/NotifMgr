@@ -505,7 +505,7 @@ class SettingsActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24), dp(24), dp(24), dp(12))
-            background = rounded(this@SettingsActivity, c.surfaceContainerHigh, 28)
+            background = glassBg(c, 28)
         }
         box.addView(text("日志已导出", c.onSurface, 20f, true))
         val kb = (bytes + 1023) / 1024

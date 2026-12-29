@@ -194,6 +194,13 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 ### UI 约定
 - 顶栏 `Root ▾` / `▶ 运行` 是两个 `pill()` 淡色描边胶囊（tint(primary, 0.08) 底 + 0.26 描边），不要改回实心 primaryContainer。
   点权限胶囊不弹大对话框，而是 `Ui.smallMenuAt(x, y, c, header, entries)` 贴着手指位置的小菜单（`MainActivity` 用 `tvMode.setOnTouchListener` 记 `modeTapX/Y`，`SmallEntry(label, checked, onClick)`，宽 180dp / 圆角 20）。首次启动仍用 `optionsDialog`（只列 普通 / Shizuku / Root 三行，说明放 desc）。
+- 液态玻璃（v1.1.6 起）：`Ui.glassBg(c, radius)` = 渐变半透明（上亮下暗）+ 1dp 白色高光描边（深色 0.16 / 浅色 0.60 透明度）；
+  用在底部导航条、选中项高亮块（`surfaceContainerLowest` 78% + 白描边）、☰ 菜单/小菜单/四种对话框的底。
+  `Ui.applyWindowBlur(window, radiusDp)` = 给 Dialog 窗口设 `WindowManager.LayoutParams.blurBehindRadius`（**API 31+ 且
+  `windowManager.isCrossWindowBlurEnabled` 才生效**；是 LayoutParams 的字段，不是 Window 的方法！），已接在
+  dialogWindow / menuPopup / smallMenuAt / Main 的帮助弹窗 / Running 的详情弹窗上。
+  ⚠ View 只能做到「半透明+高光」的假玻璃（同窗口内没法模糊背后内容），真模糊只有弹窗窗口级有；折射 shader 没做（要 API 33 AGSL + 背景快照管线，性价比低）。
+  Compose 侧要用真模糊可上 `dev.chrisbanes.haze:haze:2.3.0`（仅 AboutActivity 是 Compose）。
 - 底部导航（参考 KernelSU 的**整条式**）：`bottomNav(c, current) { switchTab(it) }` 加在三个一级页面 root 的最后（ScrollView 之后）。
   外层 wrap padding 12/4/12/8；条 `MATCH_PARENT` 宽，`rounded(c.surfaceContainerHigh, 30, tint(outlineVariant,.45), 1)` + `elevation 6dp` + 内 padding 6dp；
   每项 `weight=1` 三等分，竖排 图标 22dp + 11sp 文字；**选中项 = `rounded(c.surfaceContainerLowest, 24)` 圆角高亮块**（浅色下是白块、深色下是深块），图标/文字 primary；

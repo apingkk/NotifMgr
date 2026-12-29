@@ -378,7 +378,7 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24), dp(22), dp(24), dp(12))
-            background = rounded(this@MainActivity, c.surfaceContainerHigh, 28)
+            background = glassBg(c, 28)
         }
         box.addView(text("使用说明", c.onSurface, 20f, true))
         val body = text(helpText, c.onSurfaceVariant, 13f).apply { setLineSpacing(0f, 1.25f) }
@@ -393,7 +393,8 @@ class MainActivity : Activity() {
             w.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(),
                 (resources.displayMetrics.heightPixels * 0.72f).toInt())
             w.setGravity(Gravity.CENTER)
-            w.setDimAmount(0.32f)
+            w.setDimAmount(0.20f)
+            applyWindowBlur(w, 30)
         }
         d.show()
     }

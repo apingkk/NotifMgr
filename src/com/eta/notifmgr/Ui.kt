@@ -73,6 +73,37 @@ val TAG_BLUE = 0xFF1565C0.toInt()
 val TAG_PURPLE = 0xFF6750A4.toInt()
 val TAG_GRAY = 0xFF6E6E6E.toInt()
 
+/**
+ * 液态玻璃底（View 版）：顶部偏亮的渐变半透明 + 1dp 高光描边。
+ * 注意：View 这边只能做「半透明 + 高光」的假玻璃；真背景模糊靠窗口级 blur（见 applyWindowBlur，API 31+ 弹窗才能用）。
+ */
+fun Context.glassBg(c: M3, radiusDp: Int): GradientDrawable {
+    val base = c.surfaceContainerHigh
+    val top = blend(base, Color.WHITE, if (c.isDark) 0.12f else 0.45f)
+    val g = GradientDrawable(
+        GradientDrawable.Orientation.TOP_BOTTOM,
+        intArrayOf(
+            tint(top, if (c.isDark) 0.93f else 0.95f),
+            tint(base, if (c.isDark) 0.87f else 0.90f)
+        )
+    )
+    g.cornerRadius = dp(radiusDp).toFloat()
+    g.setStroke(dp(1), tint(Color.WHITE, if (c.isDark) 0.16f else 0.60f))
+    return g
+}
+
+/** 让弹窗/菜单的窗口背景做系统级模糊（Android 12+ 且系统开启跨界模糊时才生效） */
+fun Context.applyWindowBlur(w: android.view.Window?, radiusDp: Int = 28) {
+    if (w == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    try {
+        if (!w.windowManager.isCrossWindowBlurEnabled) return
+        // 注意：方法在 WindowManager.LayoutParams 上，不在 Window 上
+        val lp = w.attributes
+        lp.blurBehindRadius = dp(radiusDp)
+        w.attributes = lp
+    } catch (_: Throwable) { }
+}
+
 /** 淡色块标签：底 7~14% 同色 + 描边 + 同色系字（浅色下把字往 onSurface 压一点，别太扎眼） */
 fun Context.tag(label: String, base: Int, dark: Boolean): TextView {
     val fg = if (dark) blend(base, Color.WHITE, 0.55f) else blend(base, 0xFF1D1B20.toInt(), 0.28f)
@@ -253,7 +284,8 @@ fun Context.dialogWindow(d: Dialog) {
         w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         w.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
         w.setGravity(Gravity.CENTER)
-        w.setDimAmount(0.32f)
+        w.setDimAmount(0.20f)
+        applyWindowBlur(w, 30)
     }
     d.show()
 }
@@ -263,7 +295,7 @@ fun Context.optionsDialog(title: String, options: List<String>, c: M3, desc: Str
     val root = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(24), dp(24), dp(24), dp(12))
-        background = rounded(this@optionsDialog, c.surfaceContainerHigh, 28)
+        background = glassBg(c, 28)
     }
     root.addView(this.text(title, c.onSurface, 20f, true).apply { setPadding(dp(4), 0, dp(4), dp(8)) })
     if (desc.isNotEmpty()) {
@@ -294,7 +326,7 @@ fun Context.confirmDialog(title: String, message: String, okLabel: String, c: M3
     val root = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(24), dp(24), dp(24), dp(12))
-        background = rounded(this@confirmDialog, c.surfaceContainerHigh, 28)
+        background = glassBg(c, 28)
     }
     root.addView(this.text(title, c.onSurface, 20f, true))
     root.addView(this.text(message, c.onSurfaceVariant, 14f).apply {
@@ -314,7 +346,7 @@ fun Context.inputDialog(title: String, hint: String, c: M3, onOk: (String) -> Un
     val root = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(24), dp(24), dp(24), dp(12))
-        background = rounded(this@inputDialog, c.surfaceContainerHigh, 28)
+        background = glassBg(c, 28)
     }
     root.addView(this.text(title, c.onSurface, 20f, true))
     val et = m3Input(hint, c)
@@ -343,7 +375,7 @@ fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>) {
     val box = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(8), dp(8), dp(8), dp(8))
-        background = rounded(this@menuPopup, c.surfaceContainerHigh, 24)
+        background = glassBg(c, 24)
         elevation = dp(8).toFloat()
     }
     entries.forEachIndexed { i, e ->
@@ -406,6 +438,7 @@ fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>) {
         attrs.y = loc[1] + anchor.height + dp(4)
         w.attributes = attrs
         w.setDimAmount(0.10f)
+        applyWindowBlur(w, 22)
     }
     d.show()
 }
@@ -422,7 +455,7 @@ fun Activity.smallMenuAt(px: Float, py: Float, c: M3, header: String, entries: L
     val box = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(6), dp(6), dp(6), dp(6))
-        background = rounded(this@smallMenuAt, c.surfaceContainerHigh, 20)
+        background = glassBg(c, 20)
         elevation = dp(8).toFloat()
     }
     if (header.isNotEmpty()) {
@@ -459,6 +492,7 @@ fun Activity.smallMenuAt(px: Float, py: Float, c: M3, header: String, entries: L
         attrs.y = y
         w.attributes = attrs
         w.setDimAmount(0.08f)
+        applyWindowBlur(w, 20)
     }
     d.show()
 }
