@@ -194,7 +194,9 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 ### UI 约定
 - 顶栏 `Root ▾` / `▶ 运行` 是两个 `pill()` 淡色描边胶囊（tint(primary, 0.08) 底 + 0.26 描边），不要改回实心 primaryContainer。
   点权限胶囊不弹大对话框，而是 `Ui.smallMenuAt(x, y, c, header, entries)` 贴着手指位置的小菜单（`MainActivity` 用 `tvMode.setOnTouchListener` 记 `modeTapX/Y`，`SmallEntry(label, checked, onClick)`，宽 180dp / 圆角 20）。首次启动仍用 `optionsDialog`（只列 普通 / Shizuku / Root 三行，说明放 desc）。
-- 液态玻璃（v1.1.6 起）：`Ui.glassBg(c, radius)` = 渐变半透明（上亮下暗）+ 1dp 白色高光描边（深色 0.16 / 浅色 0.60 透明度）；
+- 液态玻璃（v1.1.6 起，v1.1.7 换 `GlassDrawable`）：`Ui.glassBg(c, radius)` 返回 **`GlassDrawable`**（自定义 Drawable）：
+  底色上下渐变半透明（上亮下暗）+ **对角高光**（左上、右下亮，中间透明的 LinearGradient 描边，宽软层 30% + 窄硬层两层叠出柔和弧面反光，
+  灵感来自 liKeYun-Liquid-Glass-UI 的「对角双向内阴影高光」）；
   用在底部导航条、选中项高亮块（`surfaceContainerLowest` 78% + 白描边）、☰ 菜单/小菜单/四种对话框的底。
   `Ui.applyWindowBlur(window, radiusDp)` = 给 Dialog 窗口设 `WindowManager.LayoutParams.blurBehindRadius`（**API 31+ 且
   `windowManager.isCrossWindowBlurEnabled` 才生效**；是 LayoutParams 的字段，不是 Window 的方法！），已接在

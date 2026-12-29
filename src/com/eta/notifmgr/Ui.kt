@@ -4,8 +4,15 @@ import android.app.Activity
 import android.app.Dialog
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -74,22 +81,82 @@ val TAG_PURPLE = 0xFF6750A4.toInt()
 val TAG_GRAY = 0xFF6E6E6E.toInt()
 
 /**
- * 液态玻璃底（View 版）：顶部偏亮的渐变半透明 + 1dp 高光描边。
+ * 液态玻璃底（View 版）：
+ * - 底色：上下渐变半透明（上亮下暗）
+ * - 高光：**对角方向**的亮边（左上 + 右下亮，中间透明），用「宽软 + 窄硬」两层描边模拟
+ *   弧面内阴影高光，比一圈均匀的 1px 实线更像玻璃（思路参考 liKeYun-Liquid-Glass-UI 的
+ *   「对角双向内阴影高光」）。
  * 注意：View 这边只能做「半透明 + 高光」的假玻璃；真背景模糊靠窗口级 blur（见 applyWindowBlur，API 31+ 弹窗才能用）。
  */
-fun Context.glassBg(c: M3, radiusDp: Int): GradientDrawable {
+class GlassDrawable(
+    private val radius: Float,
+    private val topColor: Int,
+    private val bottomColor: Int,
+    private val rim: Int,
+    private val rimW: Float
+) : Drawable() {
+    private val basePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val rect = RectF()
+    private val work = RectF()
+    private var grad: LinearGradient? = null
+
+    override fun onBoundsChange(bounds: Rect) {
+        rect.set(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat())
+        basePaint.shader = LinearGradient(
+            0f, rect.top, 0f, rect.bottom,
+            topColor, bottomColor, Shader.TileMode.CLAMP
+        )
+        // 对角线：左上亮 → 中间透明 → 右下亮
+        grad = LinearGradient(
+            rect.left, rect.top, rect.right, rect.bottom,
+            intArrayOf(rim, rim and 0x00FFFFFF, rim and 0x00FFFFFF, rim),
+            floatArrayOf(0f, 0.38f, 0.62f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        rimPaint.shader = grad
+    }
+
+    override fun draw(canvas: Canvas) {
+        if (rect.isEmpty) return
+        canvas.drawRoundRect(rect, radius, radius, basePaint)
+        // 宽软层（30% 强度）+ 窄硬层，叠出柔和的弧面反光
+        strokePass(canvas, rimW * 3.2f, radius - rimW * 1.6f, 78)
+        strokePass(canvas, rimW, radius - rimW / 2f, 255)
+    }
+
+    private fun strokePass(canvas: Canvas, w: Float, r: Float, a: Int) {
+        val h = w / 2f
+        work.set(rect.left + h, rect.top + h, rect.right - h, rect.bottom - h)
+        rimPaint.strokeWidth = w
+        rimPaint.alpha = a
+        canvas.drawRoundRect(work, r.coerceAtLeast(0f), r.coerceAtLeast(0f), rimPaint)
+    }
+
+    override fun setAlpha(alpha: Int) {
+        basePaint.alpha = alpha
+        rimPaint.alpha = alpha
+    }
+
+    override fun setColorFilter(cf: android.graphics.ColorFilter?) {
+        basePaint.colorFilter = cf
+        rimPaint.colorFilter = cf
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+}
+
+fun Context.glassBg(c: M3, radiusDp: Int): Drawable {
     val base = c.surfaceContainerHigh
     val top = blend(base, Color.WHITE, if (c.isDark) 0.12f else 0.45f)
-    val g = GradientDrawable(
-        GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(
-            tint(top, if (c.isDark) 0.93f else 0.95f),
-            tint(base, if (c.isDark) 0.87f else 0.90f)
-        )
+    return GlassDrawable(
+        radius = dp(radiusDp).toFloat(),
+        topColor = tint(top, if (c.isDark) 0.93f else 0.95f),
+        bottomColor = tint(base, if (c.isDark) 0.87f else 0.90f),
+        rim = tint(Color.WHITE, if (c.isDark) 0.17f else 0.62f),
+        rimW = dp(1).toFloat()
     )
-    g.cornerRadius = dp(radiusDp).toFloat()
-    g.setStroke(dp(1), tint(Color.WHITE, if (c.isDark) 0.16f else 0.60f))
-    return g
 }
 
 /** 让弹窗/菜单的窗口背景做系统级模糊（Android 12+ 且系统开启跨界模糊时才生效） */
