@@ -22,7 +22,7 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 
 # 3) 构建
 ./gradlew assembleRelease    # 产物 build/outputs/apk/release/NotifMgr-release.apk
-./gradlew exportRelease      # 再复制一份到项目根：./NotifMgr-release.apk
+./gradlew exportRelease      # 再复制到项目根：./NotifMgr-release.apk 和 ./NotifMgr-v<版本>.apk
 ./gradlew assembleDebug      # 调试版（AGP 自带 debug 签名）
 ```
 

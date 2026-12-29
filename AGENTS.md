@@ -6,6 +6,8 @@
 
 - 源码唯一真相：本目录（`/workspace/NotifMgr`）。它和 GitHub `Apingkk/NotifMgr` 的 `main` 同步。
 - 构建产物（不进仓库）：`NotifMgr-debug.apk`（调试签名）、`NotifMgr-release.apk`（发布签名）、`build/`。
+- **下载文件名规则（用户要求）**：发到 GitHub Release 的 APK 文件名末尾要带版本号，如 `NotifMgr-v1.1.7.apk`
+  （`exportRelease` 会自动额外产出 `NotifMgr-v<versionName>.apk`；上传 asset 用这个名字，不要用裸的 `NotifMgr-release.apk`）。
 - 发布签名材料在仓库**外**：`/workspace/NotifMgr-signing/`
   - `notifmgr.jks`：PKCS12，RSA 4096，别名 `notifmgr`，DN `CN=NotifMgr, O=Apingkk, C=CN`，有效到 2054-05-15
   - `password.txt`：keystore 口令（`-storepass` 与 `-keypass` 同一个）

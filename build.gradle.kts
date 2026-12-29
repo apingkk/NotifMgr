@@ -101,7 +101,13 @@ androidComponents {
                 val apk = dir.listFiles()?.firstOrNull { it.name.endsWith("-$name.apk") }
                     ?: error("找不到 $name APK（$dir）")
                 apk.copyTo(File(layout.projectDirectory.asFile, outName), overwrite = true)
-                println("导出 $outName（${apk.length() / 1024} KB）")
+                // 用户规则：发到 GitHub Release 的下载文件名末尾要带版本号（NotifMgr-v1.1.7.apk）
+                val ver = Regex("android:versionName=\"([^\"]+)\"").find(
+                    File(layout.projectDirectory.asFile, "AndroidManifest.xml").readText()
+                )?.groupValues?.get(1) ?: "x"
+                val verName = if (name == "release") "NotifMgr-v$ver.apk" else "NotifMgr-v$ver-debug.apk"
+                apk.copyTo(File(layout.projectDirectory.asFile, verName), overwrite = true)
+                println("导出 $outName + $verName（${apk.length() / 1024} KB）")
             }
         }
     }
