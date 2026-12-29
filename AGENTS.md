@@ -90,7 +90,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 | 文件 | 职责 |
 |---|---|
 | `MainActivity.kt` | 主页（底部导航 Tab 1）：按应用的通知列表（淡色卡片）、顶栏胶囊（权限方式）+ ⟳ + ☰ 菜单（通知使用权 / 测试通知 / 关于…） |
-| `BottomNav.kt` | 底部胶囊导航：`Tab` 枚举（NOTI / RUN / SET）+ `bottomNav(c, current) { switchTab(it) }` + `pageHeader(c, title, actions)` 大标题顶栏 + `Activity.switchTab` |
+| `BottomNav.kt` | 底部小号居中胶囊导航：`Tab` 枚举（NOTI / RUN / SET）+ `bottomNav(c, current) { switchTab(it) }` + `NavHider`（上滑隐藏）+ `pageHeader(c, title, actions)` 大标题顶栏 |
 | `ChannelsActivity.kt` | 应用通知类别页（开关状态、类别列表、展开类别下的活跃通知） |
 | `RunningActivity.kt` | 正在运行的应用（内存卡、过滤、RSS/PSS 切换、懒加载卡片、详情 Dialog、强制停止/杀进程） |
 | `Running.kt` | 运行中数据的读取与解析（dumpsys activity lru / services / ps / smaps_rollup） |
@@ -195,7 +195,20 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 顶栏 `Root ▾` / `▶ 运行` 是两个 `pill()` 淡色描边胶囊（tint(primary, 0.08) 底 + 0.26 描边），不要改回实心 primaryContainer。
   点权限胶囊不弹大对话框，而是 `Ui.smallMenuAt(x, y, c, header, entries)` 贴着手指位置的小菜单（`MainActivity` 用 `tvMode.setOnTouchListener` 记 `modeTapX/Y`，`SmallEntry(label, checked, onClick)`，宽 180dp / 圆角 20）。首次启动仍用 `optionsDialog`（只列 普通 / Shizuku / Root 三行，说明放 desc）。
 - 底部导航（参考 KernelSU）：`bottomNav(c, current) { switchTab(it) }` 加在三个一级页面 root 的最后（ScrollView 之后）。
-  胶囊 `rounded(c.surfaceContainer, 28, tint(outlineVariant,.55), 1)`，每项竖排 图标 22dp + 11sp 文字，选中项 `rounded(tint(primary,.12), 20)` + primary 色。
+  **小号居中胶囊**：外层 wrap `gravity=CENTER_HORIZONTAL`，胶囊 `wrap_content`（不加 weight）、
+  `rounded(c.surfaceContainer, 26, tint(outlineVariant,.55), 1)` + `elevation 3dp`；
+  每项竖排 图标 20dp + 10.5sp 文字（`Tab.label` 通知/运行/设置），`minimumWidth 68dp`，选中项 `rounded(tint(primary,.12), 18)` + primary 色。
+  **坑**：竖排 LinearLayout 里 `addView(view)` 默认宽 = MATCH_PARENT，会把胶囊撑满屏、把文字压成单字；
+  胶囊、每项的 item、文字都要显式 `LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)`。
+- 上滑隐藏导航：`NavHider(nav)`（`BottomNav.kt`）+ 各页 ScrollView 的 `setOnScrollChangeListener { _,_,y,_,old -> hider.onScroll(y, old) }`。
+  y>6dp 且 dy>8dp 隐藏（translationY=高度+10dp, alpha 0, 180ms），dy<-8dp 或回到顶部显示。RunningActivity 的滚动监听里原来就有 appendNext()，两个调用要一起保留。
+- 下拉刷新：`androidx.swiperefreshlayout:swiperefreshlayout:1.2.0`（新增依赖）。**只加在 MainActivity 和 RunningActivity**（Settings 不加）。
+  Main 的 `swRefresh` 回调里 Thread 跑 `ChanStore.all(this, true)` 再 `runOnUiThread { forceRefresh(); isRefreshing=false }`；
+  Running 的回调是 `loadNow(true)`，完成/失败分支都要 `swRefresh?.isRefreshing = false`。
+- 设置页「权限方式」是三格分段选择器（`sectionMode`：`surfaceContainerLow` 圆角条里 3 个等宽 cell，选中 `tint(primary,.14)` + primary 字 + 2dp primary 下划线），
+  下面一行是所选模式的 `desc` + `Sh.status()`。不再是三行单选。
+- 设置 / 关于的标题一律 3–5 个字（**用户规则**）：组标题「权限方式 / 状态自检 / 已延时（N）/ 已隐藏（N）/ 外观 / 其它」，
+  行标题「通知使用权 / 重读类别 / 导出日志 / 关于」，关于页「版本 / 简介 / 制作 / 依赖 / 权限 / 许可 / 源码」。别再写「打开系统通知使用权设置」这种 6–8 字的长标题。
   `switchTab`：`startActivity(FLAG_ACTIVITY_NO_ANIMATION)` + `overridePendingTransition(0,0)` + `finish()` —— 一级页面**不叠返回栈**，任一 tab 按返回直接回桌面。
   三个一级页面用同款 `pageHeader(c, title, actions)`（26sp 标题 + ⟳），**不再有返回箭头**；运行中 / 设置已从 ☰ 菜单和「▶ 运行」胶囊里移除（避免重复入口）。
 - 首页右上角菜单按钮是圆形淡底的 `roundIconBtn(c, R.drawable.ic_menu_hamburger) {}`（38dp，`surfaceContainerHigh` 圆底 + onSurfaceVariant 图标，替代原来的 `⋮` 字符）。
@@ -253,5 +266,6 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - **v1.0.6（7）** 延时改为按通知类型（渠道）：新增 `Snoozed.kt`，`ListenerService.handle()` 命中规则自动续延；档位 15m/1h/4h/明天9点/1天/7天/30天/永久（10 年，`PERMANENT_MS=315360000000`）；取消走 `ListenerService.unsnoozeKey(k)`＝`snoozeNotification(k, 1L)`；设置页新增「已延时的通知类型」区块。
 - **v1.0.7（8）** 新增 `Diag.kt`（`files/diag.log`，300 KB 自动清空，只记包名/渠道/结果/错误）+ `LogExport.kt` / `LogProvider`（`com.eta.notifmgr.logs`，导出自检/规则/日志/logcat，可在设置页导出并分享）。`briefKey()` 脱敏要取 `split('|').last()`（Honor 聚合通知 key 的 tag 里也含 `|`）。
 - **v1.0.8（9）** 主题设置页 `ThemeActivity`（浅色/深色预览卡、跟随系统、启用 Monet、强调色、纯黑背景）；`Theme.kt` 加 `theme_mode` / `theme_pure_black`；设置页大标题顶栏 + `actionRow(title, sub)` + 外观=主题设置入口；`menuPopup` 宽度按最长文字量测；`applyThemeNow` 改 recreate（header 不在 content 里换不了色）。
+- **v1.1.0（11）** 底部导航改成**小号居中胶囊**（图标 20dp + 10.5sp 字，`minimumWidth 68dp`，elevation 3dp）；`NavHider` 上滑隐藏 / 下拉显示（三个一级页面都接）；Main + Running 加 `SwipeRefreshLayout` 下拉刷新；设置页权限方式改三格分段选择器；设置 / 关于标题精简到 3–5 字（关于页「第三方库→依赖」「开源许可→许可」「源码/反馈→源码」）。
 - **v1.0.9（10）** 底部胶囊导航 `BottomNav.kt`（参考 KernelSU）：`Tab` 枚举 + `bottomNav(c, current) { switchTab(it) }` + `pageHeader(c, title, actions)`；三个一级页面（Main / Running / Settings）都挂导航栏，`switchTab` 用 FLAG_ACTIVITY_NO_ANIMATION + overridePendingTransition(0,0) + finish()（不叠返回栈）；去掉「▶ 运行」胶囊与 ☰ 里的「运行中应用 / 设置」项；**坑**：竖排 LinearLayout 里 `addView(text(...))` 默认宽 MATCH_PARENT，标签要 `gravity = Gravity.CENTER_HORIZONTAL` 才会居中。
 - 已装机的那个版本永远以 `dumpsys package com.eta.notifmgr | grep versionName` 为准。

@@ -22,6 +22,7 @@ import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import android.widget.TextView
 import android.widget.Toast
 
@@ -58,6 +59,8 @@ class RunningActivity : Activity() {
     private val CHUNK = 12
     /** 当前主题指纹，用来发现配色被改了 */
     private var themeKey0 = ""
+    private var swRefresh: SwipeRefreshLayout? = null
+    private var navHider: NavHider? = null
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -166,12 +169,22 @@ class RunningActivity : Activity() {
         content.addView(listBox, lp().apply { topMargin = dp(10) })
 
         sv = ScrollView(this).apply { addView(content) }
-        sv.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+        val nav = bottomNav(c, Tab.RUN) { t -> switchTab(t) }
+        navHider = NavHider(nav)
+
+        // 下拉刷新 = 手动重读一次
+        swRefresh = SwipeRefreshLayout(this).apply {
+            addView(sv)
+            setColorSchemeColors(c.primary)
+            setOnRefreshListener { loadNow(true) }
+        }
+        sv.setOnScrollChangeListener { _, _, scrollY, _, oldY ->
+            navHider?.onScroll(scrollY, oldY)
             val child = sv.getChildAt(0) ?: return@setOnScrollChangeListener
             if (scrollY + sv.height >= child.height - dp(900)) appendNext()
         }
-        root.addView(sv, lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(bottomNav(c, Tab.RUN) { t -> switchTab(t) }, lp())
+        root.addView(swRefresh, lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(nav, lp())
         setContentView(root)
         m3Window(c)
     }
@@ -214,6 +227,7 @@ class RunningActivity : Activity() {
                 loading = false
                 snap = s
                 render(s, manual)
+                swRefresh?.isRefreshing = false
             }
         }.start()
     }
@@ -229,6 +243,7 @@ class RunningActivity : Activity() {
             statChips.removeAllViews()
             bar.removeAllViews()
             buildChips()
+            swRefresh?.isRefreshing = false
             return
         }
         tvHint.visibility = View.GONE

@@ -138,32 +138,32 @@ private fun AboutScreen(onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().padding(top = 24.dp)
                 ) {
                     Column {
-                        InfoRow("版本", "v$verName（versionCode $verCode）")
+                        InfoRow("版本", "v$verName · $verCode")
                         RowDivider()
                         InfoRow(
-                            "简介", "通知管理 + 通知类别 + 正在运行的应用",
-                            "按应用查看正在通知，展开通知类别；支持关闭 / 延时 / 隐藏此类通知；支持 Root / Shizuku / 普通（通知使用权）三种权限方式"
+                            "简介", "看通知 · 管类别 · 运行中应用",
+                            "关闭 / 延时 / 隐藏此类；普通 / Shizuku / Root 三种权限"
                         )
                         RowDivider()
                         InfoRow(
-                            "制作", "Kotlin + 原生 View（Material 3 色板），关于页用 Jetpack Compose Material 3",
-                            "Gradle 9.9.4 + AGP 9.5.3 构建；Android SDK 37.1 编译，最低 Android 8.0 (API 26)"
+                            "制作", "Kotlin · Compose Material 3",
+                            "Gradle 9.9.4 + AGP 9.5.3，SDK 37.1，最低 Android 8.0"
                         )
                         RowDivider()
                         InfoRow(
-                            "第三方库", "Shizuku API 13.1.5（MIT）· Jetpack Compose Material 3（Apache-2.0）",
-                            "Shizuku 仅 Shizuku 权限方式使用；不联网、不收集任何数据"
+                            "依赖", "Shizuku 13.1.5 · Compose Material 3",
+                            "不联网、不收集数据"
                         )
                         RowDivider()
                         InfoRow(
-                            "权限", "通知使用权 · QUERY_ALL_PACKAGES · Shizuku / Root（可选）",
-                            "通知使用权：读取与撤销通知；QUERY_ALL_PACKAGES：显示应用名与图标；Root / Shizuku：读取通知总开关、类别全集与运行中进程"
+                            "权限", "通知使用权 · 应用列表 · 可选 Root",
+                            "通知使用权：撤销通知；应用列表：显示名称图标；Root / Shizuku：读总开关与类别"
                         )
                         RowDivider()
-                        InfoRow("开源许可", "GPL-3.0", "自由使用、修改、分发；衍生作品需同样以 GPL-3.0 开源")
+                        InfoRow("许可", "GPL-3.0", "衍生作品需同样开源")
                         RowDivider()
                         InfoRow(
-                            "源码 / 反馈", "github.com/Apingkk/NotifMgr", "问题反馈、建议、PR 都欢迎",
+                            "源码", "github.com/Apingkk/NotifMgr", "反馈与 PR 都欢迎",
                             onClick = { runCatching { uri.openUri("https://github.com/Apingkk/NotifMgr") } }
                         )
                     }

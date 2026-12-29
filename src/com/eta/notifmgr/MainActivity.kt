@@ -20,6 +20,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import android.widget.TextView
 import android.widget.Toast
 import rikka.shizuku.Shizuku
@@ -38,6 +39,8 @@ class MainActivity : Activity() {
     private var chans: Map<String, Pair<Boolean?, List<Chan>>> = emptyMap()
     /** 当前主题指纹，用来发现配色被改了 */
     private var themeKey0 = ""
+    private var swRefresh: SwipeRefreshLayout? = null
+    private var navHider: NavHider? = null
     private val permListener = Shizuku.OnRequestPermissionResultListener { _, _ ->
         runOnUiThread { ChanStore.invalidate(); chans = ChanStore.all(this, true); forceRefresh() }
     }
@@ -109,9 +112,28 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, dp(12), dp(8))
         }
-        root.addView(ScrollView(this).apply { addView(listBox) },
-            lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(bottomNav(c, Tab.NOTI) { t -> switchTab(t) }, lp())
+        // 下拉刷新：重新读类别（force）+ 刷新列表
+        val sv = ScrollView(this).apply { addView(listBox) }
+        swRefresh = SwipeRefreshLayout(this).apply {
+            addView(sv)
+            setColorSchemeColors(c.primary)
+            setOnRefreshListener {
+                Thread {
+                    val m = try { ChanStore.all(this@MainActivity, true) } catch (_: Throwable) { chans }
+                    runOnUiThread {
+                        chans = m
+                        forceRefresh()
+                        isRefreshing = false
+                    }
+                }.start()
+            }
+        }
+        root.addView(swRefresh, lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        val nav = bottomNav(c, Tab.NOTI) { t -> switchTab(t) }
+        navHider = NavHider(nav)
+        sv.setOnScrollChangeListener { _, _, y, _, old -> navHider?.onScroll(y, old) }
+        root.addView(nav, lp())
 
         setContentView(root)
         m3Window(c)

@@ -32,6 +32,8 @@ class SettingsActivity : Activity() {
     private val collapsed = mutableSetOf<String>()
     /** 当前主题指纹，用来发现配色被改了 */
     private var themeKey0 = ""
+    private lateinit var svScroll: ScrollView
+    private var navHider: NavHider? = null
 
     private val permListener = Shizuku.OnRequestPermissionResultListener { _, grant ->
         runOnUiThread {
@@ -59,9 +61,12 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(4), dp(16), dp(8))
         }
-        root.addView(ScrollView(this).apply { addView(content) },
-            lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(bottomNav(c, Tab.SET) { t -> switchTab(t) }, lp())
+        svScroll = ScrollView(this).apply { addView(content) }
+        root.addView(svScroll, lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val nav = bottomNav(c, Tab.SET) { t -> switchTab(t) }
+        navHider = NavHider(nav)
+        svScroll.setOnScrollChangeListener { _, _, y, _, old -> navHider?.onScroll(y, old) }
+        root.addView(nav, lp())
         setContentView(root)
         m3Window(c)
         refresh()
@@ -110,8 +115,8 @@ class SettingsActivity : Activity() {
 
         group("权限方式", "mode") { sectionMode(cur) }
         group("状态自检" + if (checkBusy) "（检查中…）" else "", "check") { sectionCheck() }
-        group("已延时的通知类型（${Snoozed.all(this).size}）", "snoozed") { sectionSnoozed() }
-        group("已隐藏的通知（${Hidden.all(this).size}）", "hidden") { sectionHidden() }
+        group("已延时（${Snoozed.all(this).size}）", "snoozed") { sectionSnoozed() }
+        group("已隐藏（${Hidden.all(this).size}）", "hidden") { sectionHidden() }
         group("外观", "look") { sectionAppearance() }
         group("其它", "other") { sectionOther(cur) }
     }
@@ -136,31 +141,46 @@ class SettingsActivity : Activity() {
         if (!folded) body()
     }
 
+    /** 权限方式：三格分段选择（普通 / Shizuku / Root），下面是所选方式的说明 + 当前状态 */
     private fun sectionMode(cur: Mode?) {
-        val modes = card(c, c.surfaceContainerLow, 20, 4)
+        val seg = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            background = rounded(this@SettingsActivity, c.surfaceContainerLow, 18)
+        }
         Mode.values().forEach { m ->
             val sel = cur == m
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(18), dp(14), dp(16), dp(14))
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(6), dp(12), dp(6), dp(12))
                 isClickable = true
-                background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
+                background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)),
+                    if (sel) rounded(this@SettingsActivity, tint(c.primary, 0.14f), 14) else null, null)
                 setOnClickListener { select(m) }
             }
-            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            col.addView(text(m.title, if (sel) c.primary else c.onSurface, 16f, true))
-            col.addView(text(m.desc, c.onSurfaceVariant, 12f).apply { setPadding(0, dp(3), 0, 0) })
-            row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(text(if (sel) "●" else "○", if (sel) c.primary else c.outline, 18f)
-                .apply { setPadding(dp(10), 0, 0, 0) })
-            modes.addView(row)
+            cell.addView(text(m.short, if (sel) c.primary else c.onSurface, 15f, sel)
+                .apply { gravity = Gravity.CENTER_HORIZONTAL })
+            if (sel) {
+                cell.addView(View(this).apply {
+                    background = rounded(this@SettingsActivity, c.primary, 1)
+                    layoutParams = LinearLayout.LayoutParams(dp(16), dp(2)).apply { topMargin = dp(6) }
+                })
+            }
+            seg.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(3); marginEnd = dp(3)
+            })
         }
-        content.addView(modes, lp().apply { topMargin = dp(8) })
+        content.addView(seg, lp().apply { topMargin = dp(8) })
+
+        // 所选方式的说明
+        val now = Mode.values().firstOrNull { it == cur }
+        content.addView(text(now?.desc ?: "还没选过权限方式", c.onSurfaceVariant, 12.5f)
+            .apply { setPadding(dp(6), dp(10), dp(6), 0) })
 
         val status = Sh.status(this)
         val st = text(status, if (cur == Mode.NORMAL || status.startsWith("可用")) c.onSurfaceVariant else c.error, 13f)
-            .apply { setPadding(dp(4), dp(8), dp(4), 0) }
+            .apply { setPadding(dp(6), dp(6), dp(6), 0) }
         if (cur == Mode.SHIZUKU && Sh.shizukuAlive() && !Sh.shizukuGranted()) {
             st.setOnClickListener { Sh.requestShizukuPermission() }
             st.text = "未授权：点这里向 Shizuku 申请权限"
@@ -174,7 +194,6 @@ class SettingsActivity : Activity() {
                 "Root 可以改 notification_policy.xml 里的 types 再重启，但这是系统策略文件，\n" +
                 "不同 ROM 可能有额外校验，也可能被系统重新生成——改完请用上面的「⟳」自检看实际值，别只看改没改成功。",
             c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(10), dp(4), 0) })
-
     }
 
     private fun sectionCheck() {
@@ -293,11 +312,11 @@ class SettingsActivity : Activity() {
 
     private fun sectionOther(cur: Mode?) {
         val other = card(c, c.surfaceContainerLow, 20, 0)
-        other.addView(actionRow("打开系统通知使用权设置", "系统里的通知使用权开关列表") {
+        other.addView(actionRow("通知使用权", "系统里的通知使用权开关列表") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         })
         other.addView(divider())
-        other.addView(actionRow("重新读取通知类别与开关", "当前模式：${cur?.title ?: "未选择"}") {
+        other.addView(actionRow("重读类别", "当前模式：${cur?.title ?: "未选择"}") {
             ChanStore.invalidate()
             val m = ChanStore.all(this, true)
             toast(if (ChanStore.suError.isEmpty()) "已读取，共 ${m.size} 个应用" else "读取失败：${ChanStore.suError.take(100)}")
@@ -305,9 +324,9 @@ class SettingsActivity : Activity() {
             forceRefresh()
         })
         other.addView(divider())
-        other.addView(actionRow("导出日志（排查问题用）", "生成排查用文本，不含通知正文") { exportLog() })
+        other.addView(actionRow("导出日志", "生成排查用文本，不含通知正文") { exportLog() })
         other.addView(divider())
-        other.addView(actionRow("关于本应用", "版本、许可、源码") { startActivity(Intent(this, AboutActivity::class.java)) })
+        other.addView(actionRow("关于", "版本、许可、源码") { startActivity(Intent(this, AboutActivity::class.java)) })
         content.addView(other, lp().apply { topMargin = dp(8) })
         content.addView(text(
             "本应用不改任何渠道设置（开关 / 重要度 / 锁屏 / 铃声），只做三件事：\n" +

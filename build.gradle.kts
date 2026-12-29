@@ -83,6 +83,9 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.13.1")
+
+    // 下拉刷新（通知 / 运行中两个一级页面）
+    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.2.0")
 }
 
 // 把 release 产物复制到项目根，沿用旧的产物名方便脚本/说明
