@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -156,15 +157,29 @@ fun View.padTopFor(header: View): View {
     return this
 }
 
-/** 内容区用：底部留出手势条高度（root 不再整体 padding） */
-fun View.bottomInsetPadding(): View {
+/**
+ * 内容区用：底部留出手势条高度（root 不再整体 padding）。
+ *
+ * ⚠ 只冻结「导航条」inset：旧的 `systemWindowInsetBottom` 把输入法高度也算进去，
+ * 冻起来之后键盘收起 padding 不回落（导航栏停在屏幕中间、下方一大块空白）。
+ * 输入法高度按「当前值」用：键盘开了把内容顶上去（可滚动到键盘上方），收起就回到导航条高度。
+ * 传了 nav 时：键盘显示期间把底部导航临时隐藏（浮在键盘上方很怪）。
+ */
+fun View.bottomInsetPadding(nav: View? = null): View {
     val base = paddingBottom
-    var max = 0
-    setOnApplyWindowInsetsListener { v, ins ->
-        if (ins.systemWindowInsetBottom > max) max = ins.systemWindowInsetBottom
-        val want = base + max
+    var maxNav = 0
+    ViewCompat.setOnApplyWindowInsetsListener(this) { v, wi ->
+        val navInset = wi.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+        val imeInset = wi.getInsets(WindowInsetsCompat.Type.ime()).bottom
+        if (navInset > maxNav) maxNav = navInset
+        val want = base + maxOf(maxNav, imeInset)
         if (v.paddingBottom != want) v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, want)
-        ins
+        nav?.let {
+            val hide = imeInset > 0
+            val vis = if (hide) View.GONE else View.VISIBLE
+            if (it.visibility != vis) it.visibility = vis
+        }
+        wi
     }
     return this
 }

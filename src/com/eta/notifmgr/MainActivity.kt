@@ -146,7 +146,7 @@ class MainActivity : Activity() {
         body.addView(nav, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         listBox.padTopFor(header)
-        body.bottomInsetPadding()
+        body.bottomInsetPadding(nav)
         navHider = NavHider(nav, header, this)
         sv.setOnScrollChangeListener { _, _, y, _, old -> navHider?.onScroll(y, old) }
         root.addView(body, FrameLayout.LayoutParams(

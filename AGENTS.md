@@ -215,6 +215,9 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   `body`（FrameLayout MATCH：内容 ScrollView/SwipeRefresh + nav 在 `Gravity.BOTTOM`）铺满，`body.bottomInsetPadding()` 留手势条。
   内容区用 `padTopFor(header)` 加顶部 padding（= 顶栏实测高度，顶栏变高会自动跟），底部 padding 固定 84dp（给导航栏让位）。
   `statusBarPadding()` / `bottomInsetPadding()` 都会**冻结 max inset**，沉浸时 inset 变 0 也不跳。
+  ⚠ **v1.2.2 修**：`bottomInsetPadding(nav)` 只能冻结 `WindowInsetsCompat.Type.navigationBars()` 的高度，**不能**用旧的
+  `systemWindowInsetBottom`（它把输入法高度也算进去）——冻起来后键盘一收起 padding 不回落，导航栏停在屏幕中间、下面一大块空白。
+  现在：`maxNav` 冻结 + `ime` 用当前值，`paddingBottom = base + max(maxNav, ime)`；键盘显示时把传进来的 `nav` 设 GONE（浮在键盘上很怪），收起恢复。三个一级页都传了 `body.bottomInsetPadding(nav)`。
   三个一级页都按这个骨架写（Main 的 header = 标题行 + 状态行；Running / Settings 的 header 就是 `pageHeader()`）。
   **坑（v1.1.5 修复）**：FrameLayout 里**后加的子 View 在上层**，`body` 在 header 之后 add 会把顶栏盖住 → ☰ / ⟳ 点不到（看得见但没反应）。
   body 加完后必须 `header.bringToFront()`。
