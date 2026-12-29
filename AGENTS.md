@@ -152,3 +152,4 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 提交信息写客观变更日志（新增 / 修复 / 改进 / 移除），不复述聊天过程。
 - 推送：`https://x-access-token:$TOK@github.com/Apingkk/NotifMgr.git`（token 在 `~/.config/gh_token_classic`，classic PAT 有 repo scope）；提交身份 `Apingkk <apingkk@users.noreply.github.com>`。
 - 发 Release：`/root/.config/gh_release_classic.py apingkk/NotifMgr vX.Y.Z "标题" 说明.md 资产…`；版本号同时改 manifest 的 `versionCode` / `versionName`。
+- **更新日志（Release 说明）要简短干练**：2~4 条要点即可（改了什么、修了什么），不写实现细节、不贴日志、不复述聊天过程。
