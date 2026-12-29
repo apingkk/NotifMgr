@@ -152,12 +152,12 @@ private fun AboutScreen(onBack: () -> Unit) {
                         RowDivider()
                         InfoRow(
                             "依赖", "Shizuku 13.1.5 · Compose Material 3",
-                            "不联网、不收集数据"
+                            "不收集数据；仅检查更新时访问 GitHub API"
                         )
                         RowDivider()
                         InfoRow(
-                            "权限", "通知使用权 · 应用列表 · 可选 Root",
-                            "通知使用权：撤销通知；应用列表：显示名称图标；Root / Shizuku：读总开关与类别"
+                            "权限", "通知使用权 · 应用列表 · 网络 · 可选 Root",
+                            "通知使用权：撤销通知；应用列表：显示名称图标；网络：只用于检查更新；Root / Shizuku：读总开关与类别"
                         )
                         RowDivider()
                         InfoRow("许可", "GPL-3.0", "衍生作品需同样开源")

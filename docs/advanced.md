@@ -170,9 +170,12 @@ cmd notification unsnooze '<通知key>'             # 立刻拉回
 
 ⚠ `cmd notification snooze` 对同一应用的多条通知可能一起延时，测完记得全部撤回。
 
-## 不联网 / 隐私
+## 联网与隐私
 
-- 应用不申请网络权限，不包含统计与第三方 SDK。
+- 只有「检查更新」会联网：GET `api.github.com/repos/Apingkk/NotifMgr/releases/latest`，
+  不带任何本机数据（User-Agent 里只有应用版本号）。
+- 默认每天最多自动检查一次，可在 设置 → 关于 → 自动检查更新 关闭；关掉后完全不联网。
+- 不包含统计与第三方 SDK。
 - 日志导出只写设备信息、自检结果、规则摘要和日志；通知标题与正文不写入，
   通知内部标识里可能含内容的部分打码。
 

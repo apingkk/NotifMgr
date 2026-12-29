@@ -199,6 +199,21 @@ class MainActivity : Activity() {
         if (granted() && !ListenerService.connected) tryRebind(force = true)
         handler.removeCallbacks(tick)
         handler.post(tick)
+        autoCheckUpdate()
+    }
+
+    /** 自动检查更新：后台线程，24h 最多一次；发现新版弹一次对话框（关掉开关 or 跳过此版本就不再提示） */
+    private fun autoCheckUpdate() {
+        if (!Update.shouldAutoCheck(this)) return
+        val app = applicationContext
+        Thread {
+            val r = Update.check(app)
+            if (!r.ok) return@Thread        // 自动检查失败不打扰（离线/被墙都静默）
+            Update.markChecked(app)
+            if (r.hasNew && r.info != null) {
+                runOnUiThread { if (!isFinishing) showUpdateDialog(r.info!!, c, auto = true) }
+            }
+        }.start()
     }
 
     override fun onPause() {

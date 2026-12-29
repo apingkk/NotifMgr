@@ -32,6 +32,7 @@ class SettingsActivity : Activity() {
     private var report: SelfCheck.Report? = null
     private var checkBusy = false
     private var exportBusy = false
+    private var updateBusy = false
 
     /** 折叠起来的分组 key（默认收起：规则 / 工作原理） */
     private val collapsed = mutableSetOf("rules", "howto")
@@ -506,8 +507,68 @@ class SettingsActivity : Activity() {
 
     private fun sectionAbout() {
         val box = card(c, c.surfaceContainerLow, 20, 0)
+        // 检查更新（手动）
+        val last = Update.lastCheckAt(this)
+        val sub = "当前 v${Update.currentVersion(this)}" +
+            (if (last > 0) " · 上次检查 ${Hidden.fmtTime(last)}" else " · 还没检查过")
+        box.addView(actionRow(if (updateBusy) "正在检查更新…" else "检查更新", sub) { checkUpdateNow() })
+        box.addView(divider())
+        // 自动检查开关
+        box.addView(switchRow(
+            "自动检查更新",
+            "每天最多一次；只访问 GitHub API，不上传本机数据",
+            Update.autoCheck(this)
+        ) {
+            Update.setAutoCheck(this, !Update.autoCheck(this))
+            forceRefresh()
+        })
+        box.addView(divider())
         box.addView(actionRow("关于", "版本、许可、源码") { startActivity(Intent(this, AboutActivity::class.java)) })
         content.addView(box, lp().apply { topMargin = dp(8) })
+    }
+
+    /** 设置页里的开关行（右侧 m3Switch） */
+    private fun switchRow(title: String, sub: String, checked: Boolean, onClick: () -> Unit): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(14), dp(16), dp(14))
+            isClickable = true
+            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
+            setOnClickListener { onClick() }
+        }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(text(title, c.onSurface, 15f, true))
+        if (sub.isNotEmpty()) col.addView(text(sub, c.onSurfaceVariant, 12f).apply { setPadding(0, dp(3), 0, 0) })
+        row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(m3Switch(checked, c))
+        return row
+    }
+
+    /** 手动检查更新（后台线程请求 GitHub API） */
+    private fun checkUpdateNow() {
+        if (updateBusy) return
+        updateBusy = true
+        forceRefresh()
+        val app = applicationContext
+        Thread {
+            val r = Update.check(app)
+            if (r.ok) Update.markChecked(app)
+            runOnUiThread {
+                updateBusy = false
+                forceRefresh()
+                when {
+                    !r.ok -> toast("检查失败：${r.err.take(80)}")
+                    r.info != null && r.hasNew -> showUpdateDialog(r.info!!, c, auto = false)
+                    r.info != null && Update.compare(r.info!!.version, Update.currentVersion(this)) > 0 -> {
+                        // 比当前新但是被「跳过此版本」了 → 明确告诉用户
+                        toast("最新版 ${r.info!!.tag} 已被你跳过；去下载可手动装")
+                        showUpdateDialog(r.info!!, c, auto = false)
+                    }
+                    else -> toast("已是最新版本 v${Update.currentVersion(this)}")
+                }
+            }
+        }.start()
     }
 
     // ---------------- 工作原理与限制（默认折叠） ----------------

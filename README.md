@@ -1,7 +1,7 @@
 # 通知管理 · NotifMgr
 
 开源的 Android 通知管理工具：按应用查看正在显示的通知，**关闭、按类型延时或隐藏**指定通知，
-另有「正在运行的应用」页（进程 / 服务 / 内存）。不联网、不收集数据。
+另有「正在运行的应用」页（进程 / 服务 / 内存）。不收集数据；仅「检查更新」时访问 GitHub API。
 
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 ![minSdk](https://img.shields.io/badge/minSdk-26%20(Android%208.0)-3ddc84.svg)
@@ -96,7 +96,8 @@
 
 ## Disclaimer
 
-本应用仅用于管理本机通知与查看本机运行状态，不联网、不上传数据。
+本应用仅用于管理本机通知与查看本机运行状态，不上传数据。
+联网只有「检查更新」一处（访问 api.github.com 读最新版本，可在设置里关闭自动检查）。
 关闭或延时通知只影响本机显示，不改变应用本身行为。
 
 ## License
