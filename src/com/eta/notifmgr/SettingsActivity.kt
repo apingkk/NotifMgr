@@ -33,6 +33,8 @@ class SettingsActivity : Activity() {
     private var checkBusy = false
     private var exportBusy = false
     private var updateBusy = false
+    private var modeBusy = false
+    private var chansBusy = false
 
     /** 折叠起来的分组 key（默认收起：规则 / 工作原理） */
     private val collapsed = mutableSetOf("rules", "howto")
@@ -98,6 +100,8 @@ class SettingsActivity : Activity() {
         super.onResume()
         try { Shizuku.addRequestPermissionResultListener(permListener) } catch (_: Throwable) {}
         if (themeKey0 != Theme.key(this)) applyThemeNow()
+        // 顺手清掉已经过期的延时规则（以前定义了 Snoozed.purge 却没人调用）
+        try { Snoozed.purge(this) } catch (_: Throwable) {}
         forceRefresh()
         runSelfCheck()
     }
@@ -290,13 +294,13 @@ class SettingsActivity : Activity() {
         }
         content.addView(seg, lp().apply { topMargin = dp(4) })
 
-        // 一行结论（失败才用红字）
-        val st = Sh.status(this)
-        val ok = cur == Mode.NORMAL || st.startsWith("可用")
+        // 一行结论（失败才用红字）——状态文字来自后台自检结果，主线程不跑 su
+        val st = report?.modeText ?: ""
+        val ok = cur == Mode.NORMAL || st.startsWith("可用") || st.isEmpty()
         val line = when (cur) {
             Mode.NORMAL -> "普通模式：只能查看、撤销、延时通知"
-            Mode.ROOT -> if (ok) "Root 已授权，可读取通知总开关和类别。" else st
-            Mode.SHIZUKU -> if (ok) "Shizuku 已授权，可读取通知总开关和类别。" else st
+            Mode.ROOT -> if (ok) "Root 已授权，可读取通知总开关和类别。" else st.ifEmpty { "正在检查…" }
+            Mode.SHIZUKU -> if (ok) "Shizuku 已授权，可读取通知总开关和类别。" else st.ifEmpty { "正在检查…" }
             null -> "还没选过权限方式"
         }
         val tvSt = text(line, if (ok) c.onSurfaceVariant else c.error, 13f)
@@ -416,41 +420,81 @@ class SettingsActivity : Activity() {
         val uri: Uri = data?.data ?: return
         when (requestCode) {
             REQ_EXPORT -> {
-                try {
-                    contentResolver.openOutputStream(uri)?.use { os ->
-                        os.write(RuleBackup.export(this).toByteArray(Charsets.UTF_8))
-                    } ?: throw IllegalStateException("无法写入该位置")
-                    toast("规则已导出")
-                    Diag.d(this, "rules export ok")
-                } catch (t: Throwable) {
-                    toast("导出失败：${t.message ?: t}")
-                }
+                // 写文件放后台（主线程不做 IO）
+                val app = applicationContext
+                Thread {
+                    var err: String? = null
+                    try {
+                        val text = RuleBackup.export(app)
+                        contentResolver.openOutputStream(uri)?.use { os ->
+                            os.write(text.toByteArray(Charsets.UTF_8))
+                        } ?: throw IllegalStateException("无法写入该位置")
+                    } catch (t: Throwable) { err = t.message ?: t.toString() }
+                    runOnUiThread {
+                        if (err == null) { toast("规则已导出"); Diag.d(this, "rules export ok") }
+                        else toast("导出失败：$err")
+                    }
+                }.start()
             }
             REQ_IMPORT -> {
-                try {
-                    val text = contentResolver.openInputStream(uri)?.use { ins ->
-                        val buf = java.io.ByteArrayOutputStream()
-                        val arr = ByteArray(8192)
-                        var total = 0
-                        while (true) {
-                            val n = ins.read(arr)
-                            if (n <= 0) break
-                            total += n
-                            if (total > 1024 * 1024) throw IllegalStateException("文件过大（>1MB）")
-                            buf.write(arr, 0, n)
+                // 读文件 + 解析放后台；有敏感规则先弹清单确认，再导入
+                val app = applicationContext
+                Thread {
+                    var text: String? = null
+                    var err: String? = null
+                    var scan: RuleBackup.Scan? = null
+                    try {
+                        text = contentResolver.openInputStream(uri)?.use { ins ->
+                            val buf = java.io.ByteArrayOutputStream()
+                            val arr = ByteArray(8192)
+                            var total = 0
+                            while (true) {
+                                val n = ins.read(arr)
+                                if (n <= 0) break
+                                total += n
+                                if (total > 1024 * 1024) throw IllegalStateException("文件过大（>1MB）")
+                                buf.write(arr, 0, n)
+                            }
+                            buf.toString("UTF-8")
+                        } ?: throw IllegalStateException("无法读取该文件")
+                        scan = RuleBackup.scan(text!!)
+                    } catch (t: Throwable) { err = t.message ?: t.toString() }
+                    runOnUiThread {
+                        if (text == null) { toast("导入失败：$err"); return@runOnUiThread }
+                        val sc = scan
+                        if (sc != null && sc.risky.isNotEmpty()) {
+                            val list = sc.risky.take(8).joinToString("\n") { "· $it" } +
+                                (if (sc.risky.size > 8) "\n… 还有 ${sc.risky.size - 8} 条" else "")
+                            confirmDialog("导入含敏感规则？",
+                                "共 ${sc.hidden} 条隐藏规则、${sc.snooze} 条延时规则。\n\n" +
+                                    "其中 ${sc.risky.size} 条涉及系统包或安全相关渠道：\n$list\n\n" +
+                                    "这些渠道可能影响安全提示、调试状态或系统功能。解析文件不会改动任何设置，点「导入」才会写入。",
+                                "导入", c) { doImport(text!!) }
+                        } else {
+                            doImport(text!!)
                         }
-                        buf.toString("UTF-8")
-                    } ?: throw IllegalStateException("无法读取该文件")
-                    val r = RuleBackup.import(this, text)
-                    toast("已导入：隐藏 ${r.hidden} 条 · 延时 ${r.snooze} 条" +
-                        (if (r.skipped > 0) "（跳过 ${r.skipped} 条）" else ""))
-                    runSelfCheck()
-                    forceRefresh()
-                } catch (t: Throwable) {
-                    toast("导入失败：${t.message ?: t}")
-                }
+                    }
+                }.start()
             }
         }
+    }
+
+    /** 实际执行合并导入（后台线程） */
+    private fun doImport(text: String) {
+        val app = applicationContext
+        Thread {
+            var res: RuleBackup.Result? = null
+            var err: String? = null
+            try { res = RuleBackup.import(app, text) } catch (t: Throwable) { err = t.message ?: t.toString() }
+            runOnUiThread {
+                val r = res
+                if (r == null) { toast("导入失败：$err"); return@runOnUiThread }
+                toast("已导入：隐藏 ${r.hidden} 条 · 延时 ${r.snooze} 条" +
+                    (if (r.skipped > 0) "（跳过 ${r.skipped} 条）" else ""))
+                runSelfCheck()
+                forceRefresh()
+            }
+        }.start()
     }
 
     // ---------------- 常用操作 / 系统设置 / 外观 / 关于 ----------------
@@ -458,11 +502,21 @@ class SettingsActivity : Activity() {
     private fun sectionOps(cur: Mode?) {
         val box = card(c, c.surfaceContainerLow, 20, 0)
         box.addView(actionRow("重新读取通知类别", "当前模式：${cur?.title ?: "未选择"}") {
-            ChanStore.invalidate()
-            val m = ChanStore.all(this, true)
-            toast(if (ChanStore.suError.isEmpty()) "已读取，共 ${m.size} 个应用" else "读取失败：${ChanStore.suError.take(100)}")
-            runSelfCheck()
-            forceRefresh()
+            if (chansBusy) { toast("正在读取…"); return@actionRow }
+            chansBusy = true
+            toast("正在重新读取类别…")
+            val app = applicationContext
+            Thread {
+                ChanStore.invalidate()
+                val m = ChanStore.all(app, true)   // shell 调用放后台
+                val err = ChanStore.suError
+                runOnUiThread {
+                    chansBusy = false
+                    toast(if (err.isEmpty()) "已读取，共 ${m.size} 个应用" else "读取失败：${err.take(100)}")
+                    runSelfCheck()
+                    forceRefresh()
+                }
+            }.start()
         })
         box.addView(divider())
         box.addView(actionRow("导出诊断日志", "不含通知正文") { exportLog() })
@@ -624,11 +678,20 @@ class SettingsActivity : Activity() {
     }
 
     private fun select(m: Mode) {
-        val err = Sh.trySetMode(this, m)
-        Diag.d(this, "mode -> ${m.key} err=${err ?: "ok"}")
-        if (err != null) toast(err)
-        runSelfCheck()
-        forceRefresh()
+        if (modeBusy) return
+        modeBusy = true
+        toast("正在切换权限方式…")
+        val app = applicationContext
+        Thread {
+            val err = Sh.trySetMode(app, m)   // 会跑 su / 查 Shizuku，不能放主线程
+            Diag.d(app, "mode -> ${m.key} err=${err ?: "ok"}")
+            runOnUiThread {
+                modeBusy = false
+                if (err != null) toast(err)
+                runSelfCheck()
+                forceRefresh()
+            }
+        }.start()
     }
 
     /** 导出日志：后台线程拼文本 + 写文件，完成后弹对话框（分享 / 复制路径） */

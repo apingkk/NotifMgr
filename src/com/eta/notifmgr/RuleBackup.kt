@@ -63,6 +63,34 @@ object RuleBackup {
         return root.toString(2)
     }
 
+    /** 导入前的预检结果：各有多少条、哪些属于敏感规则（系统包 / 安全相关渠道） */
+    class Scan(val hidden: Int, val snooze: Int, val risky: List<String>)
+
+    fun isRisky(pkg: String, ch: String): Boolean =
+        pkg in SYSTEM_PKGS || RISKY_CH.any { ch.contains(it, ignoreCase = true) }
+
+    /** 只读解析，不改任何数据；用于导入前给用户看「含敏感规则清单」 */
+    fun scan(text: String): Scan {
+        val root = JSONObject(text)
+        if (root.optString("kind") != KIND && !root.has("hidden") && !root.has("snooze")) {
+            throw IllegalArgumentException("不是通知管理的规则备份（缺 kind 字段）")
+        }
+        val hArr = root.optJSONArray("hidden") ?: JSONArray()
+        val sArr = root.optJSONArray("snooze") ?: JSONArray()
+        val risky = ArrayList<String>()
+        for (i in 0 until hArr.length()) {
+            val o = hArr.optJSONObject(i) ?: continue
+            val pkg = o.optString("packageName", ""); val ch = o.optString("channelId", "")
+            if (isRisky(pkg, ch)) risky.add("隐藏 · $pkg / $ch")
+        }
+        for (i in 0 until sArr.length()) {
+            val o = sArr.optJSONObject(i) ?: continue
+            val pkg = o.optString("packageName", ""); val ch = o.optString("channelId", "")
+            if (isRisky(pkg, ch)) risky.add("延时 · $pkg / $ch")
+        }
+        return Scan(hArr.length(), sArr.length(), risky)
+    }
+
     /** 合并导入：已存在的不覆盖；不删除任何现有规则。抛异常表示文件不是本应用的规则备份。 */
     fun import(c: Context, text: String): Result {
         val root = JSONObject(text)

@@ -20,8 +20,14 @@ object Sh {
     private const val K_MODE = "mode"
     const val REQ_SHIZUKU = 1001
 
-    /** 最近一次 shell 调用的错误（空串表示成功） */
-    @Volatile var lastErr: String = ""
+    /**
+     * 最近一次 shell 调用的错误（空串表示成功）。
+     * 按线程隔离：多个后台线程同时跑 shell 时不会互相覆盖（读到的永远是本线程刚设的值）。
+     */
+    private val lastErrTl = ThreadLocal<String>()
+    var lastErr: String
+        get() = lastErrTl.get() ?: ""
+        set(v) { lastErrTl.set(v) }
 
     private fun sp(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -114,6 +120,8 @@ object Sh {
         try { t.join(timeoutMs) } catch (_: InterruptedException) {}
         if (t.isAlive) {
             err = "su ${timeoutMs / 1000} 秒无响应（可能弹窗等待授权 / 被拒绝）"
+            try { p[0]?.inputStream?.close() } catch (_: Throwable) {}
+            try { p[0]?.errorStream?.close() } catch (_: Throwable) {}
             try { p[0]?.destroy() } catch (_: Throwable) {}
             t.interrupt()
         }
@@ -126,17 +134,20 @@ object Sh {
         if (!shizukuGranted()) { lastErr = "尚未授予 Shizuku 权限"; return "" }
         val out = ByteArrayOutputStream()
         var err = ""
+        // 超时要能拿到远端进程并真正销毁它（只 interrupt 线程的话远端 sh 会一直挂着）
+        val procRef = java.util.concurrent.atomic.AtomicReference<Any?>(null)
         val t = Thread {
             try {
                 val binder = Shizuku.getBinder()
                 if (binder == null) { err = "Shizuku binder 不可用"; return@Thread }
                 val svc = IShizukuService.Stub.asInterface(ShizukuBinderWrapper(binder))
                 val rp = svc.newProcess(arrayOf("sh", "-c", cmd), null, null)
+                procRef.set(rp)
                 val pfd = rp.inputStream
                 FileInputStream(pfd.fileDescriptor).use { ins -> copy(ins, out) }
                 try { pfd.close() } catch (_: Throwable) {}
                 val rc = rp.waitFor()
-                rp.destroy()
+                try { rp.destroy() } catch (_: Throwable) {}
                 if (rc != 0) err = "shizuku exit=$rc ${String(out.toByteArray(), Charsets.UTF_8).take(160)}"
             } catch (e: Throwable) {
                 err = "SHIZUKU-ERR: $e"
@@ -144,7 +155,15 @@ object Sh {
         }
         t.start()
         try { t.join(timeoutMs) } catch (_: InterruptedException) {}
-        if (t.isAlive) { err = "shizuku ${timeoutMs / 1000} 秒无响应"; t.interrupt() }
+        if (t.isAlive) {
+            err = "shizuku ${timeoutMs / 1000} 秒无响应"
+            // 远端进程销毁（会顶掉读流阻塞的线程）；线程本身再 interrupt 一下
+            try {
+                val rp: Any? = procRef.get()
+                if (rp != null) rp.javaClass.getMethod("destroy").invoke(rp)
+            } catch (_: Throwable) { }
+            t.interrupt()
+        }
         lastErr = err
         return String(out.toByteArray(), Charsets.UTF_8)
     }

@@ -182,16 +182,21 @@ fun Context.tag(label: String, base: Int, dark: Boolean): TextView {
 }
 
 /** 顶栏用的圆形淡底图标按钮（首页右上角 ☰） */
-fun Context.roundIconBtn(c: M3, res: Int, onClick: (View) -> Unit): View {
-    val sz = 38
+fun Context.roundIconBtn(c: M3, res: Int, onClick: (View) -> Unit): View =
+    roundIconBtn(c, res, contentDescription = null, onClick = onClick)
+
+/** 圆形淡底图标按钮：视觉 40dp，触达区 48dp（无障碍最小建议值），带 contentDescription */
+fun Context.roundIconBtn(c: M3, res: Int, contentDescription: String?, onClick: (View) -> Unit): View {
+    val touch = 48
     val iv = ImageView(this)
     iv.setImageResource(res)
     iv.setColorFilter(c.onSurfaceVariant, android.graphics.PorterDuff.Mode.SRC_IN)
     iv.scaleType = ImageView.ScaleType.FIT_CENTER
-    iv.setPadding(dp(9), dp(9), dp(9), dp(9))
-    iv.layoutParams = LinearLayout.LayoutParams(dp(sz), dp(sz)).apply { marginEnd = dp(2) }
+    iv.setPadding(dp(12), dp(12), dp(12), dp(12))
+    iv.layoutParams = LinearLayout.LayoutParams(dp(touch), dp(touch)).apply { marginEnd = dp(0) }
     iv.background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.12f)),
-        rounded(this, c.surfaceContainerHigh, sz / 2), null)
+        rounded(this, c.surfaceContainerHigh, touch / 2), null)
+    if (contentDescription != null) iv.contentDescription = contentDescription
     iv.setOnClickListener { onClick(it) }
     return iv
 }
@@ -312,8 +317,9 @@ fun Context.topBar(c: M3, title: String, onBack: (() -> Unit)? = null,
     }
     if (onBack != null) {
         bar.addView(this.text("←", c.onSurface, 22f).apply {
-            setPadding(dp(12), dp(4), dp(12), dp(4))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
             isClickable = true
+            contentDescription = "返回"
             background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
             setOnClickListener { onBack() }
         })
@@ -327,6 +333,7 @@ fun Context.topBar(c: M3, title: String, onBack: (() -> Unit)? = null,
         bar.addView(this.text(label, c.onSurfaceVariant, 20f).apply {
             setPadding(dp(12), dp(4), dp(12), dp(4))
             isClickable = true
+            if (label == "⟳") contentDescription = "刷新"
             background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
             setOnClickListener { act() }
         })

@@ -194,8 +194,9 @@ fun Context.pageHeader(c: M3, title: String, actions: List<Pair<String, () -> Un
     row.addView(text(title, c.onSurface, 26f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     actions.forEach { (label, act) ->
         row.addView(text(label, c.onSurfaceVariant, 20f).apply {
-            setPadding(dp(12), dp(4), dp(12), dp(4))
+            setPadding(dp(14), dp(8), dp(14), dp(8))
             isClickable = true
+            if (label == "⟳") contentDescription = "刷新"
             background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
             setOnClickListener { act() }
         })

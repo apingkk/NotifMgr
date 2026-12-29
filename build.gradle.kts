@@ -32,6 +32,11 @@ android {
             kotlin.setSrcDirs(listOf("src"))
             res.setSrcDirs(listOf("res"))
         }
+        // 单元测试放仓库根的 test/（默认的 src/test 会落在主源码 src/ 里）
+        getByName("test") {
+            java.setSrcDirs(listOf("test"))
+            kotlin.setSrcDirs(listOf("test"))
+        }
     }
 
     signingConfigs {
@@ -53,8 +58,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = if (hasReleaseKey) signingConfigs.getByName("release")
-            else signingConfigs.getByName("debug")
+            // 有发布签名材料才签；没有就不签（产出 unsigned APK），绝不静默回退到 debug 签名
+            if (hasReleaseKey) signingConfig = signingConfigs.getByName("release")
         }
         debug {
             // AGP 自带的 debug 签名（~/.android/debug.keystore），不用 build.sh 的 .debug.keystore
@@ -86,7 +91,12 @@ dependencies {
 
     // 下拉刷新（通知 / 运行中两个一级页面）
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.2.0")
+
+    // 单元测试（纯 JVM；org.json 在单测里用真实实现，不然 android.jar 的是桩）
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
+
 
 // 把 release 产物复制到项目根，沿用旧的产物名方便脚本/说明
 androidComponents {
@@ -97,6 +107,13 @@ androidComponents {
         tasks.register("export$cap") {
             dependsOn("assemble$cap")
             doLast {
+                if (name == "release" && !hasReleaseKey) {
+                    throw GradleException(
+                        "发布签名材料缺失（缺 ${releaseKs.path} 或 password.txt）。\n" +
+                            "用环境变量 NOTIFMGR_SIGNING_DIR / KS_PASS / KS_KEY_PASS 指定，或在 ../NotifMgr-signing 放好材料。\n" +
+                            "拒绝导出没签名的 release 包。"
+                    )
+                }
                 val dir = layout.buildDirectory.dir("outputs/apk/$name").get().asFile
                 val apk = dir.listFiles()?.firstOrNull { it.name.endsWith("-$name.apk") }
                     ?: error("找不到 $name APK（$dir）")

@@ -30,6 +30,10 @@ class ChannelsActivity : Activity() {
     /** 当前主题指纹，用来发现配色被改了 */
     private var themeKey0 = ""
     private var snoozeNow: Map<String, SnoozeRule> = emptyMap()
+    /** 本包类别（后台线程读，主线程只读这份缓存） */
+    private var infoCh: Pair<Boolean?, List<Chan>>? = null
+    private var infoAt = 0L
+    private var infoLoading = false
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() { refresh(); handler.postDelayed(this, 2000) }
@@ -51,7 +55,7 @@ class ChannelsActivity : Activity() {
         }
         val label = AppMeta.label(packageManager, pkg)
         root.addView(topBar(c, label, onBack = { finish() },
-            actions = listOf("⟳" to { ChanStore.all(this, true); forceRefresh() })), lp())
+            actions = listOf("⟳" to { loadInfo(force = true) })), lp())
 
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -63,6 +67,25 @@ class ChannelsActivity : Activity() {
         setContentView(root)
         m3Window(c)
         refresh()
+        loadInfo(force = false)
+    }
+
+    /** 后台读本包类别（ChanStore 会跑 shell，不能放主线程）；读完回主线程刷新 */
+    private fun loadInfo(force: Boolean) {
+        if (infoLoading) return
+        if (!force && infoCh != null && System.currentTimeMillis() - infoAt < 60_000) return
+        infoLoading = true
+        val app = applicationContext
+        val p = pkg
+        Thread {
+            val i = try { ChanStore.all(app, force)[p] } catch (_: Throwable) { null }
+            runOnUiThread {
+                infoLoading = false
+                infoCh = i
+                infoAt = System.currentTimeMillis()
+                forceRefresh()
+            }
+        }.start()
     }
 
     override fun onResume() {
@@ -82,7 +105,9 @@ class ChannelsActivity : Activity() {
 
     private fun refresh() {
         val items = ListenerService.items().filter { it.pkg == pkg }
-        val info = ChanStore.all(this, false)[pkg]
+        // 缓存过期就在后台补读（主线程不跑 shell）
+        if (!infoLoading && System.currentTimeMillis() - infoAt > 60_000) loadInfo(force = false)
+        val info = infoCh
         val allow = info?.first
 
         // root 读到全部类别；没 root 就退化为「监听器见过的类别」

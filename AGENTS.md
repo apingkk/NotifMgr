@@ -287,7 +287,6 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 - 常驻通知不能取消（系统限制）。
 - 普通模式读不到类别全集与运行中应用。
-- 隐藏规则只存本机，未做导入导出。
 - 「延时到自定义时间」未做。
 - 列表里的服务数可能把同组多个实例算在一起（按 `ServiceRecord` 计数）；`Running.A.procs`/`svcs` 是聚合后的。
 - 待办想法：把「强制停止 / 杀进程」的结果 toast 改成带失败明细；运行页加「暂停自动刷新」开关（目前无定时器，不需要）。
@@ -295,11 +294,13 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 ## 提交约定
 
 - 提交信息写客观变更日志（新增 / 修复 / 改进 / 移除），不复述聊天过程。
-- 推送：`https://x-access-token:$TOK@github.com/Apingkk/NotifMgr.git`（token 在 `~/.config/gh_token_classic`，classic PAT 有 repo scope）；提交身份 `Apingkk <apingkk@users.noreply.github.com>`。
-- 发 Release：`/root/.config/gh_release_classic.py apingkk/NotifMgr vX.Y.Z "标题" 说明.md 资产…`；版本号同时改 manifest 的 `versionCode` / `versionName`。
+- 提交身份 `Apingkk <apingkk@users.noreply.github.com>`；推送用自己有 repo 权限的 GitHub 凭据（不要把 token、脚本路径写进仓库）。
+- 发 Release：用 GitHub Release 页或 `gh release create`，上传带版本号的 APK；版本号同时改 manifest 的 `versionCode` / `versionName`。
 - **更新日志（Release 说明）要简短干练**：2~4 条要点即可（改了什么、修了什么），不写实现细节、不贴日志、不复述聊天过程。
 
 ## 版本历史（各版本实现要点，从长期记忆归档而来）
+
+- **v1.4.0（23）** 按外部评审修可靠性：特权 Shell 全部移出主线程（`MainActivity.loadChansAsync` / `ChannelsActivity.loadInfo` / `SettingsActivity` 的切模式·重读类别·规则导入导出全走线程，设置页用 `SelfCheck.Report.modeText` 不再主线程调 `Sh.status`）；`Sh.lastErr` 改 ThreadLocal、超时真杀进程；`ListenerService.syncActive()` 按 `activeNotifications` 重建列表（连接时/下拉刷新时）；常驻通知的隐藏规则不记命中不撤销；`RuleBackup.scan/isRisky` 导入前预检敏感规则；`RunningActivity` 强停系统包二次确认；`Snoozed.purge` 在设置页 onResume 调用；新增「全部应用」入口（`AllApps.kt`，404 个应用可搜索，点进类别页）；图标按钮 contentDescription + 48dp 触达区；单测 `test/`（JUnit4 + org.json）+ `.github/workflows/ci.yml`；release 缺签名不再回退 debug（`exportRelease` 直接报错）；`tools/get-shizuku-jars.sh` 固定 SHA-256。
 
 - **v1.0.0（versionCode 1）** 首个开源版：通知监听 + 类别浏览 + 隐藏规则 + 按渠道延时 + 正在运行的应用（RSS/PSS 切换）+ 关于页 + 自适应图标。发布用自备签名（见「仓库与产物」），README 的 4 张示意图由 `tools/make_screens.py` 生成。
 - **v1.0.1（2）** 监听器掉线自动重连：`requestRebind()` **无效**（ManagedServices 里 `previous == enabled` 会直接 return），有效的是 `cmd notification allow_listener pkg/cls`（已授权时再调一次也会重新 bind，1 秒内恢复，需 uid 0/shell）；`MainActivity.tryRebind()` 8 s 节流 + `onListenerDisconnected` 15 s 节流兜底；菜单加「使用说明/常见问题」「电池优化白名单」「重新绑定通知监听器」。

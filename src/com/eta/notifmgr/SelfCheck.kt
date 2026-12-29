@@ -31,6 +31,8 @@ object SelfCheck {
         val connected: Boolean,
         val mode: Mode?,
         val modeOk: Boolean,
+        /** Sh.status(c) 的原文（后台线程已算好；界面直接用，别再在主线程调 Sh.status） */
+        val modeText: String = "",
         val apps: Int,
         val channels: Int,
         val types: Int?,     // null = 没读到（普通模式 / 读失败）
@@ -123,7 +125,7 @@ object SelfCheck {
 
         return Report(
             items = items, granted = granted, connected = conn, mode = mode,
-            modeOk = modeOk, apps = all.size, channels = chCount, types = types,
+            modeOk = modeOk, modeText = st, apps = all.size, channels = chCount, types = types,
             hidden = hidden, snooze = snooze
         )
     }

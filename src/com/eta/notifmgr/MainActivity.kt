@@ -27,6 +27,9 @@ import android.widget.Toast
 import rikka.shizuku.Shizuku
 
 class MainActivity : Activity() {
+    companion object {
+        private const val KEY_QUERY = "q"
+    }
     private lateinit var c: M3
     private lateinit var tvStatus: TextView
     private lateinit var listBox: LinearLayout
@@ -41,8 +44,10 @@ class MainActivity : Activity() {
     private var navHider: NavHider? = null
     /** 主页搜索词（按应用名 / 包名过滤应用卡片） */
     private var query = ""
+    /** 后台读类别中（防止重复触发） */
+    private var chansLoading = false
     private val permListener = Shizuku.OnRequestPermissionResultListener { _, _ ->
-        runOnUiThread { ChanStore.invalidate(); chans = ChanStore.all(this, true); forceRefresh() }
+        runOnUiThread { ChanStore.invalidate(); loadChansAsync(force = true); forceRefresh() }
     }
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
@@ -74,7 +79,7 @@ class MainActivity : Activity() {
         }
         head.addView(text("通知管理", c.onSurface, 26f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // 权限方式在 设置 → 权限方式 里改；刷新用下拉刷新
-        head.addView(roundIconBtn(c, R.drawable.ic_menu_hamburger) { v -> showMenu(v) })
+        head.addView(roundIconBtn(c, R.drawable.ic_menu_hamburger, "菜单") { v -> showMenu(v) })
         header.addView(head, lp())
 
         tvStatus = text("", c.onSurfaceVariant, 13f).apply {
@@ -130,6 +135,8 @@ class MainActivity : Activity() {
             setOnRefreshListener {
                 Thread {
                     val m = try { ChanStore.all(this@MainActivity, true) } catch (_: Throwable) { chans }
+                    // 下拉刷新时也按系统通知栏重建一次列表（与通知栏对齐）
+                    try { ListenerService.syncActive() } catch (_: Throwable) {}
                     runOnUiThread {
                         chans = m
                         forceRefresh()
@@ -156,7 +163,12 @@ class MainActivity : Activity() {
 
         setContentView(root)
         m3Window(c)
-        chans = ChanStore.all(this, false)
+        // 搜索词（旋转 / 被系统回收后恢复）
+        b?.getString(KEY_QUERY)?.takeIf { it.isNotEmpty() }?.let {
+            query = it
+            search.setText(it)
+        }
+        loadChansAsync(force = false)
         refresh()
         if (Sh.mode(this) == null) chooseMode(first = true)
     }
@@ -174,17 +186,21 @@ class MainActivity : Activity() {
         optionsDialog(if (first) "选择权限方式" else "权限方式", opts, c,
             if (first) "以后可在「设置 → 权限方式」里切换" else "") { which ->
             val m = modes[which]
-            if (m != cur) {
-                val err = Sh.trySetMode(this, m)
-                Diag.d(this, "mode -> ${m.key} err=${err ?: "ok"}")
-                if (err != null) {
-                    toast(err)
-                    // 选不了就先用普通模式，之后可随时切换
-                    if (first && cur == null) Sh.setMode(this, Mode.NORMAL)
+            val app = applicationContext
+            Thread {
+                var err: String? = null
+                if (m != cur) {
+                    err = Sh.trySetMode(app, m)
+                    Diag.d(app, "mode -> ${m.key} err=${err ?: "ok"}")
+                    if (err != null && first && cur == null) Sh.setMode(app, Mode.NORMAL)
                 }
-            }
-            chans = ChanStore.all(this, false)
-            forceRefresh()
+                val m2 = try { ChanStore.all(app, false) } catch (_: Throwable) { chans }
+                runOnUiThread {
+                    if (err != null) toast(err)
+                    chans = m2
+                    forceRefresh()
+                }
+            }.start()
         }
     }
 
@@ -192,7 +208,9 @@ class MainActivity : Activity() {
         super.onResume()
         if (themeKey0 != Theme.key(this)) { recreate(); return }
         try { Shizuku.addRequestPermissionResultListener(permListener) } catch (_: Throwable) {}
-        chans = ChanStore.all(this, false)
+        loadChansAsync(force = false)
+        // 回到前台时用系统的 activeNotifications 重建一次列表（断连期间的增删都对齐）
+        if (granted() && ListenerService.connected) ListenerService.syncActive()
         forceRefresh()
         // 系统（尤其 Honor 的夜间清理）杀掉进程后监听器不会自动重连：
         // 回到前台时主动请求系统重新绑定
@@ -260,6 +278,27 @@ class MainActivity : Activity() {
         return true
     }
 
+    /** 后台读类别（ChanStore 会跑 shell，绝不能在主线程调）；读完回主线程刷新 */
+    private fun loadChansAsync(force: Boolean, done: (() -> Unit)? = null) {
+        if (chansLoading) return
+        chansLoading = true
+        val app = applicationContext
+        Thread {
+            val m = try { ChanStore.all(app, force) } catch (_: Throwable) { chans }
+            runOnUiThread {
+                chansLoading = false
+                chans = m
+                done?.invoke()
+                forceRefresh()
+            }
+        }.start()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_QUERY, query)
+    }
+
     private fun granted(): Boolean {
         val s = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
         return s.contains(packageName)
@@ -286,7 +325,8 @@ class MainActivity : Activity() {
         val items = ListenerService.items()
         val pkgs = items.map { it.pkg }.distinct()
         if (pkgs.any { !chans.containsKey(it) }) {
-            try { chans = ChanStore.all(this, false) } catch (_: Throwable) {}
+            // 缓存里还没有这些包 → 让后台去读（主线程绝不同步跑 shell）
+            loadChansAsync(force = false)
         }
         val sig = buildString {
             items.forEach { append(it.key).append(':').append(it.imp).append(';') }
@@ -320,6 +360,10 @@ class MainActivity : Activity() {
         }
         ordered.forEach { (pkg, list) ->
             listBox.addView(appRow(pkg, list), lp().apply { bottomMargin = dp(8) })
+        }
+        if (items.size >= ListenerService.MAX) {
+            listBox.addView(text("只列出最近 ${ListenerService.MAX} 条（通知栏里的更多，超出部分不记录）。",
+                c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(4), dp(4), 0) })
         }
     }
 
@@ -377,9 +421,11 @@ class MainActivity : Activity() {
             // 快捷操作
             MenuEntry(R.drawable.ic_menu_add, "测试通知", group = "快捷操作") { postTest() },
             MenuEntry(R.drawable.ic_menu_refresh, "重读类别") {
-                chans = ChanStore.all(this, true)
-                forceRefresh()
-                toast(if (ChanStore.suError.isEmpty()) "已重新读取类别" else "读取失败：${ChanStore.suError.take(80)}")
+                if (chansLoading) { toast("正在读取…"); return@MenuEntry }
+                toast("正在重新读取类别…")
+                loadChansAsync(force = true, done = {
+                    toast(if (ChanStore.suError.isEmpty()) "已重新读取类别" else "读取失败：${ChanStore.suError.take(80)}")
+                })
             },
             MenuEntry(R.drawable.ic_menu_trash, "清空已记录通知") { askClearList() },
             // 权限与连接
@@ -393,7 +439,8 @@ class MainActivity : Activity() {
             },
             MenuEntry(R.drawable.ic_menu_battery, "电池优化") { requestIgnoreBatteryOpt() },
             // 数据与帮助
-            MenuEntry(R.drawable.ic_menu_search, "按包名查看", group = "数据与帮助") {
+            MenuEntry(R.drawable.ic_menu_tune, "全部应用", group = "数据与帮助") { showAllApps(c, chans) },
+            MenuEntry(R.drawable.ic_menu_search, "按包名查看") {
                 inputDialog("输入包名", "如 com.tencent.mm", c) { pk ->
                     startActivity(Intent(this, ChannelsActivity::class.java).putExtra("pkg", pk))
                 }
@@ -410,7 +457,7 @@ class MainActivity : Activity() {
         confirmDialog("清空已记录通知？",
             "当前列表里有 $n 条通知记录。\n\n" +
                 "只会清空本应用这边的列表，不会撤销系统里的通知，也不会删除隐藏或延时规则。\n" +
-                "新通知到达后会重新出现。",
+                "下拉刷新或新通知到达后会重新列出（只要它们还在通知栏里）。",
             "清空", c) {
             ListenerService.clear()
             forceRefresh()
@@ -426,9 +473,9 @@ class MainActivity : Activity() {
 • 手机厂商的省电策略（部分机型叫「应用清理 / 睡眠清理 / 智能省电」）会在深夜把后台进程杀掉。
   进程被杀后，系统的通知监听服务不会自动重新绑定，于是隔天打开应用看到的就是「未连接」，
   期间的通知也没有被记录。
-• 本应用现在会在打开时 / 通知使用权已开但未连接时，自动向系统请求重新绑定
-  （NotificationListenerService.requestRebind），一般回到前台几秒内就会显示「监听器已连接」。
-  也可以点状态行或 ⋮ →「重新绑定通知监听器」。
+• 本应用会在打开时 / 通知使用权已开但未连接时自动重连（Root / Shizuku 下是让系统重新走一遍
+  绑定流程，一般几秒内就会显示「监听器已连接」）；也可以点状态行或 ☰ →「重绑监听器」。
+  普通模式只能自己去系统「通知使用权」里把开关关一次再打开。
 
 想彻底减少被清理（推荐做一下）：
 

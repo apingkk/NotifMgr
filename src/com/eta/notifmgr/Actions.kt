@@ -6,11 +6,11 @@ import android.provider.Settings
 import android.widget.Toast
 import java.util.Calendar
 
-/** 系统包：隐藏前多确认一次 */
-private val SYSTEM_PKGS = setOf("android", "com.android.systemui", "com.android.settings")
+/** 系统包：隐藏 / 强行停止前多确认一次 */
+internal val SYSTEM_PKGS = setOf("android", "com.android.systemui", "com.android.settings")
 
 /** 可能被系统强制显示 / 关掉会影响系统功能的渠道关键词（命中才多问一句，不做「可关 / 不可关」硬判定） */
-private val RISKY_CH = listOf(
+internal val RISKY_CH = listOf(
     "USB", "ACCESSIBILITY", "DEVICE_ADMIN", "safety_center", "FOREGROUND_SERVICE",
     "HEAVY_WEIGHT_APP", "AlertWindowNotification", "VPN", "SECURITY", "ACCOUNT"
 )
@@ -45,12 +45,16 @@ fun Activity.notifActions(i: ListenerService.Item, c: M3, onChanged: () -> Unit)
                     val risky = i.pkg in SYSTEM_PKGS ||
                         RISKY_CH.any { chId.contains(it, ignoreCase = true) }
                     val doHide = {
-                        Diag.d(this, "act hide ${i.pkg}|$chId risky=$risky")
+                        Diag.d(this, "act hide ${i.pkg}|$chId risky=$risky ongoing=${i.ongoing}")
                         Hidden.add(this, i.pkg, chId, ChanStore.chanName(this, i.pkg, chId), i.imp)
+                        // 与「延时此类型」对齐：同渠道当前还在通知栏里的其它通知也一并撤销（常驻的跳过，系统会拒）
+                        ListenerService.items()
+                            .filter { it.pkg == i.pkg && it.channel == chId && it.key != i.key && !it.ongoing }
+                            .forEach { other -> ListenerService.cancelKey(other.key) }
                         closeWithVerify(i, c, hiddenSaved = true, onChanged = onChanged)
                     }
-                    if (risky) {
-                        confirmDialog(
+                    when {
+                        risky -> confirmDialog(
                             "隐藏系统通知？",
                             "目标：${i.pkg} / $chId\n\n" +
                                 "该操作可能影响安全提示、调试状态、网络状态或系统功能。\n" +
@@ -59,7 +63,17 @@ fun Activity.notifActions(i: ListenerService.Item, c: M3, onChanged: () -> Unit)
                                 "已撤销的通知无法找回。",
                             "继续隐藏", c
                         ) { doHide() }
-                    } else doHide()
+                        i.ongoing -> confirmDialog(
+                            "这条是常驻通知",
+                            "目标：${i.pkg} / $chId\n\n" +
+                                "这条通知带常驻标记（如前台服务通知），系统通常会拒绝撤销，\n" +
+                                "所以隐藏规则对当前这条基本不生效（命中也不会再记次数）。\n" +
+                                "规则保存后，对以后同渠道的普通通知仍然有效。\n\n" +
+                                "要彻底关掉这个类别，请到系统类别设置里处理。",
+                            "仍然保存规则", c
+                        ) { doHide() }
+                        else -> doHide()
+                    }
                 }
             }
         }

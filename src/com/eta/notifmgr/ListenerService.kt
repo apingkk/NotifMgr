@@ -21,7 +21,7 @@ class ListenerService : NotificationListenerService() {
 
     companion object {
         private const val TAG = "NotifMgr"
-        private const val MAX = 200
+        const val MAX = 200
         private val ITEMS = ArrayList<Item>()
 
         @JvmField @Volatile var connected = false
@@ -48,16 +48,63 @@ class ListenerService : NotificationListenerService() {
 
         private fun str(n: Notification, k: String): String = n.extras.getCharSequence(k)?.toString() ?: ""
 
-        @Synchronized
-        private fun put(sbn: StatusBarNotification, imp: Int) {
-            val n = sbn.notification ?: return
+        private fun makeItem(sbn: StatusBarNotification, imp: Int): Item? {
+            val n = sbn.notification ?: return null
             val ts = sbn.postTime
             val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts))
-            ITEMS.removeAll { it.key == sbn.key }
             val ongoing = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0
-            ITEMS.add(0, Item(sbn.packageName, str(n, Notification.EXTRA_TITLE), str(n, Notification.EXTRA_TEXT),
-                time, sbn.key, n.channelId, imp, ts, ongoing))
+            return Item(sbn.packageName, str(n, Notification.EXTRA_TITLE), str(n, Notification.EXTRA_TEXT),
+                time, sbn.key, n.channelId, imp, ts, ongoing)
+        }
+
+        @Synchronized
+        private fun put(sbn: StatusBarNotification, imp: Int) {
+            val it = makeItem(sbn, imp) ?: return
+            ITEMS.removeAll { it.key == sbn.key }
+            ITEMS.add(0, it)
             while (ITEMS.size > MAX) ITEMS.removeAt(ITEMS.size - 1)
+        }
+
+        /**
+         * 用系统的 activeNotifications 重建列表（与通知栏对齐）。
+         * 在「监听器连上 / 下拉刷新 / 回到前台」时调用：断连期间被清掉的通知不会残留，
+         * 仍在通知栏里的也会补回来；顺带对仍然命中的隐藏 / 延时规则再套一次。
+         * 返回重建后的条数；监听器没连上返回 -1。
+         */
+        @Synchronized
+        fun syncActive(): Int {
+            val s = instance ?: return -1
+            val cur = try { s.activeNotifications } catch (_: Throwable) { null } ?: return -1
+            val rm = try { s.currentRanking } catch (_: Throwable) { null }
+            val now = System.currentTimeMillis()
+            val fresh = ArrayList<Item>()
+            for (sbn in cur) {
+                if (sbn == null || sbn.notification == null) continue
+                val n = sbn.notification
+                val ch = n.channelId
+                val pkg = sbn.packageName
+                if (ch != null) Hidden.remember(s, pkg, ch)
+                // 隐藏规则：常驻通知系统会拒绝撤销 → 跳过（不记命中、不反复尝试）
+                if (ch != null && Hidden.contains(s, pkg, ch)) {
+                    if ((n.flags and Notification.FLAG_ONGOING_EVENT) == 0) {
+                        try { s.cancelNotification(sbn.key) } catch (_: Throwable) { }
+                    }
+                    continue
+                }
+                // 延时规则：继续按剩余时间延时
+                if (ch != null) {
+                    val sr = Snoozed.get(s, pkg, ch)
+                    if (sr != null) {
+                        val remain = (sr.until - now).coerceAtLeast(1L)
+                        try { s.snoozeNotification(sbn.key, remain) } catch (_: Throwable) { }
+                        continue
+                    }
+                }
+                makeItem(sbn, impOf(sbn, rm))?.let { fresh.add(it) }
+            }
+            ITEMS.clear()
+            fresh.sortedByDescending { it.ts }.take(MAX).forEach { ITEMS.add(it) }
+            return ITEMS.size
         }
 
         @Synchronized
@@ -154,14 +201,20 @@ class ListenerService : NotificationListenerService() {
         if (ch != null) Hidden.remember(this, sbn.packageName, ch)
         // 规则：该包该渠道被标了【隐藏】→ 立刻撤销
         if (ch != null && Hidden.contains(this, sbn.packageName, ch)) {
-            try {
-                cancelNotification(sbn.key)
-                Hidden.hit(this, sbn.packageName, ch)
-                dbg("HIDDEN-RULE ${sbn.packageName} / $ch → cancel")
-                Log.i(TAG, "hidden-cancel ${sbn.packageName} / $ch")
-            } catch (t: Throwable) { Log.w(TAG, "cancel failed", t) }
-            removeByKey(sbn.key)
-            return
+            val ongoing = (sbn.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
+            if (ongoing) {
+                // 常驻 / 前台服务通知：系统会拒绝撤销。别记命中、别反复尝试，正常放进列表
+                dbg("HIDDEN-RULE skipped ${sbn.packageName} / $ch (ongoing)")
+            } else {
+                try {
+                    cancelNotification(sbn.key)
+                    Hidden.hit(this, sbn.packageName, ch)
+                    dbg("HIDDEN-RULE ${sbn.packageName} / $ch → cancel")
+                    Log.i(TAG, "hidden-cancel ${sbn.packageName} / $ch")
+                } catch (t: Throwable) { Log.w(TAG, "cancel failed", t) }
+                removeByKey(sbn.key)
+                return
+            }
         }
         // 规则：这个通知类型在延时中 → 继续按剩余时间延时（到期后规则自动失效）
         if (ch != null) {
@@ -190,7 +243,9 @@ class ListenerService : NotificationListenerService() {
             val cur = activeNotifications
             val rm = currentRanking
             dbg("CONNECTED active=${cur?.size} rm=${rm != null} " + cur?.joinToString(" ") { "${it.packageName}:${it.id}" })
-            if (cur != null) cur.forEach { sbn -> if (sbn != null && sbn.notification != null) handle(sbn, rm) }
+            // 连上时以系统通知栏为准重建列表：断连期间被移除的不会残留、新的会补回来
+            val n = syncActive()
+            dbg("SYNC active n=$n")
         } catch (t: Throwable) { Log.w(TAG, "getActiveNotifications failed", t) }
     }
 

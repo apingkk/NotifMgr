@@ -464,8 +464,10 @@ class RunningActivity : Activity() {
 
     private fun subLine(s: Running.Snap?): String {
         if (s == null || !s.ok) return ""
-        return "RAM 来自系统 MemoryInfo · 应用 ${s.apps.size} · 进程 ${s.procCount} · 服务 ${s.svcCount} · 列表内存：${memLabel()}" +
-            if (memPss && s.apps.isNotEmpty() && s.apps.all { it.pssKb == 0L }) "（读不到，需要 root）" else ""
+        val pssMiss = memPss && s.apps.isNotEmpty() && s.apps.all { it.pssKb == 0L }
+        return "RAM 来自系统 MemoryInfo · 应用 ${s.apps.size} 个 · 进程 ${s.procCount} 个 · 服务 ${s.svcCount} 个 · 列表内存：${memLabel()}" +
+            if (!pssMiss) "" else if (Sh.mode(this) == Mode.ROOT) "（读不到，系统限制）"
+            else "（读不到：PSS 需要 Root，Shizuku / 普通模式请用 RSS）"
     }
 
     /** 进入页面（或从设置里改完权限回来）自动刷新一次；之后只手动点 ⟳ */
@@ -781,8 +783,22 @@ class RunningActivity : Activity() {
     // ---------------- 动作 ----------------
 
     private fun confirmForceStop(a: Running.A) {
-        optionsDialog("强行停止「${displayName(a)}」？", listOf("确认：结束该应用全部进程（am force-stop）"), c) {
-            runShell("am force-stop ${a.pkg}", "已强行停止 ${displayName(a)}")
+        val name = displayName(a)
+        if (a.pkg in SYSTEM_PKGS) {
+            // 系统包：多问一层，避免手滑把系统界面 / 设置干掉
+            confirmDialog("强行停止系统应用？",
+                "「$name」（${a.pkg}）是系统应用。\n\n" +
+                    "强行停止可能导致系统界面重启、状态栏/通知异常，甚至需要重启手机恢复。\n" +
+                    "真的要继续吗？",
+                "继续", c) {
+                optionsDialog("再次确认：停止「$name」？", listOf("确认：am force-stop ${a.pkg}"), c) {
+                    runShell("am force-stop ${a.pkg}", "已强行停止 $name")
+                }
+            }
+            return
+        }
+        optionsDialog("强行停止「$name」？", listOf("确认：结束该应用全部进程（am force-stop）"), c) {
+            runShell("am force-stop ${a.pkg}", "已强行停止 $name")
         }
     }
 

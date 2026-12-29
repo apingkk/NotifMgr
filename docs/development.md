@@ -52,8 +52,9 @@ android.aapt2FromMavenOverride=/path/to/aapt2
 
 调试版用 AGP 自带的 debug 签名，只能自测。Release 版用作者自备的签名（仓库外）。
 
-Gradle 默认读仓库根旁边的 `../NotifMgr-signing/`：`notifmgr.jks` + `password.txt`（一行口令）；
-找不到就退回 debug 签名。可用环境变量覆盖：`NOTIFMGR_SIGNING_DIR`（材料目录）、
+Gradle 默认读仓库根旁边的 `../NotifMgr-signing/`：`notifmgr.jks` + `password.txt`（一行口令）。
+**找不到签名材料时 `assembleRelease` 产出未签名包、`exportRelease` 直接报错失败**，不会退回 debug 签名
+（避免误发一个 debug 签名的 Release）。可用环境变量覆盖：`NOTIFMGR_SIGNING_DIR`（材料目录）、
 `KS_PASS` / `KS_KEY_PASS`（口令）、`KS_ALIAS`（默认 `notifmgr`）。
 
 ```sh
@@ -79,6 +80,19 @@ keytool -genkeypair -v -keystore notifmgr.jks -alias notifmgr \
 - keystore 不要提交到仓库（`.gitignore` 已排除 `*.jks` / `*.keystore`），也不要发给别人。
 - 换签名后旧版必须先卸载（签名不同不能覆盖安装），卸载会清空隐藏规则等数据；
   数据备份与写回见 [高级说明](advanced.md#数据存放与备份)。
+
+## 单元测试与 CI
+
+```sh
+./gradlew test           # 纯 JVM 单测（JUnit 4），用例在仓库根的 test/
+```
+
+- 测试源码目录是仓库根的 `test/`（不是默认的 `src/test`，因为主源码目录已经叫 `src/`），
+  `build.gradle.kts` 的 `sourceSets["test"]` 已指过去。
+- 单测依赖里多了一条 `org.json:json`：`android.jar` 里的 `org.json` 只是空桩，不加的话
+  `Update.cleanNotes` 之类会抛 `RuntimeException: Stub!`。
+- `.github/workflows/ci.yml`：push / PR 时跑 `testDebugUnitTest` + `assembleDebug`。
+- `tools/get-shizuku-jars.sh` 里 pin 了 4 个 aar 的 SHA-256，下载后校验不过就退出。
 
 ## 改版本号
 
@@ -136,7 +150,9 @@ src/com/eta/notifmgr/
 res/                         # 图标与字符串
 docs/                        # 文档与截图
 tools/make_screens.py        # 生成界面示意图（Pillow）
-tools/get-shizuku-jars.sh    # 下载 Shizuku API
+test/com/eta/notifmgr/       # 单元测试（JUnit 4）
+.github/workflows/ci.yml     # CI：单测 + assembleDebug
+tools/get-shizuku-jars.sh    # 下载 Shizuku API（固定 SHA-256）
 ```
 
 ## 文档约定

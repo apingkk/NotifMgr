@@ -5,7 +5,7 @@
 
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 ![minSdk](https://img.shields.io/badge/minSdk-26%20(Android%208.0)-3ddc84.svg)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-7f52ff.svg)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7f52ff.svg)
 
 ## Features
 
@@ -42,7 +42,7 @@
 | Shizuku | 以上全部 + 读通知总开关与全部类别 + 正在运行的应用 | 安装并启动 [Shizuku](https://github.com/RikkaApps/Shizuku) 并授权 |
 | Root | 同 Shizuku | KernelSU / Magisk / APatch 给本应用授权 |
 
-普通模式读不到从未推送过的类别，也无法查看正在运行的应用。三者可随时在应用顶栏切换。
+普通模式读不到从未推送过的类别，也无法查看正在运行的应用。权限方式可随时在「设置 → 权限方式」里切换（首次启动也会让你选一次）。
 
 ## 安装
 
@@ -56,18 +56,18 @@
 ### 方式 B：Shizuku（非 Root 增强）
 
 1. 安装并启动 [Shizuku](https://github.com/RikkaApps/Shizuku/releases)（Android 11+ 可用无线调试启动）。
-2. 回到本应用，顶栏胶囊切到 `Shizuku`，在 Shizuku 授权弹窗里允许。
+2. 回到本应用，在「设置 → 权限方式」选 `Shizuku`，在 Shizuku 授权弹窗里允许。
 
 ### 方式 C：Root
 
-用 KernelSU / Magisk / APatch 给本应用授权 su，顶栏胶囊切到 `Root`（能力与 Shizuku 相同）。
+用 KernelSU / Magisk / APatch 给本应用授权 su，在「设置 → 权限方式」选 `Root`（能力与 Shizuku 相同）。
 
 ## 已知限制
 
 - 系统常驻通知 / 前台服务通知无法被关闭（系统限制）。
 - 已关闭的通知无法恢复，只能等应用重新推送；恢复隐藏规则也不会让旧通知回来。
 - 应用不修改任何通知类别设置（开关、重要度、锁屏、铃声），那些仍在系统设置页里改。
-- 隐藏规则只保存在本机，暂不支持导入导出。
+- 规则只保存在本机；可在「设置 → 规则」里导出 / 导入 JSON 备份。
 - 部分系统会在夜间清理后台（已实测 Honor / MagicOS），被清理期间收不到通知；
   再次打开应用会自动重连（需 Shizuku 或 Root）。
 - 普通模式能做的有限；完整能力需要 Shizuku 或 Root。
@@ -79,11 +79,11 @@
 | [使用说明](docs/usage.md) | 每个界面、每个动作怎么用，三种权限差异 |
 | [兼容性说明](docs/compatibility.md) | 已实测 / 理论可行 / 需用户验证的结论，其他 ROM 反馈清单 |
 | [高级说明与排障](docs/advanced.md) | 原理、系统命令、类型过滤、掉线重连、备份与恢复 |
-| [开发与构建](docs/development.md) | 无需 Gradle 的构建方式、发布签名、目录结构 |
+| [开发与构建](docs/development.md) | 构建、单元测试、发布签名、目录结构 |
 
 ## Support
 
-用着还行就点个 ⭐，或到 [Issues](../../issues) 反馈问题（附 设置 → 其它 → 导出日志 的文件最有帮助）。
+用着还行就点个 ⭐，或到 [Issues](../../issues) 反馈问题（附「设置 → 常用操作 → 导出诊断日志」的文件最有帮助）。
 
 ## Credits
 
