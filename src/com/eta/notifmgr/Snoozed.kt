@@ -79,6 +79,16 @@ object Snoozed {
         sp(c).edit().putString(k, encode(r.copy(hits = r.hits + 1, keys = keys))).apply()
     }
 
+    /** 从备份恢复一条延时规则（已存在 / 已过期都不写） */
+    @Synchronized
+    fun restore(c: Context, pkg: String, ch: String, until: Long, createdAt: Long,
+                hits: Int, chanName: String) {
+        if (pkg.isEmpty() || ch.isEmpty() || until <= System.currentTimeMillis()) return
+        val k = "r:$pkg|$ch"
+        if (sp(c).contains(k)) return
+        sp(c).edit().putString(k, encode(SnoozeRule(until, createdAt, hits, chanName, emptyList()))).apply()
+    }
+
     /** 删除规则，返回被删掉的那条（里面记着当时被延时的 key，用来把它们拉回来） */
     @Synchronized
     fun remove(c: Context, pkg: String?, ch: String?): SnoozeRule? {
@@ -88,6 +98,21 @@ object Snoozed {
         sp(c).edit().remove(k).apply()
         Diag.d(c, "snooze - $k")
         return r
+    }
+
+    /** 清空所有延时规则，返回被删掉的规则（用来把当时延时的通知拉回来） */
+    @Synchronized
+    fun clearAll(c: Context): List<SnoozeRule> {
+        val out = ArrayList<SnoozeRule>()
+        val ed = sp(c).edit()
+        for ((k, v) in sp(c).all) {
+            if (!k.startsWith("r:") || v !is String) continue
+            parse(v)?.let { out.add(it) }
+            ed.remove(k)
+        }
+        ed.apply()
+        if (out.isNotEmpty()) Diag.d(c, "snooze - ALL (${out.size})")
+        return out
     }
 
     /** 清掉过期的规则（顺手删，省得越积越多） */

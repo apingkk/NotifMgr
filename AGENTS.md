@@ -241,8 +241,12 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 设置页「权限方式」是三格分段选择器（`sectionMode`：`surfaceContainerLow` 圆角 14 条 + 4dp 内边距，3 个等宽 cell 垂直 padding 8dp，取 13.5sp；
   选中 `tint(primary,.12)` 圆角 11 + primary 字，去掉下划线——v1.1.1 用户嫌原来的分段框太大太突兀，缩小了），
   下面一行是所选模式的 `desc` + `Sh.status()`。不再是三行单选。
-- 设置页分组顺序（v1.1.2 起）：**外观 → 权限方式 → 状态自检 → 规则(N) → 其它**。用户要求把「已隐藏」「已延时」合并成一栏 `group("规则（N）", "rules")`，
-  里面用 `subTitle("已隐藏（N）")` / `subTitle("已延时（N）")` 两个二级小标题（primary 13sp + 左侧 3dp primary 竖条）分别接 `sectionHidden()` / `sectionSnoozed()`。
+- 设置页（v1.2.0 起，摘要优先）：**当前状态卡 → 权限方式 → 规则 → 常用操作 → 系统设置 → 外观 → 关于 → 工作原理与限制**。
+  状态卡 `sectionStatus()`：状态点 + `Report.title` + `tag(正常/部分可用/需处理)`；摘要行（模式 · 连接、应用/类别数、接收类型、隐藏·延时数）；
+  「查看自检详情」`selfCheckOpen` 展开 `Report.items`（✓/! + 名称·detail + hint，通知使用权失败可点去系统页）。
+  默认折叠集合 `collapsed = mutableSetOf("rules", "howto")`（`group()` 标题行带 ▸/▾）。
+  规则组 `sectionRules()`：摘要行 + 查看全部规则（RulesActivity）+ 导出/导入（SAF `startActivityForResult` → `onActivityResult` REQ_EXPORT=3001 / REQ_IMPORT=3002，`contentResolver.openOutputStream/openInputStream`）+ 清空全部规则（两次确认，`Snoozed.clearAll()` 返回规则并把 keys unsnooze）。
+  权限方式下加「查看权限说明」`permHelpOpen`（长说明收起）。`SelfCheck.run` 现在返回 `Report`，不是 List。
 - 设置 / 关于的标题一律 3–5 个字（**用户规则**）：组标题「权限方式 / 状态自检 / 已延时（N）/ 已隐藏（N）/ 外观 / 其它」，
   行标题「通知使用权 / 重读类别 / 导出日志 / 关于」，关于页「版本 / 简介 / 制作 / 依赖 / 权限 / 许可 / 源码」。别再写「打开系统通知使用权设置」这种 6–8 字的长标题。
   `switchTab`：`startActivity(FLAG_ACTIVITY_NO_ANIMATION)` + `overridePendingTransition(0,0)` + `finish()` —— 一级页面**不叠返回栈**，任一 tab 按返回直接回桌面。

@@ -76,8 +76,14 @@ object LogExport {
 
         sb.append(nl).append("--- 状态自检 ---").append(nl)
         try {
-            SelfCheck.run(c).forEach { it ->
-                sb.append(if (it.ok) "[OK] " else "[!] ").append(it.name).append("：").append(it.detail).append(nl)
+            SelfCheck.run(c).items.forEach { it ->
+                val mark = when (it.level) {
+                    SelfCheck.OK -> "[OK] "
+                    SelfCheck.WARN -> "[WARN] "
+                    else -> "[!] "
+                }
+                sb.append(mark).append(it.name).append("：").append(it.detail)
+                    .append(if (it.hint.isEmpty()) "" else "（${it.hint}）").append(nl)
             }
         } catch (t: Throwable) { sb.append("自检出错：").append(t.toString()).append(nl) }
 

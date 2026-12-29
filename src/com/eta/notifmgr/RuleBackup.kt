@@ -1,0 +1,109 @@
+package com.eta.notifmgr
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * 规则备份 / 恢复（JSON 文本）。
+ *
+ * 备份内容 = 隐藏规则（Hidden）+ 延时规则（Snoozed）。
+ * - 导出：`export(c)` 返回 JSON 文本
+ * - 导入：`import(c, text)` **合并**（已存在的规则跳过，不覆盖；不删现有规则）
+ *
+ * 字段：packageName / channelId / channelName / action(hide|snooze) /
+ *      createdAt / lastHit / hitCount / imp；延时规则另有 until。
+ */
+object RuleBackup {
+    const val KIND = "rules"
+    const val VERSION = 1
+
+    class Result(val hidden: Int, val snooze: Int, val skipped: Int)
+
+    fun export(c: Context): String {
+        val root = JSONObject()
+        root.put("app", "com.eta.notifmgr")
+        root.put("kind", KIND)
+        root.put("version", VERSION)
+        root.put("exportedAt", System.currentTimeMillis())
+
+        val h = JSONArray()
+        for (k in Hidden.all(c).sorted()) {
+            val i = k.indexOf('|')
+            if (i <= 0) continue
+            val ri = Hidden.info(c, k)
+            h.put(JSONObject().apply {
+                put("packageName", k.substring(0, i))
+                put("channelId", k.substring(i + 1))
+                put("channelName", ri?.chanName ?: "")
+                put("action", "hide")
+                put("createdAt", ri?.createdAt ?: 0L)
+                put("lastHit", ri?.lastHit ?: 0L)
+                put("hitCount", ri?.hits ?: 0)
+                put("imp", ri?.imp ?: -1)
+            })
+        }
+        root.put("hidden", h)
+
+        val s = JSONArray()
+        for ((k, r) in Snoozed.all(c).toSortedMap()) {
+            val i = k.indexOf('|')
+            if (i <= 0) continue
+            s.put(JSONObject().apply {
+                put("packageName", k.substring(0, i))
+                put("channelId", k.substring(i + 1))
+                put("channelName", r.chanName)
+                put("action", "snooze")
+                put("createdAt", r.createdAt)
+                put("hitCount", r.hits)
+                put("until", r.until)
+            })
+        }
+        root.put("snooze", s)
+        return root.toString(2)
+    }
+
+    /** 合并导入：已存在的不覆盖；不删除任何现有规则。抛异常表示文件不是本应用的规则备份。 */
+    fun import(c: Context, text: String): Result {
+        val root = JSONObject(text)
+        if (root.optString("kind") != KIND && !root.has("hidden") && !root.has("snooze")) {
+            throw IllegalArgumentException("不是通知管理的规则备份（缺 kind 字段）")
+        }
+        var hid = 0
+        var sno = 0
+        var skip = 0
+
+        val hArr = root.optJSONArray("hidden") ?: JSONArray()
+        for (i in 0 until hArr.length()) {
+            val o = hArr.optJSONObject(i) ?: continue
+            val pkg = o.optString("packageName", "")
+            val ch = o.optString("channelId", "")
+            if (pkg.isEmpty() || ch.isEmpty()) { skip++; continue }
+            if (Hidden.contains(c, pkg, ch)) { skip++; continue }
+            Hidden.restore(c, pkg, ch, o.optString("channelName", ""),
+                o.optLong("createdAt", 0L), o.optLong("lastHit", 0L),
+                o.optInt("hitCount", 0), o.optInt("imp", -1))
+            hid++
+        }
+
+        val sArr = root.optJSONArray("snooze") ?: JSONArray()
+        for (i in 0 until sArr.length()) {
+            val o = sArr.optJSONObject(i) ?: continue
+            val pkg = o.optString("packageName", "")
+            val ch = o.optString("channelId", "")
+            val until = o.optLong("until", 0L)
+            if (pkg.isEmpty() || ch.isEmpty() || until <= System.currentTimeMillis()) { skip++; continue }
+            if (Snoozed.get(c, pkg, ch) != null) { skip++; continue }
+            Snoozed.restore(c, pkg, ch, until, o.optLong("createdAt", 0L),
+                o.optInt("hitCount", 0), o.optString("channelName", ""))
+            sno++
+        }
+        Diag.d(c, "rules import hidden=$hid snooze=$sno skipped=$skip")
+        return Result(hid, sno, skip)
+    }
+
+    fun defaultFileName(): String {
+        val ts = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+        return "notifmgr-rules-$ts.json"
+    }
+}

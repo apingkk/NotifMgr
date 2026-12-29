@@ -97,6 +97,21 @@ object Hidden {
         }
     }
 
+    /** 从备份恢复一条规则（已存在则不覆盖） */
+    @Synchronized
+    fun restore(c: Context, pkg: String, ch: String, chanName: String, createdAt: Long,
+                lastHit: Long, hits: Int, imp: Int) {
+        if (pkg.isEmpty() || ch.isEmpty()) return
+        val k = "$pkg|$ch"
+        val s = all(c).toMutableSet()
+        if (!s.add(k)) return
+        putInfo(c, k, RuleInfo(
+            createdAt = createdAt.takeIf { it > 0 } ?: System.currentTimeMillis(),
+            lastHit = lastHit, hits = hits, imp = imp, chanName = chanName
+        ))
+        sp(c).edit().putStringSet(KEY, s).apply()
+    }
+
     /** 规则命中一次（后续同渠道通知到达被自动撤销） */
     @Synchronized
     fun hit(c: Context, pkg: String?, ch: String?) {
