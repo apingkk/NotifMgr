@@ -402,14 +402,14 @@ class MainActivity : Activity() {
         listOf("横幅" to TAG_GREEN, "响铃" to TAG_BLUE, "静默" to TAG_PURPLE, "其他" to TAG_GRAY).forEach { (n, color) ->
             val k = byType[n] ?: 0
             if (k > 0) {
-                val t = tag("$n $k", color, c.isDark)
+                val t = tag(n, color, c.isDark)
                 chips.addView(t, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
             }
         }
         val hid = Hidden.seen(this, pkg).count { Hidden.contains(this, pkg, it) }
         if (hid > 0) chips.addView(tag("已隐藏 $hid", TAG_GRAY, c.isDark),
             lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        col.addView(chips)
+        if (chips.childCount > 0) col.addView(chips)
 
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(14) })
         row.addView(text("›", c.onSurfaceVariant, 18f).apply { setPadding(dp(6), 0, 0, 0) })
