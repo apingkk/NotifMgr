@@ -133,13 +133,17 @@ class MainActivity : Activity() {
             addView(sv)
             setColorSchemeColors(c.primary)
             setOnRefreshListener {
+                val app = applicationContext
                 Thread {
-                    val m = try { ChanStore.all(this@MainActivity, true) } catch (_: Throwable) { chans }
+                    val m = try { ChanStore.all(app, true) } catch (_: Throwable) { chans }
                     // 下拉刷新时也按系统通知栏重建一次列表（与通知栏对齐）
                     try { ListenerService.syncActive() } catch (_: Throwable) {}
                     runOnUiThread {
-                        chans = m
-                        forceRefresh()
+                        // 下拉后立刻切 Tab / 退出时 Activity 可能已经 finish，别再动它的视图
+                        if (!isFinishing && !isDestroyed) {
+                            chans = m
+                            forceRefresh()
+                        }
                         isRefreshing = false
                     }
                 }.start()

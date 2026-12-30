@@ -481,7 +481,9 @@ class RunningActivity : Activity() {
     // ---------------- 数据 ----------------
 
     private fun loadNow(manual: Boolean) {
-        if (loading) return
+        // 正在加载时不排队重跑（本轮结果就是最新的），但必须把下拉刷新的圈收掉，
+        // 否则 SwipeRefreshLayout 先置 isRefreshing=true 后没人复位，圈会一直转。
+        if (loading) { swRefresh?.isRefreshing = false; return }
         loading = true
         // 手动刷新（⟳ / 下拉）时把内存详情的缓存也标旧，下一轮 prefetch 会重读
         if (manual) { memDetailAt = 0L; cAt = 0L }

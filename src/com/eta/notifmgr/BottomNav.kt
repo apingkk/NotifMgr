@@ -168,9 +168,11 @@ fun SwipeRefreshLayout.progressBelow(header: View): SwipeRefreshLayout {
     var lastH = -1
     header.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
         val h = b - t
+        // ⚠ setProgressViewOffset 内部会 reset() 并把 mRefreshing 置 false：正在刷新时调会把圈收掉，
+        // 所以刷新期间只记下新高度，等下一次真正的布局变化（或刷新结束后的布局）再套。
         if (h > 0 && h != lastH) {
             lastH = h
-            setProgressViewOffset(false, h, h + context.dp(64))
+            if (!isRefreshing) setProgressViewOffset(false, h, h + context.dp(64))
         }
     }
     return this
