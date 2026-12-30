@@ -14,6 +14,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 
 /** 底部导航的三个一级页面（整条式，参考 KernelSU 的底部导航） */
 enum class Tab(val key: String, val label: String, val icon: Int, val cls: Class<out Activity>) {
@@ -153,6 +154,24 @@ fun View.padTopFor(header: View): View {
     header.addOnLayoutChangeListener { _, l, t, r, bt, _, _, _, _ ->
         val h = bt - t
         if (h > 0 && paddingTop != h) setPadding(paddingLeft, h, paddingRight, paddingBottom)
+    }
+    return this
+}
+
+/**
+ * 下拉刷新用：主页 / 运行页的顶栏是不透明浮层（bringToFront），而 SwipeRefreshLayout 铺满全屏，
+ * 刷新圈默认画在屏幕最上面（y≈0~100dp）→ 被顶栏盖住只剩一小截露在搜索框右边，看着像「下拉刷新失效」。
+ * 把圈挪到顶栏底部：起始 = 顶栏高，完全显示 = 顶栏高 + 64dp；顶栏高度变化时跟着更新（只在高度变了才调，
+ * 因为 setProgressViewOffset 内部会 reset() 并清 mRefreshing，正在刷新时调用会把圈收掉）。
+ */
+fun SwipeRefreshLayout.progressBelow(header: View): SwipeRefreshLayout {
+    var lastH = -1
+    header.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
+        val h = b - t
+        if (h > 0 && h != lastH) {
+            lastH = h
+            setProgressViewOffset(false, h, h + context.dp(64))
+        }
     }
     return this
 }

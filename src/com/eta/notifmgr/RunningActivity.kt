@@ -221,7 +221,7 @@ class RunningActivity : Activity() {
             addView(sv)
             setColorSchemeColors(c.primary)
             setOnRefreshListener { loadNow(true) }
-        }
+        }.progressBelow(header)
         sv.setOnScrollChangeListener { _, _, scrollY, _, oldY ->
             navHider?.onScroll(scrollY, oldY)
             val child = sv.getChildAt(0) ?: return@setOnScrollChangeListener

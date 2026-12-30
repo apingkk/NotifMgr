@@ -301,6 +301,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 ## 版本历史（各版本实现要点，从长期记忆归档而来）
 
+- **v1.4.1（24）** 修「下拉刷新失效」：其实一直在刷新，只是 SwipeRefreshLayout 铺满全屏（y=0 起）、刷新圈默认画在最上面，被不透明 + `bringToFront()` 的顶栏盖住，只剩一小截露在搜索框右边。`BottomNav.kt` 新增 `SwipeRefreshLayout.progressBelow(header)`（`setProgressViewOffset(false, headerH, headerH + 64dp)`，顶栏高度变化才调，因为该方法内部会 `reset()` 并把 `mRefreshing` 置 false，正在刷新时调会把圈收掉），Main 与 Running 都接上；实测下拉时圈出现在顶栏下方可见、松手刷新完成后自动消失。
 - **v1.4.0（23）** 按外部评审修可靠性：特权 Shell 全部移出主线程（`MainActivity.loadChansAsync` / `ChannelsActivity.loadInfo` / `SettingsActivity` 的切模式·重读类别·规则导入导出全走线程，设置页用 `SelfCheck.Report.modeText` 不再主线程调 `Sh.status`）；`Sh.lastErr` 改 ThreadLocal、超时真杀进程；`ListenerService.syncActive()` 按 `activeNotifications` 重建列表（连接时/下拉刷新时）；常驻通知的隐藏规则不记命中不撤销；`RuleBackup.scan/isRisky` 导入前预检敏感规则；`RunningActivity` 强停系统包二次确认；`Snoozed.purge` 在设置页 onResume 调用；新增「全部应用」入口（`AllApps.kt`，404 个应用可搜索，点进类别页）；图标按钮 contentDescription + 48dp 触达区；单测 `test/`（JUnit4 + org.json）+ `.github/workflows/ci.yml`；release 缺签名不再回退 debug（`exportRelease` 直接报错）；`tools/get-shizuku-jars.sh` 固定 SHA-256。
 
 - **v1.0.0（versionCode 1）** 首个开源版：通知监听 + 类别浏览 + 隐藏规则 + 按渠道延时 + 正在运行的应用（RSS/PSS 切换）+ 关于页 + 自适应图标。发布用自备签名（见「仓库与产物」），README 的 4 张示意图由 `tools/make_screens.py` 生成。

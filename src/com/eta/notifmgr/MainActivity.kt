@@ -144,7 +144,7 @@ class MainActivity : Activity() {
                     }
                 }.start()
             }
-        }
+        }.progressBelow(header)
         // 导航栏浮在内容之上（FrameLayout 叠层）：上滑隐藏后不会有空白
         val body = FrameLayout(this)
         body.addView(swRefresh, FrameLayout.LayoutParams(
