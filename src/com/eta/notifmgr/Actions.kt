@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
+import com.eta.notifmgr.priv.Privilege
 import java.util.Calendar
 
 /** 系统包：隐藏 / 强行停止前多确认一次 */
@@ -111,10 +112,10 @@ private fun Activity.closeWithVerify(i: ListenerService.Item, c: M3, hiddenSaved
 
 private fun Activity.forceStop(pkg: String) {
     Thread {
-        Sh.run(this, "am force-stop $pkg", 8000)
-        val err = Sh.lastErr
+        val r = Privilege.of(this).exec("am force-stop $pkg", 8000)
+        val err = r.errOrEmpty()
         runOnUiThread {
-            toast(if (err.isEmpty()) "已请求强行停止 $pkg" else "强行停止失败：${err.take(80)}")
+            toast(if (r.ok) "已请求强行停止 $pkg" else "强行停止失败：${err.take(80)}")
         }
     }.start()
 }

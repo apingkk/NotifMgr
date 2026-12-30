@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import com.eta.notifmgr.priv.Privilege
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -264,7 +265,7 @@ class ListenerService : NotificationListenerService() {
                 lastRetryAt = now
                 val comp = ComponentName(this, ListenerService::class.java).flattenToString()
                 val app = applicationContext
-                Thread { Sh.run(app, "cmd notification allow_listener $comp", 8000) }.start()
+                Thread { Privilege.of(app).exec("cmd notification allow_listener $comp", 8000) }.start()
             }
         } catch (_: Throwable) { }
     }

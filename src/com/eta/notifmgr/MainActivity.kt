@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.content.ComponentName
 import android.graphics.Color
+import com.eta.notifmgr.priv.Privilege
 import android.graphics.drawable.ColorDrawable
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
@@ -271,8 +272,8 @@ class MainActivity : Activity() {
             val comp = ComponentName(this, ListenerService::class.java).flattenToString()
             Diag.d(this, "rebind requested force=$force mode=${m.key}")
             Thread {
-                Sh.run(this, "cmd notification allow_listener $comp", 8000)
-                Diag.d(this, "rebind result err=${Sh.lastErr.ifEmpty { "ok" }} connected=${ListenerService.connected}")
+                val r = Privilege.of(this).exec("cmd notification allow_listener $comp", 8000)
+                Diag.d(this, "rebind result err=${r.errOrEmpty().ifEmpty { "ok" }} connected=${ListenerService.connected}")
                 runOnUiThread {
                     rebindBusy = false
                     forceRefresh()

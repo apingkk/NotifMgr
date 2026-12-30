@@ -2,6 +2,7 @@ package com.eta.notifmgr
 
 import android.content.Context
 import android.content.pm.PackageManager
+import com.eta.notifmgr.priv.Privilege
 
 /** 通知类别（渠道）元数据 */
 class Chan(var id: String = "", var name: String? = null, var imp: Int = -1, var deleted: Boolean = false)
@@ -31,8 +32,9 @@ object ChanStore {
     fun all(c: Context, force: Boolean = false): Map<String, Pair<Boolean?, List<Chan>>> {
         val now = System.currentTimeMillis()
         if (!force && cache.isNotEmpty() && now - cacheAt < 60_000) return cache
-        val out = Sh.run(c, "dumpsys notification --noredact")
-        suError = Sh.lastErr
+        val r = Privilege.of(c).exec("dumpsys notification --noredact")
+        suError = r.errOrEmpty()
+        val out = r.out
         if (out.isEmpty()) return cache
 
         val chs = HashMap<String, ArrayList<Chan>>()

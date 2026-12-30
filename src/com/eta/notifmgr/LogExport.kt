@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.provider.Settings
+import com.eta.notifmgr.priv.Privilege
 import java.io.File
 import java.io.FileNotFoundException
 import java.text.SimpleDateFormat
@@ -141,13 +142,13 @@ object LogExport {
     private fun logcat(c: Context): String {
         val m = Sh.mode(c)
         if (m == Mode.ROOT || m == Mode.SHIZUKU) {
-            val a = Sh.run(c, "logcat -d -t 4000 -s NotifMgr:V 2>/dev/null | tail -n 200", 8000)
-            val b = Sh.run(
-                c,
+            val shell = Privilege.of(c)
+            val a = shell.exec("logcat -d -t 4000 -s NotifMgr:V 2>/dev/null | tail -n 200", 8000).out
+            val b = shell.exec(
                 "logcat -d -t 4000 -s NotificationService:V NotificationListeners:V ManagedServices:V 2>/dev/null " +
                     "| grep -i 'notifmgr' | tail -n 120",
                 8000
-            )
+            ).out
             val out = StringBuilder()
             out.append("[NotifMgr tag，最近 200 行]").append("\n")
             out.append(clean(a, 200)).append("\n")

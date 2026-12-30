@@ -102,7 +102,12 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 | `ListenerService.kt` | NotificationListenerService；维护 items（按 key 幂等）、隐藏渠道自动 cancel、`files/listener.log` 调试日志 |
 | `Actions.kt` | 单条通知的操作对话框（关闭当前 / 延时 / 隐藏此类） |
 | `Channels.kt` | `Chan`、`ChanStore`（dumpsys 解析 + 60s 缓存）、`AppMeta`（label/version） |
-| `Sh.kt` | 三种权限方式（NORMAL / SHIZUKU / ROOT）执行 shell；`trySetMode` 先实测再写入 `cfg` 的 `mode` |
+| `Sh.kt` | 权限方式的配置与状态（`mode` / `setMode` / `trySetMode` / `status`）；不再跑命令，命令走 `priv/` |
+| `priv/PrivShell.kt` | `ExecResult(code,out,err)` + `PrivShell { mode; exec(cmd, timeoutMs=8000); probe() }` |
+| `priv/NormalShell.kt` | 普通模式：`exec` 直接返回 `code=-1` +「需要 Root 或 Shizuku」；`probe()` 恒 true |
+| `priv/RootShell.kt` | `su -c` 子进程，`join(timeout)`+`destroy`，超时 `code=-1`；`probe()` 跑 `id -u` |
+| `priv/ShizukuShell.kt` | 远程 `newProcess`；`alive()` / `granted()` 的实现在这里（`Sh` 只是转发） |
+| `priv/Privilege.kt` | 工厂：`Privilege.of(ctx)` / `forMode(m)` → RootShell / ShizukuShell / NormalShell（null 归普通） |
 | `Hidden.kt` | 隐藏规则（`hidden` prefs：`set` = 包名\|渠道ID；`seen` = 见过的渠道；`m:包名\|渠道ID` = `createdAt\|lastHit\|hits\|imp\|chanName`） |
 | `Diag.kt` | 操作日志 `files/diag.log`（`d(x, msg)`；只记包名 / 渠道 / 结果 / 错误，不记通知标题正文） |
 | `LogExport.kt` + `LogProvider` | 日志导出：`build()` 拼文本（设备 / 自检 / 规则 / 设置 / listener.log / diag.log / logcat）、`save()` 写 `Android/data/<pkg>/files/logs/notifmgr-log-yyyyMMdd-HHmmss.txt`；`LogProvider`（authority `com.eta.notifmgr.logs`）只读打开该目录文件并用 ACTION_SEND 分享，`query` 返回 DISPLAY_NAME/SIZE |
@@ -124,7 +129,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 有效做法：用 shell 语义重新 enable —— `cmd notification allow_listener com.eta.notifmgr/com.eta.notifmgr.ListenerService`
   （已授权状态下再调一次也会重新 bind，实测 1 秒内回到 Live list；`disallow`+`allow` 也行但没必要）。
   需要 uid 0 或 shell(2000)：Root / Shizuku 模式才可；普通模式只能提示去系统「通知使用权」开关一次。
-- 实现：`MainActivity.tryRebind()`（节流 8s，后台线程 `Sh.run`），调用点：onResume（未连接时）、每秒 tick 的 refresh、状态行点击、⋮ →「重新绑定通知监听器」；
+- 实现：`MainActivity.tryRebind()`（节流 8s，后台线程 `Privilege.of(this).exec(...)`），调用点：onResume（未连接时）、每秒 tick 的 refresh、状态行点击、⋮ →「重新绑定通知监听器」；
   `ListenerService.onListenerDisconnected()` 里也兜底一次（15s 节流，进程还活着的情况）。
 - 状态行文案：未连接时「监听器未连接 · 点这里重连（长按打开系统设置）」/ 正在重连「正在重新连接…」。
 - 另外：⋮ 菜单新增「使用说明 / 常见问题…」（原生 Dialog 展示，解释被杀原因 & 系统侧保活设置）和「电池优化白名单…」
@@ -189,9 +194,9 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 过滤 chips（全部 / 用户 / 系统 / 服务 / 缓存，前三个带 ` (N)` 数量，`filterCount(i)`）单独占一整行（`HorizontalScrollView`）；`RSS|PSS` 分段开关挪到搜索框右侧（同一行），选择存 `cfg` 的 `mem_pss`。chip 字号 12.5sp / padding 9dp，别再放大否则会被裁。
 
 ### 权限方式
-- `Sh.mode(c)` 取 `cfg` 的 `mode`：`normal` / `shizuku` / `root`；`Sh.run(c, cmd)` 按模式执行；`Sh.trySetMode` 会先试（`id -u` 或 Shizuku 权限）再写入，失败返回原因。
+- `Sh.mode(c)` 取 `cfg` 的 `mode`：`normal` / `shizuku` / `root`；命令走 `Privilege.of(c).exec(cmd, timeoutMs)`（返回 `ExecResult`，`ok` / `out` / `err`）；`Sh.trySetMode` 会先试（`id -u` 或 Shizuku 权限）再写入，失败返回原因。
 - Shizuku：`IShizukuService.Stub.asInterface(ShizukuBinderWrapper(Shizuku.getBinder())).newProcess(arrayOf("sh","-c",cmd),null,null)`，权限用 `Shizuku.checkSelfPermission()/requestPermission(1001)`；manifest 里有 `moe.shizuku.manager.permission.API_V23`、`V3_SUPPORT` meta-data、`rikka.shizuku.ShizukuProvider`（authorities `com.eta.notifmgr.shizuku`）。
-- 普通模式：`Sh.run` 直接返回空串（`ChanStore` 返回空、`Running.load` 给出提示）。
+- 普通模式：`NormalShell.exec` 返回 `code=-1` +「需要 Root 或 Shizuku」的 `err`（`ChanStore` 拿不到数据、`Running.load` 直接给出提示）。
 
 ### UI 约定
 - 顶栏 `Root ▾` / `▶ 运行` 是两个 `pill()` 淡色描边胶囊（tint(primary, 0.08) 底 + 0.26 描边），不要改回实心 primaryContainer。
@@ -301,6 +306,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 ## 版本历史（各版本实现要点，从长期记忆归档而来）
 
+- **v1.4.3（26）** 特权通道拆分（纯结构重构，行为不变）：新增 `priv/` 包——`ExecResult(code,out,err)` + `PrivShell` 接口（`exec` / `probe`）+ 三个实现 `NormalShell`（`exec` 明确返回失败，不再用空串冒充成功）、`RootShell`（su 子进程，原逻辑原样搬）、`ShizukuShell`（远程 newProcess，`alive`/`granted` 也搬来）+ 工厂 `Privilege.of(ctx)`。**删掉 `Sh.run` / `Sh.runWith` / `Sh.lastErr`（ThreadLocal）**，11 个调用点（Channels / Running×2 / Actions / MainActivity / ListenerService / SelfCheck / LogExport×2 / RunningActivity）改为看 `ExecResult.ok` + `r.err`；`Sh` 只留配置与状态，`status()` 的 Root 探测缓存 5 秒（不再每次刷新都起 su）；新增 `test/.../PrivShellTest.kt`（4 个单测）。单测 12 个全过、`assembleDebug` 通过、已装机验证。
 - **v1.4.2（25）** 下拉刷新收尾：`RunningActivity.loadNow()` 的 `if (loading) return` 会吞掉 onRefresh 后的复位 → 进入页面自动加载期间下拉，圈一直转；改为 `if (loading) { swRefresh?.isRefreshing = false; return }`。`SwipeRefreshLayout.progressBelow` 刷新中不再调 `setProgressViewOffset`（内部会 `reset()` 把 `mRefreshing` 置 false，顶栏因状态行换行变高时圈会被收掉），只记高度等下次布局。MainActivity 下拉回调改用 `applicationContext` 取类别，`runOnUiThread` 里加 `!isFinishing && !isDestroyed` 守卫（下拉后立刻切 Tab 不会动已 finish 的 Activity），`isRefreshing = false` 放在守卫外保证一定复位。⚠ `syncActive()` **本来就是 `@Synchronized`**（AGENTS 早先误记「没加锁」，已核实）。实测首页 / 运行页下拉圈都在顶栏下方可见、松手 2~3 秒后自动消失。
 - **v1.4.1（24）** 修「下拉刷新失效」：其实一直在刷新，只是 SwipeRefreshLayout 铺满全屏（y=0 起）、刷新圈默认画在最上面，被不透明 + `bringToFront()` 的顶栏盖住，只剩一小截露在搜索框右边。`BottomNav.kt` 新增 `SwipeRefreshLayout.progressBelow(header)`（`setProgressViewOffset(false, headerH, headerH + 64dp)`，顶栏高度变化才调，因为该方法内部会 `reset()` 并把 `mRefreshing` 置 false，正在刷新时调会把圈收掉），Main 与 Running 都接上；实测下拉时圈出现在顶栏下方可见、松手刷新完成后自动消失。
 - **v1.4.0（23）** 按外部评审修可靠性：特权 Shell 全部移出主线程（`MainActivity.loadChansAsync` / `ChannelsActivity.loadInfo` / `SettingsActivity` 的切模式·重读类别·规则导入导出全走线程，设置页用 `SelfCheck.Report.modeText` 不再主线程调 `Sh.status`）；`Sh.lastErr` 改 ThreadLocal、超时真杀进程；`ListenerService.syncActive()` 按 `activeNotifications` 重建列表（连接时/下拉刷新时）；常驻通知的隐藏规则不记命中不撤销；`RuleBackup.scan/isRisky` 导入前预检敏感规则；`RunningActivity` 强停系统包二次确认；`Snoozed.purge` 在设置页 onResume 调用；新增「全部应用」入口（`AllApps.kt`，404 个应用可搜索，点进类别页）；图标按钮 contentDescription + 48dp 触达区；单测 `test/`（JUnit4 + org.json）+ `.github/workflows/ci.yml`；release 缺签名不再回退 debug（`exportRelease` 直接报错）；`tools/get-shizuku-jars.sh` 固定 SHA-256。

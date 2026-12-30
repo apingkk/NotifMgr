@@ -2,6 +2,7 @@ package com.eta.notifmgr
 
 import android.content.Context
 import android.provider.Settings
+import com.eta.notifmgr.priv.Privilege
 
 /**
  * 一项检查。level：OK 全好 / WARN 能用但受限 / FAIL 用不了。
@@ -101,7 +102,7 @@ object SelfCheck {
             val comp = c.packageName + "/" + ListenerService::class.java.name
             val cmd = "abx2xml /data/system/notification_policy.xml /dev/stdout 2>/dev/null | " +
                 "grep -A2 'listener component=\"$comp\"' | grep -o 'types=\"[0-9]*\"' | head -1"
-            val s = Sh.run(c, cmd, 8000)
+            val s = Privilege.of(c).exec(cmd, 8000).out
             val n = Regex("types=\"(\\d+)\"").find(s)?.groupValues?.get(1)?.toIntOrNull()
             types = n
             if (n == null) {

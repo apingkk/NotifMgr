@@ -10,6 +10,7 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import com.eta.notifmgr.priv.Privilege
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -817,10 +818,10 @@ class RunningActivity : Activity() {
             return
         }
         Thread {
-            Sh.run(this, cmd, 8000)
-            val err = Sh.lastErr
+            val r = Privilege.of(this).exec(cmd, 8000)
+            val err = r.errOrEmpty()
             runOnUiThread {
-                toast(if (err.isEmpty()) okMsg else "执行失败：${err.take(80)}")
+                toast(if (r.ok) okMsg else "执行失败：${err.take(80)}")
                 loadNow(true)
             }
         }.start()

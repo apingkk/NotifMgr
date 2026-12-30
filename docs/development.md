@@ -140,7 +140,12 @@ src/com/eta/notifmgr/
   Actions.kt                 # 关闭 / 延时 / 隐藏 对话框
   Running.kt                 # 运行中应用数据读取
   Channels.kt                # 类别 & 应用信息
-  Sh.kt                      # 三种权限方式执行 shell
+  Sh.kt                      # 权限方式的配置与状态（mode / trySetMode / status）
+  priv/PrivShell.kt          # ExecResult + PrivShell 接口（exec / probe）
+  priv/NormalShell.kt        # 普通模式：exec 明确失败
+  priv/RootShell.kt          # su 子进程
+  priv/ShizukuShell.kt       # Shizuku 远程 newProcess
+  priv/Privilege.kt          # 工厂：按当前模式返回实现
   Hidden.kt                  # 隐藏规则
   Snoozed.kt                 # 延时规则
   Diag.kt                    # 操作日志

@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import com.eta.notifmgr.priv.Privilege
 
 /**
  * 「正在运行的应用」数据快照。
@@ -74,12 +75,13 @@ object Running {
             return d
         }
         val cmd = "dumpsys meminfo | /system/bin/grep -E '^(Total RAM| Free RAM| +GPU| Used RAM| Lost RAM| +ZRAM| +Tuning):'"
-        val out = Sh.run(c, cmd, 20000)
-        if (out.isEmpty()) {
-            d.err = "读取失败：${Sh.lastErr.ifEmpty { "没有输出" }}"
+        val res = Privilege.of(c).exec(cmd, 20000)
+        // 同上：grep 没命中某些进程时退出码非 0，但输出可用 → 只看输出
+        if (res.out.isEmpty()) {
+            d.err = "读取失败：${res.err.ifEmpty { "没有输出" }}"
             return d
         }
-        for (ln in out.lineSequence()) {
+        for (ln in res.out.lineSequence()) {
             val t = ln.trim()
             when {
                 t.startsWith("Total RAM:") -> nums(t).firstOrNull()?.let { d.totalKb = it }
@@ -225,10 +227,13 @@ echo '@@PSS'
             s.err = "当前是「普通（通知使用权）」模式。\n读取运行中的应用需要 Root 或 Shizuku 权限：\n设置 → 权限方式，切到 Root 或 Shizuku。"
             return s
         }
-        val out = Sh.run(c, SCRIPT, 12000)
+        val res = Privilege.of(c).exec(SCRIPT, 12000)
+        val out = res.out
+        // 注意：脚本最后一条 grep 命中不到文件时 su 会返回非 0，但输出是完整可用的
+        // （实测 Honor 上 su exit=2 且 @@LRU 正常）。所以这里只看有没有输出，退出码只用于报错文案。
         if (out.isEmpty()) {
             s.ok = false
-            s.err = "读取失败：${Sh.lastErr.ifEmpty { "没有输出（su/Shizuku 不可用？）" }}"
+            s.err = "读取失败：${res.err.ifEmpty { "没有输出（su/Shizuku 不可用？）" }}"
             return s
         }
 
