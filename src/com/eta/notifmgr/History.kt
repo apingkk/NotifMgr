@@ -132,7 +132,13 @@ object History {
         }
         // 本应用自己的通知不进历史（老版本有点漏网：聚合通知 / 保活通知被 syncActive 记进来过）
         val me = c.packageName
-        groups.removeAll { it.pkg == me }
+        if (groups.removeAll { it.pkg == me }) {
+            // 删掉的是脏数据，落盘一次，免得下次启动又从文件里读回来
+            appCtx = c.applicationContext
+            dirty = true
+            io.removeCallbacks(saveTask)
+            io.postDelayed(saveTask, 500L)
+        }
         groups.sortByDescending { it.lastTs }
         while (groups.size > MAX_GROUPS) groups.removeAt(groups.size - 1)
         cache = groups
@@ -257,6 +263,7 @@ object History {
     /** 收到通知时记一笔（归组见类注释；同文本只更新时间，不重复记） */
     @Synchronized
     fun record(c: Context, it: ListenerService.Item) {
+        if (it.pkg == c.packageName) return   // 本应用自己的通知永远不进历史（兜底，防别的路径漏进来）
         appCtx = c.applicationContext
         val groups = load(c)
         val nk = slotKey(it.key)

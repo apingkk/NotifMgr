@@ -85,6 +85,10 @@ class ListenerService : NotificationListenerService() {
                 val n = sbn.notification
                 val ch = n.channelId
                 val pkg = sbn.packageName
+                // 本应用自己的聚合 / 保活通知不算「正在显示的通告」，也不进历史
+                if (pkg == s.packageName && (ch == Capture.CHANNEL || ch == KeepService.CHANNEL_IDLE)) continue
+                // 被收纳（snooze）的还在 activeNotifications 里，但它不在通知栏，别算进列表
+                if (Capture.isHeld(sbn.key)) continue
                 if (ch != null) Hidden.remember(s, pkg, ch)
                 // 隐藏规则：常驻通知系统会拒绝撤销 → 跳过（不记命中、不反复尝试）
                 if (ch != null && Hidden.contains(s, pkg, ch)) {
