@@ -55,8 +55,6 @@ class MainActivity : Activity() {
     private var footer: TextView? = null
     private var counter = 0
     private var lastSig = "?"
-    private var lastRebindAt = 0L
-    private var rebindBusy = false
     private var chans: Map<String, Pair<Boolean?, List<Chan>>> = emptyMap()
     /** 当前主题指纹，用来发现配色被改了 */
     private var themeKey0 = ""
@@ -128,10 +126,10 @@ class MainActivity : Activity() {
             setPadding(p, dp(2), p, dp(8))
             setOnClickListener {
                 // 未连接时点一下 = 请求系统重新绑定监听器；已连接 = 去系统通知使用权页
-                if (granted() && !ListenerService.connected) {
+                if (Foreground.granted(this@MainActivity) && !ListenerService.connected) {
                     val m = Sh.mode(this@MainActivity)
                     if (m == Mode.ROOT || m == Mode.SHIZUKU) {
-                        tryRebind(force = true)
+                        Foreground.rebind(this@MainActivity, force = true)
                         toast("正在重新连接监听器…")
                     } else {
                         toast("普通模式无法自动重连，请到系统「通知使用权」里把本应用关一次再开")
@@ -318,75 +316,17 @@ class MainActivity : Activity() {
         if (themeKey0 != Theme.key(this)) { recreate(); return }
         try { Shizuku.addRequestPermissionResultListener(permListener) } catch (_: Throwable) {}
         loadChansAsync(force = false)
-        // 回到前台时用系统的 activeNotifications 重建一次列表（断连期间的增删都对齐）
-        if (granted() && ListenerService.connected) ListenerService.syncActive()
         forceRefresh()
-        // 系统（尤其 Honor 的夜间清理）杀掉进程后监听器不会自动重连：
-        // 回到前台时主动请求系统重新绑定
-        if (granted() && !ListenerService.connected) tryRebind(force = true)
         handler.removeCallbacks(tick)
         handler.post(tick)
-        autoCheckUpdate()
-        // 保活：后台常驻服务（开关在 设置 → 权限与后台 / 引导页里）
-        if (Keep.alive(this)) KeepService.start(this)
-    }
-
-    /** 自动检查更新：后台线程，24h 最多一次；发现新版弹一次对话框（关掉开关 or 跳过此版本就不再提示） */
-    private fun autoCheckUpdate() {
-        if (!Update.shouldAutoCheck(this)) return
-        val app = applicationContext
-        Thread {
-            val r = Update.check(app)
-            if (!r.ok) return@Thread        // 自动检查失败不打扰（离线/被墙都静默）
-            Update.markChecked(app)
-            if (r.hasNew && r.info != null) {
-                runOnUiThread { if (!isFinishing) showUpdateDialog(r.info!!, c, auto = true) }
-            }
-        }.start()
+        // 公共前台风控：保活、监听器对齐/重绑、自动检查更新（见 Foreground）
+        Foreground.onResume(this)
     }
 
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(tick)
         try { Shizuku.removeRequestPermissionResultListener(permListener) } catch (_: Throwable) {}
-    }
-
-    /**
-     * 监听器掉线后让它重新连上。
-     *
-     * 背景：AOSP 会记住绑定关系并在进程重启后自动重连，但 Honor 的夜间清理（PowerGenie 睡眠清理）
-     * 会把进程连同绑定一起清掉；此时 `requestRebind()` 走的是 ManagedServices.setComponentState()，
-     * 发现该监听器本来就不在「snoozed」表里就直接 return，等于没做事（AOSP 16 实测）。
-     * 真正有效的是让系统重新走一遍 enable 流程：`cmd notification allow_listener <组件>`，
-     * 这一步需要 shell(2000) 或 root(0)，所以只有 Root / Shizuku 模式能做；普通模式只能提示用户去系统设置里重开一次。
-     *
-     * 节流：非强制时 8 秒最多一次；root/shizuku 的 su 调用放到后台线程。
-     */
-    private fun tryRebind(force: Boolean = false): Boolean {
-        val now = System.currentTimeMillis()
-        if (!force && now - lastRebindAt < 8000) return false
-        if (rebindBusy) return false
-        lastRebindAt = now
-        // 1) 标准 API：系统把监听器 snooze 掉的情况下有效，先试一下（便宜）
-        try {
-            NotificationListenerService.requestRebind(ComponentName(this, ListenerService::class.java))
-        } catch (_: Throwable) {}
-        // 2) Root / Shizuku：用 shell 语义的 allow_listener 重新触发绑定（实测有效）
-        val m = Sh.mode(this)
-        if (m == Mode.ROOT || m == Mode.SHIZUKU) {
-            rebindBusy = true
-            val comp = ComponentName(this, ListenerService::class.java).flattenToString()
-            Diag.d(this, "rebind requested force=$force mode=${m.key}")
-            Thread {
-                val r = Privilege.of(this).exec("cmd notification allow_listener $comp", 8000)
-                Diag.d(this, "rebind result err=${r.errOrEmpty().ifEmpty { "ok" }} connected=${ListenerService.connected}")
-                runOnUiThread {
-                    rebindBusy = false
-                    forceRefresh()
-                }
-            }.start()
-        }
-        return true
     }
 
     /** 后台读类别（ChanStore 会跑 shell，绝不能在主线程调）；读完回主线程刷新 */
@@ -410,20 +350,15 @@ class MainActivity : Activity() {
         outState.putString(KEY_QUERY, query)
     }
 
-    private fun granted(): Boolean {
-        val s = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
-        return s.contains(packageName)
-    }
-
     private fun forceRefresh() { lastSig = "?"; refresh() }
 
     private fun refresh() {
-        val g = granted()
+        val g = Foreground.granted(this)
         val conn = ListenerService.connected
         if (g && !conn) {
             // 监听器掉线（进程被杀 / 系统解绑）时，每秒 tick 里节流地尝试重连
-            tryRebind(force = false)
-            tvStatus.text = if (rebindBusy) "监听器未连接 · 正在重新连接…"
+            Foreground.rebind(this, force = false)
+            tvStatus.text = if (Foreground.isRebinding()) "监听器未连接 · 正在重新连接…"
                 else "监听器未连接 · 点这里重连（长按打开系统设置）"
         } else {
             tvStatus.text = when {
@@ -601,7 +536,7 @@ class MainActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             },
             MenuEntry(R.drawable.ic_menu_link, "重绑监听器") {
-                val ok = tryRebind(force = true)
+                val ok = Foreground.rebind(this, force = true)
                 toast(if (ok) "正在重新连接监听器…" else "请求失败，去系统通知使用权页开关一次")
                 forceRefresh()
             },

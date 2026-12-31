@@ -154,6 +154,9 @@ class HistoryActivity : Activity() {
         refresh()
         handler.removeCallbacks(tick)
         handler.post(tick)
+        // 公共前台风控：保活、监听器对齐/重绑、自动检查更新（见 Foreground）
+        // 启动页是消息页，这些必须在这里也跑一遍，否则一晚上后打开 App 不会自动重连
+        Foreground.onResume(this)
     }
 
     override fun onPause() {
