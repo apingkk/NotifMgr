@@ -143,6 +143,7 @@ class SettingsActivity : Activity() {
         group("接管通知", "capture") { sectionCapture() }
         group("常用操作", "ops") { sectionOps(cur) }
         group("系统设置", "sys") { sectionSys() }
+        group("权限与后台", "perm") { sectionPerm() }
         group("外观", "look") { sectionAppearance() }
         group("关于", "about") { sectionAbout() }
         group("工作原理与限制", "howto") { sectionHowto() }
@@ -623,6 +624,98 @@ class SettingsActivity : Activity() {
         box.addView(divider())
         box.addView(actionRow("导出诊断日志", "不含通知正文") { exportLog() })
         content.addView(box, lp().apply { topMargin = dp(8) })
+    }
+
+    /** 权限与后台：通知使用权 / 通知权限 / 电池优化 / 自启动 / 后台常驻 / 引导页入口 */
+    private fun sectionPerm() {
+        val box = card(c, c.surfaceContainerLow, 20, 0)
+
+        box.addView(actionRow("权限引导",
+            "4 项设置一页看完，一项一项带你开") {
+            startActivity(Intent(this@SettingsActivity, OnboardActivity::class.java))
+        })
+        box.addView(divider())
+        box.addView(actionRow("通知使用权",
+            if (listenerGranted()) "已开启" else "未开启 · 收不到通知") {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        })
+        box.addView(divider())
+        box.addView(actionRow("应用通知权限",
+            if (postGranted()) "已授权" else "未授权 · 聚合通知发不出来") {
+            if (postGranted()) {
+                try {
+                    startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                } catch (_: Throwable) { }
+            } else if (android.os.Build.VERSION.SDK_INT >= 33) {
+                requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 3002)
+            }
+        })
+        box.addView(divider())
+        box.addView(actionRow("电池优化白名单",
+            if (ignoringBattery()) "已加入" else "未加入 · 后台容易被清") {
+            if (ignoringBattery()) {
+                try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Throwable) { }
+            } else {
+                try {
+                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                        .setData(Uri.parse("package:$packageName")))
+                } catch (t: Throwable) {
+                    try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                    catch (_: Throwable) { toast("打不开电池优化设置：$t") }
+                }
+            }
+        })
+        box.addView(divider())
+        box.addView(actionRow("自启动 / 后台运行", "系统不给查，点开自己确认（Honor 应用启动管理）") {
+            openStartupManager()
+        })
+        box.addView(divider())
+        box.addView(switchRow("后台常驻（前台服务）",
+            "通知栏常驻一条，保持进程不被清；划掉任务卡也会自己回来",
+            Keep.alive(this)) {
+            Keep.setAlive(this, !Keep.alive(this))
+            if (Keep.alive(this)) KeepService.start(this) else KeepService.stop(this)
+            forceRefresh()
+        })
+        content.addView(box, lp().apply { topMargin = dp(8) })
+    }
+
+    private fun listenerGranted(): Boolean {
+        val s = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
+        return s.contains(packageName)
+    }
+
+    private fun postGranted(): Boolean =
+        if (android.os.Build.VERSION.SDK_INT >= 33)
+            checkSelfPermission("android.permission.POST_NOTIFICATIONS") ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        else true
+
+    private fun ignoringBattery(): Boolean {
+        val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
+        return pm.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    /** Honor 的「应用启动管理」；找不到退到应用详情页 */
+    private fun openStartupManager() {
+        val tries = listOf(
+            Intent().setComponent(android.content.ComponentName(
+                "com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity")),
+            Intent("hihonor.intent.action.HSM_STARTUPAPP_MANAGER"),
+            Intent().setComponent(android.content.ComponentName(
+                "com.hihonor.systemmanager", "com.hihonor.systemmanager.appcontrol.activity.StartupAppControlActivity")),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(Uri.parse("package:$packageName"))
+        )
+        for (i in tries) {
+            try { startActivity(i); return } catch (_: Throwable) { }
+        }
+        toast("打不开启动管理页，请到 设置 → 应用 → 应用启动管理 里手动改")
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 3002) forceRefresh()
     }
 
     private fun sectionSys() {

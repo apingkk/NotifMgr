@@ -25,7 +25,7 @@ object Capture {
     private const val KEY_ALLOW = "capture_allow"
     private const val KEY_COUNT = "capture_count"
     const val CHANNEL = "capture_agg"
-    private const val NID = 0x4350
+    const val NID = 0x4350
 
     private val main = Handler(Looper.getMainLooper())
     private var lastPost = 0L
@@ -45,6 +45,7 @@ object Capture {
         } else {
             cancel(c)
         }
+        KeepService.refresh(c)
     }
 
     // ---------------- 白名单 ----------------
@@ -165,40 +166,45 @@ object Capture {
         post(app)
     }
 
+    /** 聚合通知的内容（前台服务 KeepService 也用它） */
+    fun buildNotification(c: Context): Notification {
+        ensureChannel(c)
+        val list = History.all(c)
+        val total = capturedCount(c)
+        val recent = list.take(5)
+        val title = if (total > 0) "已收 $total 条通知" else "接管中 · 暂无新通知"
+
+        val b = Notification.Builder(c, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_notification_clear_all)
+            .setContentTitle(title)
+            .setContentText(recent.joinToString(" · ") { g ->
+                "${AppMeta.label(c.packageManager, g.pkg)}"
+            }.ifEmpty { "点开查看历史通知" })
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setContentIntent(openHistory(c))
+
+        if (recent.isNotEmpty()) {
+            val st = Notification.InboxStyle().setBigContentTitle(title)
+            recent.forEach { g ->
+                val app = AppMeta.label(c.packageManager, g.pkg)
+                val t = g.title.ifEmpty { g.latestText }.ifEmpty { "（无标题）" }
+                st.addLine("$app：$t")
+            }
+            b.setStyle(st)
+        }
+        return b.build()
+    }
+
     private fun post(c: Context) {
         if (!enabled(c)) return
         try {
-            ensureChannel(c)
-            val list = History.all(c)
-            val total = capturedCount(c)
-            val recent = list.take(5)
-
-            val b = Notification.Builder(c, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_notification_clear_all)
-                .setContentTitle(if (total > 0) "已收 $total 条通知" else "接管中 · 暂无新通知")
-                .setContentText(recent.joinToString(" · ") { g ->
-                    "${AppMeta.label(c.packageManager, g.pkg)}"
-                }.ifEmpty { "点开查看历史通知" })
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                .setShowWhen(false)
-                .setContentIntent(openHistory(c))
-
-            if (recent.isNotEmpty()) {
-                val st = Notification.InboxStyle()
-                    .setBigContentTitle(if (total > 0) "已收 $total 条通知" else "接管中 · 暂无新通知")
-                recent.forEach { g ->
-                    val app = AppMeta.label(c.packageManager, g.pkg)
-                    val title = g.title.ifEmpty { g.latestText }.ifEmpty { "（无标题）" }
-                    st.addLine("$app：$title")
-                }
-                b.setStyle(st)
-            }
-            nm(c).notify(NID, b.build())
+            nm(c).notify(NID, buildNotification(c))
         } catch (_: Throwable) { }
     }
 
-    private fun openHistory(c: Context): PendingIntent? {
+    fun openHistory(c: Context): PendingIntent? {
         val i = Intent(c, HistoryActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }

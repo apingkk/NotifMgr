@@ -180,6 +180,11 @@ class MainActivity : Activity() {
         loadChansAsync(force = false)
         refresh()
         if (Sh.mode(this) == null) chooseMode(first = true)
+        // 首次进首页：先给一遍权限引导（只用一次，之后可随时从设置里再进）
+        if (!getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("onboard_seen", false)) {
+            getSharedPreferences("cfg", MODE_PRIVATE).edit().putBoolean("onboard_seen", true).apply()
+            startActivity(Intent(this, OnboardActivity::class.java))
+        }
     }
 
     /** 首次启动选权限方式；以后在 设置 → 权限方式 里改 */
@@ -227,6 +232,8 @@ class MainActivity : Activity() {
         handler.removeCallbacks(tick)
         handler.post(tick)
         autoCheckUpdate()
+        // 保活：后台常驻服务（开关在 设置 → 权限与后台 / 引导页里）
+        if (Keep.alive(this)) KeepService.start(this)
     }
 
     /** 自动检查更新：后台线程，24h 最多一次；发现新版弹一次对话框（关掉开关 or 跳过此版本就不再提示） */
@@ -447,6 +454,7 @@ class MainActivity : Activity() {
                 forceRefresh()
             },
             MenuEntry(R.drawable.ic_menu_battery, "电池优化") { requestIgnoreBatteryOpt() },
+            MenuEntry(R.drawable.ic_menu_help, "权限引导") { startActivity(Intent(this, OnboardActivity::class.java)) },
             // 数据与帮助
             MenuEntry(R.drawable.ic_menu_tune, "全部应用", group = "数据与帮助") { showAllApps(c, chans) },
             MenuEntry(R.drawable.ic_menu_search, "按包名查看") {
