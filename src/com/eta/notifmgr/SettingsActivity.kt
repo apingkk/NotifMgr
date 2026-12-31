@@ -24,7 +24,7 @@ import rikka.shizuku.Shizuku
 
 /**
  * 设置页（摘要优先、详情折叠）：
- * 当前状态 → 权限方式 → 规则 → 常用操作 → 系统设置 → 外观 → 关于 → 工作原理与限制
+ * 当前状态 → 权限方式 → 规则 → 常用操作 → 权限与后台 → 接管通知 → 外观 → 关于 → 工作原理与限制
  */
 class SettingsActivity : Activity() {
     private lateinit var c: M3
@@ -38,6 +38,8 @@ class SettingsActivity : Activity() {
 
     /** 折叠起来的分组 key（默认收起：规则 / 工作原理） */
     private val collapsed = mutableSetOf("rules", "howto")
+    /** 上一次指标网格内容的指纹（判断要不要做入场动画） */
+    private var lastTileKey = ""
     /** 自检详情 / 权限说明 是否展开 */
     private var selfCheckOpen = false
     private var permHelpOpen = false
@@ -142,7 +144,6 @@ class SettingsActivity : Activity() {
         group("规则", "rules") { sectionRules() }
         group("接管通知", "capture") { sectionCapture() }
         group("常用操作", "ops") { sectionOps(cur) }
-        group("系统设置", "sys") { sectionSys() }
         group("权限与后台", "perm") { sectionPerm() }
         group("外观", "look") { sectionAppearance() }
         group("关于", "about") { sectionAbout() }
@@ -185,14 +186,44 @@ class SettingsActivity : Activity() {
         box.addView(titleRow)
 
         if (r != null) {
-            val lines = ArrayList<String>()
-            lines.add("${r.mode?.short ?: "未选权限"} 模式 · ${if (r.connected) "已连接" else "未连接"}")
-            if (r.apps > 0) lines.add("${r.apps} 个应用 / ${r.channels} 个类别")
-            lines.add(if (r.types != null) "接收类型：${r.types}（${SelfCheck.describe(r.types)}）"
-            else "接收类型：未读取（需 Root / Shizuku）")
-            lines.add("隐藏规则 ${r.hidden} · 延时规则 ${r.snooze}")
-            lines.forEach { ln ->
-                box.addView(text(ln, c.onSurfaceVariant, 13f).apply { setPadding(0, dp(4), 0, 0) })
+            // 指标网格（2 列）：标签小字 + 值加粗；数据变了才做入场动画，刷新不闪
+            val tiles = listOf(
+                "权限方式" to (r.mode?.short ?: "未选") + (if (r.mode != null) " 模式" else ""),
+                "连接状态" to (if (r.connected) "已连接" else "未连接"),
+                "应用 / 类别" to (if (r.apps > 0) "${r.apps} / ${r.channels}" else "—"),
+                "接收类型" to (r.types?.toString() ?: "未读取"),
+                "隐藏规则" to "${r.hidden}",
+                "延时规则" to "${r.snooze}"
+            )
+            val tileKey = tiles.joinToString("|") { it.second } + "|" + c.isDark
+            val animate = tileKey != lastTileKey
+            lastTileKey = tileKey
+            var idx = 0
+            tiles.chunked(2).forEach { pair ->
+                val rowLl = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                pair.forEachIndexed { i, (label, value) ->
+                    val tile = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(12), dp(10), dp(12), dp(10))
+                        background = rounded(this@SettingsActivity,
+                            tint(c.surfaceContainerLowest, if (c.isDark) 0.55f else 0.75f), 12)
+                    }
+                    tile.addView(text(label, c.onSurfaceVariant, 11.5f))
+                    tile.addView(text(value, c.onSurface, 15f, true).apply { setPadding(0, dp(2), 0, 0) })
+                    if (animate) {
+                        tile.alpha = 0f
+                        tile.translationY = dp(8).toFloat()
+                        tile.animate().alpha(1f).translationY(0f)
+                            .setStartDelay(idx * 45L).setDuration(240).start()
+                    }
+                    idx++
+                    rowLl.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (i > 0) marginStart = dp(8)
+                    })
+                }
+                if (pair.size == 1) rowLl.addView(View(this),
+                    LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(8) })
+                box.addView(rowLl, lp().apply { topMargin = dp(8) })
             }
         }
 
@@ -600,7 +631,7 @@ class SettingsActivity : Activity() {
         }.start()
     }
 
-    // ---------------- 常用操作 / 系统设置 / 外观 / 关于 ----------------
+    // ---------------- 常用操作 / 权限与后台 / 外观 / 关于 ----------------
 
     private fun sectionOps(cur: Mode?) {
         val box = card(c, c.surfaceContainerLow, 20, 0)
@@ -626,50 +657,20 @@ class SettingsActivity : Activity() {
         content.addView(box, lp().apply { topMargin = dp(8) })
     }
 
-    /** 权限与后台：通知使用权 / 通知权限 / 电池优化 / 自启动 / 后台常驻 / 引导页入口 */
+    /** 权限与后台：权限引导入口 + 4 项权限（来自 Perms 唯一数据源）+ 后台常驻开关 */
     private fun sectionPerm() {
         val box = card(c, c.surfaceContainerLow, 20, 0)
+        val perms = Perms.items(this)
+        val need = perms.count { it.ok == false }
 
         box.addView(actionRow("权限引导",
-            "4 项设置一页看完，一项一项带你开") {
+            if (need == 0) "4 项都已就绪，点开可再走一遍" else "还有 $need 项没设，一页带你逐项开") {
             startActivity(Intent(this@SettingsActivity, OnboardActivity::class.java))
         })
-        box.addView(divider())
-        box.addView(actionRow("通知使用权",
-            if (listenerGranted()) "已开启" else "未开启 · 收不到通知") {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        })
-        box.addView(divider())
-        box.addView(actionRow("应用通知权限",
-            if (postGranted()) "已授权" else "未授权 · 聚合通知发不出来") {
-            if (postGranted()) {
-                try {
-                    startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-                } catch (_: Throwable) { }
-            } else if (android.os.Build.VERSION.SDK_INT >= 33) {
-                requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 3002)
-            }
-        })
-        box.addView(divider())
-        box.addView(actionRow("电池优化白名单",
-            if (ignoringBattery()) "已加入" else "未加入 · 后台容易被清") {
-            if (ignoringBattery()) {
-                try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Throwable) { }
-            } else {
-                try {
-                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-                        .setData(Uri.parse("package:$packageName")))
-                } catch (t: Throwable) {
-                    try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-                    catch (_: Throwable) { toast("打不开电池优化设置：$t") }
-                }
-            }
-        })
-        box.addView(divider())
-        box.addView(actionRow("自启动 / 后台运行", "系统不给查，点开自己确认（Honor 应用启动管理）") {
-            openStartupManager()
-        })
+        perms.forEach { it ->
+            box.addView(divider())
+            box.addView(actionRow(it.title, Perms.subText(it)) { it.run(this@SettingsActivity) })
+        }
         box.addView(divider())
         box.addView(switchRow("后台常驻（前台服务）",
             "通知栏常驻一条，保持进程不被清；划掉任务卡也会自己回来",
@@ -677,60 +678,6 @@ class SettingsActivity : Activity() {
             Keep.setAlive(this, !Keep.alive(this))
             if (Keep.alive(this)) KeepService.start(this) else KeepService.stop(this)
             forceRefresh()
-        })
-        content.addView(box, lp().apply { topMargin = dp(8) })
-    }
-
-    private fun listenerGranted(): Boolean {
-        val s = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
-        return s.contains(packageName)
-    }
-
-    private fun postGranted(): Boolean =
-        if (android.os.Build.VERSION.SDK_INT >= 33)
-            checkSelfPermission("android.permission.POST_NOTIFICATIONS") ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-        else true
-
-    private fun ignoringBattery(): Boolean {
-        val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
-        return pm.isIgnoringBatteryOptimizations(packageName)
-    }
-
-    /** Honor 的「应用启动管理」；找不到退到应用详情页 */
-    private fun openStartupManager() {
-        val tries = listOf(
-            Intent().setComponent(android.content.ComponentName(
-                "com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity")),
-            Intent("hihonor.intent.action.HSM_STARTUPAPP_MANAGER"),
-            Intent().setComponent(android.content.ComponentName(
-                "com.hihonor.systemmanager", "com.hihonor.systemmanager.appcontrol.activity.StartupAppControlActivity")),
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(Uri.parse("package:$packageName"))
-        )
-        for (i in tries) {
-            try { startActivity(i); return } catch (_: Throwable) { }
-        }
-        toast("打不开启动管理页，请到 设置 → 应用 → 应用启动管理 里手动改")
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 3002) forceRefresh()
-    }
-
-    private fun sectionSys() {
-        val box = card(c, c.surfaceContainerLow, 20, 0)
-        box.addView(actionRow("通知使用权", "系统里的通知使用权开关列表") {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        })
-        box.addView(divider())
-        box.addView(actionRow("本应用通知设置", "系统里本应用的通知开关") {
-            try {
-                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-            } catch (t: Throwable) {
-                toast("打不开系统设置：${t.message ?: t}")
-            }
         })
         content.addView(box, lp().apply { topMargin = dp(8) })
     }
