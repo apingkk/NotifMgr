@@ -35,8 +35,6 @@ class HistoryActivity : Activity() {
     private lateinit var filterRow: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var newBar: TextView
-    /** 有展开的组时暂停自动刷新，免得正在看的内容被重建、点错条目 */
-    private var paused = false
     private var themeKey0 = ""
     private var navHider: NavHider? = null
     private var lastSig = ""
@@ -49,7 +47,8 @@ class HistoryActivity : Activity() {
     private val tick = object : Runnable {
         override fun run() {
             val changed = History.stamp() != builtStamp
-            if (changed && (paused || expanded.isNotEmpty())) {
+            // 有展开的组时暂停自动刷新，免得正在看的内容被重建、点错条目
+            if (changed && expanded.isNotEmpty()) {
                 // 正在展开看内容 → 不重建列表，只提示有新记录
                 if (newBar.visibility != View.VISIBLE) {
                     newBar.visibility = View.VISIBLE
@@ -228,8 +227,6 @@ class HistoryActivity : Activity() {
         builtStamp = History.stamp()
         if (::newBar.isInitialized) newBar.visibility = View.GONE
         val keepY = scroll.scrollY
-        paused = false
-        if (expanded.isNotEmpty()) paused = true
 
         val now = System.currentTimeMillis()
         val all = History.all(this)
