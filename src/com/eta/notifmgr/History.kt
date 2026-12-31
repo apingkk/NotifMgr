@@ -10,17 +10,24 @@ import java.io.File
 /** 同一条通知来的一次内容（文本会变：思考中 → 生成回答中 …） */
 data class HistEntry(val text: String, val ts: Long, val imp: Int)
 
-/** 一条通知：按 包名 + 渠道 + 标题 归组；列表里只显示一个条目，点开看折叠的历史 */
+/**
+ * 一条通知：按「应用 + 通知槽位（StatusBarNotification.key）+ 标题」归组。
+ *
+ * 用通知 key（而不是 渠道+标题）归组：同一个 App 用同一标题发多条通知（几个群都叫「新消息」）
+ * 会各自成组，不会混成一条；同一个槽位持续更新（进度通知）则始终是同一组。
+ * 旧数据没有 nkey，退回 包名+渠道+标题。
+ */
 data class HistGroup(
     val pkg: String,
     val channel: String?,
     val title: String,
-    val entries: List<HistEntry>   // 最新在前
+    val entries: List<HistEntry>,   // 最新在前
+    val nkey: String = ""           // StatusBarNotification.key；空 = 旧记录
 ) {
     val lastTs: Long get() = entries.firstOrNull()?.ts ?: 0L
     val latestText: String get() = entries.firstOrNull()?.text ?: ""
     val count: Int get() = entries.size
-    fun key(): String = "$pkg|${channel ?: ""}|$title"
+    fun key(): String = if (nkey.isNotEmpty()) "$pkg|$nkey|$title" else "$pkg|${channel ?: ""}|$title"
 }
 
 /**
@@ -46,9 +53,23 @@ object History {
 
     private fun f(c: Context) = File(c.applicationContext.filesDir, FILE)
 
-    /** 组内清理：按时间倒序、同文本只留最新一次、截断到 MAX_ENTRIES */
-    private fun clean(entries: List<HistEntry>): List<HistEntry> =
-        entries.sortedByDescending { it.ts }.distinctBy { it.text }.take(MAX_ENTRIES)
+    /**
+     * 组内清理：按时间倒序，只合并「同文本且 60 秒内」的相邻记录（那是同一次更新的重复回调），
+     * 不同时间的同文本（如每小时一条「已完成」）保留 —— 否则时间线会被吃掉。
+     */
+    private fun clean(entries: List<HistEntry>): List<HistEntry> {
+        val sorted = entries.sortedByDescending { it.ts }
+        val out = ArrayList<HistEntry>(sorted.size)
+        for (e in sorted) {
+            val prev = out.lastOrNull()
+            if (prev != null && prev.text == e.text && kotlin.math.abs(prev.ts - e.ts) <= 60_000L) {
+                out[out.size - 1] = prev.copy(ts = maxOf(prev.ts, e.ts), imp = e.imp)
+            } else {
+                out.add(e)
+            }
+        }
+        return out.take(MAX_ENTRIES)
+    }
 
     private fun load(c: Context): MutableList<HistGroup> {
         cache?.let { return it }
@@ -62,6 +83,7 @@ object History {
                     val pkg = o.optString("pkg", "")
                     val ch = o.optString("channel", "").ifEmpty { null }
                     val title = o.optString("title", "")
+                    val nkey = o.optString("nkey", "")
                     val en = o.optJSONArray("entries")
                     if (en != null) {
                         val list = ArrayList<HistEntry>(en.length())
@@ -69,7 +91,7 @@ object History {
                             val e = en.optJSONObject(j) ?: continue
                             list.add(HistEntry(e.optString("text", ""), e.optLong("ts", 0L), e.optInt("imp", 0)))
                         }
-                        if (list.isNotEmpty()) groups.add(HistGroup(pkg, ch, title, clean(list)))
+                        if (list.isNotEmpty()) groups.add(HistGroup(pkg, ch, title, clean(list), nkey))
                     } else {
                         // 旧版扁平格式 {pkg,title,text,channel,imp,ts} → 归到同组里去
                         val e = HistEntry(o.optString("text", ""), o.optLong("ts", 0L), o.optInt("imp", 0))
@@ -79,12 +101,26 @@ object History {
                             val g = groups[idx]
                             groups[idx] = g.copy(entries = clean(g.entries + e))
                         } else {
-                            groups.add(HistGroup(pkg, ch, title, listOf(e)))
+                            groups.add(HistGroup(pkg, ch, title, listOf(e), nkey))
                         }
                     }
                 }
             }
         } catch (_: Throwable) { }
+        // 过渡期清理：旧记录（没有 nkey）如果有同包+同渠道+同标题的新记录，并进去
+        // （只并「有一边没 nkey」的；两边都有 nkey 说明是两条不同的通知，保持分开）
+        val legacyIdx = groups.indices.filter { groups[it].nkey.isEmpty() }
+        for (i in legacyIdx.reversed()) {
+            val g = groups[i]
+            val j = groups.indexOfFirst { o ->
+                o.nkey.isNotEmpty() && o.pkg == g.pkg && o.channel == g.channel && o.title == g.title
+            }
+            if (j >= 0) {
+                val o = groups[j]
+                groups[j] = o.copy(entries = clean(o.entries + g.entries))
+                groups.removeAt(i)
+            }
+        }
         groups.sortByDescending { it.lastTs }
         while (groups.size > MAX_GROUPS) groups.removeAt(groups.size - 1)
         cache = groups
@@ -101,13 +137,26 @@ object History {
     @Synchronized
     fun count(c: Context): Int = load(c).sumOf { it.count }
 
+    /** 通知槽位标识：StatusBarNotification.key 去掉 rank 与 uid，只保留 「id|tag」 */
+    private fun slotKey(sbnKey: String): String {
+        val p = sbnKey.split('|')
+        return if (p.size >= 5) "${p[2]}|${p[3]}" else sbnKey
+    }
+
     /** 收到通知时记一笔（归组见类注释；同文本只更新时间，不重复记） */
     @Synchronized
     fun record(c: Context, it: ListenerService.Item) {
         appCtx = c.applicationContext
         val groups = load(c)
-        val k = "${it.pkg}|${it.channel ?: ""}|${it.title}"
-        val idx = groups.indexOfFirst { it.key() == k }
+        val nk = slotKey(it.key)
+        val k = "${it.pkg}|${nk}|${it.title}"
+        var idx = groups.indexOfFirst { it.key() == k }
+        // 旧数据（没有 nkey）：同包+同渠道+同标题的老组认领这个槽位，避免新旧两条并存
+        if (idx < 0) {
+            idx = groups.indexOfFirst { g ->
+                g.nkey.isEmpty() && g.pkg == it.pkg && g.channel == it.channel && g.title == it.title
+            }
+        }
         val entry = HistEntry(it.text, it.ts, it.imp)
         if (idx >= 0) {
             val g = groups.removeAt(idx)
@@ -122,9 +171,9 @@ object History {
                     listOf(entry) + g.entries
                 }
             )
-            groups.add(0, HistGroup(g.pkg, g.channel, g.title, entries))
+            groups.add(0, HistGroup(g.pkg, g.channel, g.title, entries, if (g.nkey.isEmpty()) nk else g.nkey))
         } else {
-            groups.add(0, HistGroup(it.pkg, it.channel, it.title, listOf(entry)))
+            groups.add(0, HistGroup(it.pkg, it.channel, it.title, listOf(entry), nk))
         }
         while (groups.size > MAX_GROUPS) groups.removeAt(groups.size - 1)
         rev++
@@ -170,6 +219,7 @@ object History {
                     put("pkg", g.pkg)
                     put("channel", g.channel ?: "")
                     put("title", g.title)
+                    put("nkey", g.nkey)
                     put("entries", en)
                 })
             }

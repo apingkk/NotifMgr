@@ -32,6 +32,10 @@ class HistoryActivity : Activity() {
     private lateinit var c: M3
     private lateinit var content: LinearLayout
     private lateinit var filterRow: LinearLayout
+    private lateinit var scroll: ScrollView
+    private lateinit var newBar: TextView
+    /** 有展开的组时暂停自动刷新，免得正在看的内容被重建、点错条目 */
+    private var paused = false
     private var themeKey0 = ""
     private var lastSig = ""
     /** 0 全部 / 1 现在(10 分钟内) / 2 1-24 小时前 / 3 昨天 */
@@ -41,8 +45,22 @@ class HistoryActivity : Activity() {
     private val expanded = HashSet<String>()
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
-        override fun run() { refresh(); handler.postDelayed(this, 2000) }
+        override fun run() {
+            val changed = History.stamp() != builtStamp
+            if (changed && (paused || expanded.isNotEmpty())) {
+                // 正在展开看内容 → 不重建列表，只提示有新记录
+                if (newBar.visibility != View.VISIBLE) {
+                    newBar.visibility = View.VISIBLE
+                    newBar.text = "有新记录 · 点这里刷新"
+                }
+            } else {
+                refresh()
+            }
+            handler.postDelayed(this, 2000)
+        }
     }
+    /** 上一次真正建列表时的版本号 */
+    private var builtStamp = ""
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -71,12 +89,30 @@ class HistoryActivity : Activity() {
             addView(filterRow)
         }, lp())
 
+        // 有新记录提示条（展开查看时暂停自动刷新，点了才重建）
+        newBar = text("有新记录 · 点这里刷新", c.onPrimary, 12.5f, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            background = rounded(this@HistoryActivity, c.primary, 12)
+            isClickable = true
+            visibility = View.GONE
+            setOnClickListener {
+                visibility = View.GONE
+                expanded.clear()
+                forceRefresh()
+            }
+        }
+        root.addView(newBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            leftMargin = dp(16); rightMargin = dp(16); bottomMargin = dp(6)
+        })
+
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(2), dp(16), dp(28))
         }
-        root.addView(ScrollView(this).apply { addView(content) },
-            lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        scroll = ScrollView(this).apply { addView(content) }
+        root.addView(scroll, lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         setContentView(root)
         m3Window(c)
@@ -159,6 +195,11 @@ class HistoryActivity : Activity() {
         val sig = History.stamp() + "|" + c.isDark + "|" + filter + "|" + asc + "|" + expanded.hashCode()
         if (sig == lastSig) return
         lastSig = sig
+        builtStamp = History.stamp()
+        if (::newBar.isInitialized) newBar.visibility = View.GONE
+        val keepY = scroll.scrollY
+        paused = false
+        if (expanded.isNotEmpty()) paused = true
 
         val now = System.currentTimeMillis()
         val all = History.all(this)
@@ -174,11 +215,14 @@ class HistoryActivity : Activity() {
                 if (all.isEmpty()) "还没有历史记录。\n收到过的通知会记在这里（本机保存，最多 ${History.MAX_GROUPS} 条通知）。"
                 else "这个时间范围内没有记录。\n换个筛选项看看。",
                 c.onSurfaceVariant, 14f).apply { setPadding(0, dp(8), 0, 0) })
+            scroll.post { scroll.scrollTo(0, 0) }
             return
         }
         list.forEach { g ->
             content.addView(card(g, now), lp().apply { bottomMargin = dp(8) })
         }
+        // 重建后尽量回到原位置（不是展开/收起导致的跳动）
+        scroll.post { scroll.scrollTo(0, keepY.coerceAtMost(scroll.getChildAt(0)?.height ?: keepY)) }
     }
 
     /** 筛选命中：按这组最近一次的时间算 */
