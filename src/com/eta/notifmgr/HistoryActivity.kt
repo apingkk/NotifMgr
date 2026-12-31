@@ -144,9 +144,8 @@ class HistoryActivity : Activity() {
         m3Window(c)
         buildFilter()
         refresh()
-        // 首次安装：先选权限方式，再给一遍权限引导
-        if (Sh.mode(this) == null) pickMode()
-        onboardOnce()
+        // 首次安装：先选权限方式，选完再进权限引导（两个弹窗不能同时来）
+        if (Sh.mode(this) == null) pickMode { onboardOnce() } else onboardOnce()
     }
 
     override fun onResume() {
