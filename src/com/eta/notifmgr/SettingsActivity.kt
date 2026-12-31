@@ -153,7 +153,7 @@ class SettingsActivity : Activity() {
 
     private fun sectionStatus() {
         val r = report
-        val box = card(c, c.surfaceContainerHigh, 20, 16)
+        val box = card(c, c.surfaceContainerHigh, 20, 14)
 
         val levelColor = when (r?.level) {
             SelfCheck.OK -> TAG_GREEN
@@ -185,12 +185,12 @@ class SettingsActivity : Activity() {
         box.addView(titleRow)
 
         if (r != null) {
-            // 指标网格（2 列）：标签小字 + 值加粗；数据变了才做入场动画，刷新不闪
+            // 指标网格（3 列 × 2 行，紧凑）：标签小字 + 值加粗；数据变了才做入场动画，刷新不闪
             val tiles = listOf(
                 "权限方式" to (r.mode?.short ?: "未选") + (if (r.mode != null) " 模式" else ""),
                 "连接状态" to (if (r.connected) "已连接" else "未连接"),
-                "应用 / 类别" to (if (r.apps > 0) "${r.apps} / ${r.channels}" else "—"),
                 "接收类型" to (r.types?.toString() ?: "未读取"),
+                "应用 / 类别" to (if (r.apps > 0) "${r.apps} / ${r.channels}" else "—"),
                 "隐藏规则" to "${r.hidden}",
                 "延时规则" to "${r.snooze}"
             )
@@ -198,31 +198,33 @@ class SettingsActivity : Activity() {
             val animate = tileKey != lastTileKey
             lastTileKey = tileKey
             var idx = 0
-            tiles.chunked(2).forEach { pair ->
+            tiles.chunked(3).forEach { rowTiles ->
                 val rowLl = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                pair.forEachIndexed { i, (label, value) ->
+                rowTiles.forEachIndexed { i, (label, value) ->
                     val tile = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
-                        setPadding(dp(12), dp(10), dp(12), dp(10))
+                        setPadding(dp(10), dp(7), dp(10), dp(7))
                         background = rounded(this@SettingsActivity,
-                            tint(c.surfaceContainerLowest, if (c.isDark) 0.55f else 0.75f), 12)
+                            tint(c.surfaceContainerLowest, if (c.isDark) 0.55f else 0.75f), 11)
                     }
-                    tile.addView(text(label, c.onSurfaceVariant, 11.5f))
-                    tile.addView(text(value, c.onSurface, 15f, true).apply { setPadding(0, dp(2), 0, 0) })
+                    tile.addView(text(label, c.onSurfaceVariant, 10.5f))
+                    tile.addView(text(value, c.onSurface, 14f, true).apply { setPadding(0, dp(1), 0, 0) })
                     if (animate) {
                         tile.alpha = 0f
-                        tile.translationY = dp(8).toFloat()
+                        tile.translationY = dp(6).toFloat()
                         tile.animate().alpha(1f).translationY(0f)
-                            .setStartDelay(idx * 45L).setDuration(240).start()
+                            .setStartDelay(idx * 40L).setDuration(220).start()
                     }
                     idx++
                     rowLl.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        if (i > 0) marginStart = dp(8)
+                        if (i > 0) marginStart = dp(6)
                     })
                 }
-                if (pair.size == 1) rowLl.addView(View(this),
-                    LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(8) })
-                box.addView(rowLl, lp().apply { topMargin = dp(8) })
+                // 不足 3 个时补占位，保持列宽对齐
+                for (i in rowTiles.size until 3) {
+                    rowLl.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(6) })
+                }
+                box.addView(rowLl, lp().apply { topMargin = dp(6) })
             }
         }
 
