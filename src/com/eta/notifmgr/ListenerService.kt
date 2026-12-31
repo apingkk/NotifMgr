@@ -202,6 +202,8 @@ class ListenerService : NotificationListenerService() {
         dbg("HANDLE ${sbn.packageName} ${briefKey(sbn.key)} nnull=${sbn.notification == null}")
         if (sbn.notification == null) return
         val ch = sbn.notification.channelId
+        // 本应用自己的聚合常驻通知：不记历史、不上列表（否则接管模式下会被自己刷屏）
+        if (sbn.packageName == packageName && ch == Capture.CHANNEL) return
         if (ch != null) Hidden.remember(this, sbn.packageName, ch)
         // 规则：该包该渠道被标了【隐藏】→ 立刻撤销
         if (ch != null && Hidden.contains(this, sbn.packageName, ch)) {
@@ -235,7 +237,45 @@ class ListenerService : NotificationListenerService() {
                 return
             }
         }
-        put(sbn, impOf(sbn, rm))?.let { History.record(this, it) }
+        val item = put(sbn, impOf(sbn, rm))
+        item?.let { History.record(this, it) }
+
+        // 接管：记完历史后立刻从通知栏撤掉，用聚合常驻通知代替
+        if (item != null && Capture.shouldCapture(this, sbn.packageName, item.ongoing)) {
+            try {
+                cancelNotification(sbn.key)
+                Capture.noteCancel(sbn.packageName)
+                removeByKey(sbn.key)
+                dbg("CAPTURE ${sbn.packageName} ${briefKey(sbn.key)}")
+                Capture.update(this)
+            } catch (t: Throwable) { Log.w(TAG, "capture cancel failed", t) }
+        }
+    }
+
+    /**
+     * 开启接管时把通知栏里已经堆着的非持续通知也清掉一次（否则旧通知会一直留着）。
+     * 只清能撤销的：常驻 / 本应用的聚合通知 / 白名单不动。
+     */
+    fun sweepCapture() {
+        val s = instance ?: return
+        val cur = try { s.activeNotifications } catch (_: Throwable) { null } ?: return
+        var n = 0
+        for (sbn in cur) {
+            if (sbn == null || sbn.notification == null) continue
+            val ch = sbn.notification.channelId
+            if (sbn.packageName == packageName && ch == Capture.CHANNEL) continue
+            if (sbn.packageName == packageName) continue
+            val ongoing = (sbn.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
+            if (ongoing) continue
+            if (Capture.allow(s).contains(sbn.packageName)) continue
+            try {
+                s.cancelNotification(sbn.key)
+                removeByKey(sbn.key)
+                n++
+            } catch (_: Throwable) { }
+        }
+        if (n > 0) dbg("SWEEP cancelled=$n")
+        Capture.update(s)
     }
 
     override fun onListenerConnected() {
@@ -250,6 +290,7 @@ class ListenerService : NotificationListenerService() {
             // 连上时以系统通知栏为准重建列表：断连期间被移除的不会残留、新的会补回来
             val n = syncActive()
             dbg("SYNC active n=$n")
+            if (Capture.enabled(this)) Capture.update(this)
         } catch (t: Throwable) { Log.w(TAG, "getActiveNotifications failed", t) }
     }
 

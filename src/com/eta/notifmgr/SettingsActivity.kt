@@ -140,6 +140,7 @@ class SettingsActivity : Activity() {
         sectionStatus()
         group("权限方式", "mode") { sectionMode(cur) }
         group("规则", "rules") { sectionRules() }
+        group("接管通知", "capture") { sectionCapture() }
         group("常用操作", "ops") { sectionOps(cur) }
         group("系统设置", "sys") { sectionSys() }
         group("外观", "look") { sectionAppearance() }
@@ -337,6 +338,104 @@ class SettingsActivity : Activity() {
     }
 
     // ---------------- 规则（摘要 + 入口） ----------------
+
+    private fun sectionCapture() {
+        val on = Capture.enabled(this)
+        val allow = Capture.allow(this)
+        val box = card(c, c.surfaceContainerLow, 20, 0)
+        box.addView(switchRow(
+            "接管全部通知",
+            if (on) "通知到达后立刻收进「历史通知」，通知栏只留一条聚合常驻通知"
+            else "关闭时：通知正常留在通知栏，只记历史",
+            on
+        ) {
+            Capture.setEnabled(this, !on)
+            forceRefresh()
+            toast(if (!on) "已开启接管，通知栏会只留一条聚合通知" else "已关闭接管")
+        })
+        box.addView(divider())
+        box.addView(text(
+            "接管 = 收到 → 记历史 → 立刻撤销，用一条常驻通知汇总。\n" +
+                "· 常驻通知、本应用自己的通知不接管\n" +
+                "· 声音 / 振动 / 横幅已经发生了，撤销只能去掉通知栏里的残留\n" +
+                "· 锁屏和下拉里看到的是聚合通知，详情要点进历史通知",
+            c.onSurfaceVariant, 12f).apply { setPadding(dp(18), dp(10), dp(18), dp(12)) })
+        box.addView(divider())
+        box.addView(actionRow("接管白名单", if (allow.isEmpty()) "没有放行的应用（全部接管）" else "${allow.size} 个：${allow.joinToString("、").take(40)}") {
+            showAllowList()
+        })
+        content.addView(box, lp().apply { topMargin = dp(8) })
+    }
+
+    /** 白名单管理：列出已有包（点一下移除），底部可添加 */
+    private fun showAllowList() {
+        val dlg = android.app.Dialog(this)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(18), dp(22), dp(14))
+            background = glassBg(c, 24)
+        }
+        val title = text("接管白名单", c.onSurface, 17f, true)
+        box.addView(title)
+        box.addView(text("这些应用的通知不会被接管（照常留在通知栏）",
+            c.onSurfaceVariant, 12.5f).apply { setPadding(0, dp(4), 0, dp(10)) })
+
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply { addView(list) }
+        box.addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(240)))
+
+        fun rebuild() {
+            list.removeAllViews()
+            val allow = Capture.allow(this).sorted()
+            if (allow.isEmpty()) {
+                list.addView(text("还没有白名单。", c.onSurfaceVariant, 13.5f)
+                    .apply { setPadding(0, dp(8), 0, dp(8)) })
+            } else {
+                allow.forEach { pkg ->
+                    val row = text("$pkg  · 点移除", c.onSurface, 13.5f).apply {
+                        setPadding(dp(10), dp(10), dp(10), dp(10))
+                        isClickable = true
+                        background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
+                        setOnClickListener {
+                            Capture.removeAllow(this@SettingsActivity, pkg)
+                            rebuild()
+                            forceRefresh()
+                        }
+                    }
+                    list.addView(row)
+                }
+            }
+        }
+        rebuild()
+
+        val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+        btns.addView(text("添加包名", c.primary, 13.5f, true).apply {
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            isClickable = true
+            setOnClickListener {
+                inputDialog("添加包名", "如 com.tencent.mm", c) { pk ->
+                    val p = pk.trim()
+                    if (p.isNotEmpty()) {
+                        Capture.addAllow(this@SettingsActivity, p)
+                        rebuild()
+                        forceRefresh()
+                    }
+                }
+            }
+        })
+        btns.addView(text("关闭", c.onSurfaceVariant, 13.5f).apply {
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            isClickable = true
+            setOnClickListener { dlg.dismiss() }
+        })
+        box.addView(btns, lp().apply { topMargin = dp(6) })
+        dlg.setContentView(box)
+        dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        try { applyWindowBlur(dlg.window, 20) } catch (_: Throwable) { }
+        dlg.show()
+        dlg.window?.setLayout((resources.displayMetrics.widthPixels * 0.9f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
 
     private fun sectionRules() {
         val hidden = Hidden.all(this).size
