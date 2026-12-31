@@ -141,8 +141,16 @@ class SettingsActivity : Activity() {
 
         sectionStatus()
         group("权限与后台", "perm") { sectionPerm(cur) }
-        group("规则", "rules") { sectionRules() }
-        group("接管通知", "capture") { sectionCapture() }
+        // 两组都做「撤销」，所以标题 + 副标题写清各自管什么：规则按渠道、接管是全局
+        group("隐藏 / 延时规则", "rules",
+            "按 应用 + 渠道 生效 · 当前 ${Hidden.all(this).size} 隐藏 / ${Snoozed.all(this).size} 延时") {
+            sectionRules()
+        }
+        group("接管通知（全局）", "capture",
+            if (Capture.enabled(this)) "已开启 · 所有通知收进「消息」，通知栏只留一条聚合通知"
+            else "未开启 · 打开后所有通知一起接管") {
+            sectionCapture()
+        }
         group("常用操作", "ops") { sectionOps(cur) }
         group("外观", "look") { sectionAppearance() }
         group("关于", "about") { sectionAbout() }
@@ -282,7 +290,7 @@ class SettingsActivity : Activity() {
     }
 
     /** 可折叠分组：点标题行展开/收起；折叠状态存在 collapsed 里，refresh 之后仍然保留 */
-    private fun group(title: String, key: String, body: () -> Unit) {
+    private fun group(title: String, key: String, sub: String = "", body: () -> Unit) {
         val folded = collapsed.contains(key)
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -295,7 +303,15 @@ class SettingsActivity : Activity() {
                 refresh()
             }
         }
-        head.addView(text(title, c.onSurfaceVariant, 14f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(text(title, c.onSurfaceVariant, 14f, true))
+        if (sub.isNotEmpty()) {
+            col.addView(text(sub, c.onSurfaceVariant, 11.5f).apply {
+                setPadding(0, dp(2), dp(16), 0)
+                alpha = 0.78f
+            })
+        }
+        head.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         head.addView(text(if (folded) "▸" else "▾", c.onSurfaceVariant, 14f))
         content.addView(head)
         if (!folded) body()
