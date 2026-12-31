@@ -73,11 +73,13 @@ class HistoryActivity : Activity() {
         val n = History.count(this)
         if (n == 0) { toast("历史记录是空的"); return }
         confirmDialog("清空历史通知？",
-            "会删掉 $n 条历史记录。\n\n只会清空本机的历史记录，不影响正在通知栏里的通知，也不动隐藏 / 延时规则。",
+            "会删掉 $n 条历史记录。\n\n" +
+                "只会清空本机的历史记录，不影响正在通知栏里的通知，也不动隐藏 / 延时规则。\n\n" +
+                "提示：通知栏里还在的通知会在下次同步时被重新记进来；之后新到的通知也照常记录。",
             "清空", c) {
             History.clear(this)
             refresh()
-            toast("已清空 $n 条历史记录")
+            toast("已清空 $n 条；通知栏里还在的通知会重新记录")
         }
     }
 

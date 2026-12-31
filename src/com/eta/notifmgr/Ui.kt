@@ -185,7 +185,8 @@ fun Context.tag(label: String, base: Int, dark: Boolean): TextView {
 fun Context.roundIconBtn(c: M3, res: Int, onClick: (View) -> Unit): View =
     roundIconBtn(c, res, contentDescription = null, onClick = onClick)
 
-/** 圆形淡底图标按钮：视觉 40dp，触达区 48dp（无障碍最小建议值），带 contentDescription */
+/** 顶栏图标按钮：视觉 40dp，触达区 48dp（无障碍最小建议值），带 contentDescription。
+ *  透明背景、点击才有圆形涟漪 —— 不铺常显的圆底，融入顶栏（用户要求别抢眼）。 */
 fun Context.roundIconBtn(c: M3, res: Int, contentDescription: String?, onClick: (View) -> Unit): View {
     val touch = 48
     val iv = ImageView(this)
@@ -194,8 +195,8 @@ fun Context.roundIconBtn(c: M3, res: Int, contentDescription: String?, onClick: 
     iv.scaleType = ImageView.ScaleType.FIT_CENTER
     iv.setPadding(dp(12), dp(12), dp(12), dp(12))
     iv.layoutParams = LinearLayout.LayoutParams(dp(touch), dp(touch)).apply { marginEnd = dp(0) }
-    iv.background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.12f)),
-        rounded(this, c.surfaceContainerHigh, touch / 2), null)
+    iv.background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.10f)),
+        null, rounded(this, tint(c.onSurface, 0.12f), touch / 2))
     if (contentDescription != null) iv.contentDescription = contentDescription
     iv.setOnClickListener { onClick(it) }
     return iv
