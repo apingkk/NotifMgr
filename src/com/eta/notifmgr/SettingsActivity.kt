@@ -24,7 +24,7 @@ import rikka.shizuku.Shizuku
 
 /**
  * 设置页（摘要优先、详情折叠）：
- * 当前状态 → 权限方式 → 规则 → 常用操作 → 权限与后台 → 接管通知 → 外观 → 关于 → 工作原理与限制
+ * 当前状态 → 权限与后台（权限方式 + 4 项权限 + 后台常驻）→ 规则 → 接管通知 → 常用操作 → 外观 → 关于 → 工作原理与限制
  */
 class SettingsActivity : Activity() {
     private lateinit var c: M3
@@ -140,11 +140,10 @@ class SettingsActivity : Activity() {
         val cur = Sh.mode(this)
 
         sectionStatus()
-        group("权限方式", "mode") { sectionMode(cur) }
+        group("权限与后台", "perm") { sectionPerm(cur) }
         group("规则", "rules") { sectionRules() }
         group("接管通知", "capture") { sectionCapture() }
         group("常用操作", "ops") { sectionOps(cur) }
-        group("权限与后台", "perm") { sectionPerm() }
         group("外观", "look") { sectionAppearance() }
         group("关于", "about") { sectionAbout() }
         group("工作原理与限制", "howto") { sectionHowto() }
@@ -301,73 +300,6 @@ class SettingsActivity : Activity() {
     }
 
     // ---------------- 权限方式 ----------------
-
-    private fun sectionMode(cur: Mode?) {
-        val seg = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            background = rounded(this@SettingsActivity, c.surfaceContainerLow, 14)
-        }
-        Mode.values().forEach { m ->
-            val sel = cur == m
-            val cell = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(4), dp(8), dp(4), dp(8))
-                isClickable = true
-                background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)),
-                    if (sel) rounded(this@SettingsActivity, tint(c.primary, 0.12f), 11) else null, null)
-                setOnClickListener { select(m) }
-            }
-            cell.addView(text(m.short, if (sel) c.primary else c.onSurfaceVariant, 13.5f, sel)
-                .apply { gravity = Gravity.CENTER_HORIZONTAL })
-            seg.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(2); marginEnd = dp(2)
-            })
-        }
-        content.addView(seg, lp().apply { topMargin = dp(4) })
-
-        // 一行结论（失败才用红字）——状态文字来自后台自检结果，主线程不跑 su
-        val st = report?.modeText ?: ""
-        val ok = cur == Mode.NORMAL || st.startsWith("可用") || st.isEmpty()
-        val line = when (cur) {
-            Mode.NORMAL -> "普通模式：只能查看、撤销、延时通知"
-            Mode.ROOT -> if (ok) "Root 已授权，可读取通知总开关和类别。" else st.ifEmpty { "正在检查…" }
-            Mode.SHIZUKU -> if (ok) "Shizuku 已授权，可读取通知总开关和类别。" else st.ifEmpty { "正在检查…" }
-            null -> "还没选过权限方式"
-        }
-        val tvSt = text(line, if (ok) c.onSurfaceVariant else c.error, 13f)
-            .apply { setPadding(dp(6), dp(8), dp(6), 0) }
-        if (cur == Mode.SHIZUKU && Sh.shizukuAlive() && !Sh.shizukuGranted()) {
-            tvSt.setOnClickListener { Sh.requestShizukuPermission() }
-            tvSt.text = "未授权：点这里向 Shizuku 申请权限"
-        }
-        content.addView(tvSt)
-
-        // 权限说明（默认折叠）
-        content.addView(text(if (permHelpOpen) "收起权限说明 ▴" else "查看权限说明 ▾",
-            c.primary, 13f, true).apply {
-            setPadding(dp(6), dp(8), dp(6), 0)
-            isClickable = true
-            setOnClickListener { permHelpOpen = !permHelpOpen; refresh() }
-        })
-        if (permHelpOpen) {
-            content.addView(text(
-                "三种权限方式的差别\n" +
-                    "· 普通：只用通知使用权，能看通知、撤销、延时、隐藏；读不到通知总开关和类别全集。\n" +
-                    "· Shizuku：需安装并启动 Shizuku 并授权，可读取总开关、全部类别、运行中应用。\n" +
-                    "· Root：同 Shizuku，走 su。\n\n" +
-                    "接收类型（Android 13+ 的通知类型过滤）\n" +
-                    "位含义：对话=1、提醒=2、静默=4、常驻=8；3 = 对话+提醒，15 = 全部。\n" +
-                    "本应用声明 15；若系统实际是 3，静默通知与常驻（前台服务）通知可能收不到。\n" +
-                    "系统策略文件是 /data/system/notification_policy.xml。\n" +
-                    "可用 Root 改其中的 types 后重启，但不同 ROM 可能有校验或被系统重新生成，修改后请回来重新自检。",
-                c.onSurfaceVariant, 12f).apply {
-                setLineSpacing(0f, 1.15f)
-                setPadding(dp(6), dp(6), dp(6), 0)
-            })
-        }
-    }
 
     // ---------------- 规则（摘要 + 入口） ----------------
 
@@ -631,7 +563,7 @@ class SettingsActivity : Activity() {
         }.start()
     }
 
-    // ---------------- 常用操作 / 权限与后台 / 外观 / 关于 ----------------
+    // ---------------- 常用操作 / 外观 / 关于 ----------------
 
     private fun sectionOps(cur: Mode?) {
         val box = card(c, c.surfaceContainerLow, 20, 0)
@@ -657,21 +589,89 @@ class SettingsActivity : Activity() {
         content.addView(box, lp().apply { topMargin = dp(8) })
     }
 
-    /** 权限与后台：权限引导入口 + 4 项权限（来自 Perms 唯一数据源）+ 后台常驻开关 */
-    private fun sectionPerm() {
+    /** 权限与后台：权限方式 + 4 项权限（来自 Perms 唯一数据源）+ 后台常驻开关，全在一张卡里 */
+    private fun sectionPerm(cur: Mode?) {
         val box = card(c, c.surfaceContainerLow, 20, 0)
-        val perms = Perms.items(this)
-        val need = perms.count { it.ok == false }
 
-        box.addView(actionRow("权限引导",
-            if (need == 0) "4 项都已就绪，点开可再走一遍" else "还有 $need 项没设，一页带你逐项开") {
-            startActivity(Intent(this@SettingsActivity, OnboardActivity::class.java))
-        })
-        perms.forEach { it ->
-            box.addView(divider())
-            box.addView(actionRow(it.title, Perms.subText(it)) { it.run(this@SettingsActivity) })
+        // ---- 权限方式（分段选择器，之前单独一组，现在并进来） ----
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(10))
         }
+        top.addView(text("权限方式", c.onSurfaceVariant, 12.5f, true).apply { setPadding(dp(4), 0, 0, dp(8)) })
+        val seg = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = rounded(this@SettingsActivity, c.surfaceContainerHigh, 14)
+        }
+        Mode.values().forEach { m ->
+            val sel = cur == m
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+                isClickable = true
+                background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)),
+                    if (sel) rounded(this@SettingsActivity, tint(c.primary, 0.14f), 11) else null, null)
+                setOnClickListener { select(m) }
+            }
+            cell.addView(text(m.short, if (sel) c.primary else c.onSurfaceVariant, 13.5f, sel)
+                .apply { gravity = Gravity.CENTER_HORIZONTAL })
+            seg.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(2); marginEnd = dp(2)
+            })
+        }
+        top.addView(seg, lp())
+
+        // 一行结论（失败才用红字）——状态文字来自后台自检结果，主线程不跑 su
+        val st = report?.modeText ?: ""
+        val ok = cur == Mode.NORMAL || st.startsWith("可用") || st.isEmpty()
+        val line = when (cur) {
+            Mode.NORMAL -> "普通模式：只能查看、撤销、延时通知"
+            Mode.ROOT -> if (ok) "Root 已授权，可读取通知总开关和类别。" else st.ifEmpty { "正在检查…" }
+            Mode.SHIZUKU -> if (ok) "Shizuku 已授权，可读取通知总开关和类别。" else st.ifEmpty { "正在检查…" }
+            null -> "还没选过权限方式"
+        }
+        val tvSt = text(line, if (ok) c.onSurfaceVariant else c.error, 12.5f)
+            .apply { setPadding(dp(4), dp(8), dp(4), 0) }
+        if (cur == Mode.SHIZUKU && Sh.shizukuAlive() && !Sh.shizukuGranted()) {
+            tvSt.setOnClickListener { Sh.requestShizukuPermission() }
+            tvSt.text = "未授权：点这里向 Shizuku 申请权限"
+        }
+        top.addView(tvSt)
+
+        top.addView(text(if (permHelpOpen) "收起权限说明 ▴" else "查看权限说明 ▾",
+            c.primary, 13f, true).apply {
+            setPadding(dp(4), dp(8), dp(4), 0)
+            isClickable = true
+            setOnClickListener { permHelpOpen = !permHelpOpen; refresh() }
+        })
+        if (permHelpOpen) {
+            top.addView(text(
+                "三种权限方式的差别\n" +
+                    "· 普通：只用通知使用权，能看通知、撤销、延时、隐藏；读不到通知总开关和类别全集。\n" +
+                    "· Shizuku：需安装并启动 Shizuku 并授权，可读取总开关、全部类别、运行中应用。\n" +
+                    "· Root：同 Shizuku，走 su。\n\n" +
+                    "接收类型（Android 13+ 的通知类型过滤）\n" +
+                    "位含义：对话=1、提醒=2、静默=4、常驻=8；3 = 对话+提醒，15 = 全部。\n" +
+                    "本应用声明 15；若系统实际是 3，静默通知与常驻（前台服务）通知可能收不到。\n" +
+                    "系统策略文件是 /data/system/notification_policy.xml。\n" +
+                    "可用 Root 改其中的 types 后重启，但不同 ROM 可能有校验或被系统重新生成，修改后请回来重新自检。",
+                c.onSurfaceVariant, 12f).apply {
+                setLineSpacing(0f, 1.15f)
+                setPadding(dp(4), dp(6), dp(4), 0)
+            })
+        }
+        box.addView(top)
         box.addView(divider())
+
+        // ---- 4 项权限（唯一数据源 Perms；每项自带状态 + 直达动作） ----
+        Perms.items(this).forEach { p ->
+            box.addView(actionRow(p.title, Perms.subText(p)) { p.run(this@SettingsActivity) })
+            box.addView(divider())
+        }
+
+        // ---- 后台常驻开关 ----
         box.addView(switchRow("后台常驻（前台服务）",
             "通知栏常驻一条，保持进程不被清；划掉任务卡也会自己回来",
             Keep.alive(this)) {
