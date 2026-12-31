@@ -308,13 +308,32 @@ fun Context.card(c: M3, container: Int, radius: Int = 16, pad: Int = 16,
     return ll
 }
 
-fun Context.topBar(c: M3, title: String, onBack: (() -> Unit)? = null,
-                   actions: List<Pair<String, () -> Unit>> = emptyList()): LinearLayout {
+/** 顶栏图标按钮（右上角那一排）：图标 + 无障碍描述 + 点击 */
+class TopIcon(val res: Int, val desc: String, val onClick: () -> Unit)
+
+/**
+ * 通用顶栏：返回箭头（可选）+ 标题 + 图标按钮 / 小号文字按钮。
+ * - titles 用 20f（子页面）；主页面传 titleSize = 26f 与底部导航的页面标题对齐
+ * - icons 走 roundIconBtn（40dp 视觉 / 48dp 触达、透明底、点击涟漪），比纯文字按钮干净
+ * - sub 是标题下的一行小字（如「共 109 条 · 仅存本机」），需要动态更新就自己拿到 TextView
+ */
+fun Context.topBar(
+    c: M3,
+    title: String,
+    onBack: (() -> Unit)? = null,
+    actions: List<Pair<String, () -> Unit>> = emptyList(),
+    icons: List<TopIcon> = emptyList(),
+    sub: String? = null,
+    titleSize: Float = 20f
+): LinearLayout {
+    val wrap = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundColor(c.surface)
+    }
     val bar = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(8), dp(8), dp(8), dp(8))
-        setBackgroundColor(c.surface)
+        setPadding(dp(if (onBack != null) 8 else 18), dp(10), dp(6), dp(if (sub != null) 0 else 6))
     }
     if (onBack != null) {
         bar.addView(this.text("←", c.onSurface, 22f).apply {
@@ -325,21 +344,33 @@ fun Context.topBar(c: M3, title: String, onBack: (() -> Unit)? = null,
             setOnClickListener { onBack() }
         })
     }
-    bar.addView(this.text(title, c.onSurface, 20f, true).apply {
-        setPadding(dp(8), 0, 0, 0)
+    bar.addView(this.text(title, c.onSurface, titleSize, true).apply {
+        setPadding(if (onBack != null) dp(6) else 0, 0, 0, 0)
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
     }, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-    actions.forEach { (label, act) ->
-        bar.addView(this.text(label, c.onSurfaceVariant, 20f).apply {
-            setPadding(dp(12), dp(4), dp(12), dp(4))
-            isClickable = true
-            if (label == "⟳") contentDescription = "刷新"
-            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
-            setOnClickListener { act() }
-        })
+    icons.forEach { ic ->
+        bar.addView(roundIconBtn(c, ic.res, ic.desc) { ic.onClick() })
     }
-    return bar
+    actions.forEach { (label, act) ->
+        if (label == "⟳") {
+            bar.addView(roundIconBtn(c, R.drawable.ic_menu_refresh, "刷新") { act() })
+        } else {
+            bar.addView(this.text(label, c.primary, 14.5f, true).apply {
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                isClickable = true
+                background = RippleDrawable(ColorStateList.valueOf(tint(c.primary, 0.10f)), null, null)
+                setOnClickListener { act() }
+            })
+        }
+    }
+    wrap.addView(bar, lp())
+    if (sub != null) {
+        wrap.addView(this.text(sub, c.onSurfaceVariant, 12.5f).apply {
+            setPadding(dp(if (onBack != null) 8 else 18) + dp(0), 0, dp(18), dp(8))
+        }, lp())
+    }
+    return wrap
 }
 
 fun Context.m3Input(hint: String, c: M3): EditText {

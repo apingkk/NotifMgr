@@ -218,13 +218,17 @@ fun Context.pageHeader(c: M3, title: String, actions: List<Pair<String, () -> Un
     }
     row.addView(text(title, c.onSurface, 26f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     actions.forEach { (label, act) ->
-        row.addView(text(label, c.onSurfaceVariant, 20f).apply {
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            isClickable = true
-            if (label == "⟳") contentDescription = "刷新"
-            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
-            setOnClickListener { act() }
-        })
+        if (label == "⟳") {
+            // 刷新改成图标按钮（40dp 视觉 / 48dp 触达、透明底、点击涟漪）
+            row.addView(roundIconBtn(c, R.drawable.ic_menu_refresh, "刷新") { act() })
+        } else {
+            row.addView(text(label, c.primary, 14.5f, true).apply {
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                isClickable = true
+                background = RippleDrawable(ColorStateList.valueOf(tint(c.primary, 0.10f)), null, null)
+                setOnClickListener { act() }
+            })
+        }
     }
     return row
 }

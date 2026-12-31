@@ -33,7 +33,7 @@ class TrashActivity : Activity() {
             ins
         }
         root.addView(topBar(c, "回收站", onBack = { finish() },
-            actions = listOf("清空" to { askClear() })), lp())
+            icons = listOf(TopIcon(R.drawable.ic_menu_clear, "清空回收站") { askClear() })), lp())
 
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

@@ -36,6 +36,7 @@ class HistoryActivity : Activity() {
     private lateinit var filterRow: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var newBar: TextView
+    private lateinit var tvSub: TextView
     private var themeKey0 = ""
     private var navHider: NavHider? = null
     private var lastSig = ""
@@ -92,11 +93,20 @@ class HistoryActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
         header.statusBarPadding()
 
+        // 顶栏：标题 26f（与其它 tab 页一致）+ 右侧三个图标按钮（放回 / 回收站 / 清空）
         header.addView(topBar(c, "消息", onBack = null,
-            actions = listOf(
-                "放回" to { releasePending(manual = true) },
-                "回收站" to { startActivity(Intent(this@HistoryActivity, TrashActivity::class.java)) },
-                "清空" to { askClear() })), lp())
+            icons = listOf(
+                TopIcon(R.drawable.ic_menu_restore, "把收纳的通知放回") { releasePending(manual = true) },
+                TopIcon(R.drawable.ic_menu_trash, "回收站") {
+                    startActivity(Intent(this@HistoryActivity, TrashActivity::class.java))
+                },
+                TopIcon(R.drawable.ic_menu_clear, "清空历史通知") { askClear() }
+            ),
+            titleSize = 26f), lp())
+
+        // 标题下的副标题：条数 + 存储说明（数量会随刷新变，所以自己拿着 TextView）
+        tvSub = text("", c.onSurfaceVariant, 12.5f).apply { setPadding(dp(18), 0, dp(16), dp(8)) }
+        header.addView(tvSub, lp())
 
         // 时间筛选 + 排序（一行可横滑）
         filterRow = LinearLayout(this).apply {
@@ -126,6 +136,9 @@ class HistoryActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             leftMargin = dp(16); rightMargin = dp(16); bottomMargin = dp(6)
         })
+        // 顶栏底部一条细分隔线：内容滚到顶栏下面时有明确边界
+        header.addView(View(this).apply { setBackgroundColor(tint(c.outlineVariant, 0.45f)) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
 
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -278,9 +291,7 @@ class HistoryActivity : Activity() {
         content.removeAllViews()
         swipeViews.clear()
         swipeRows.clear()
-        content.addView(text(
-            "共 ${all.size} 条 · 本机保存，不上传 · 不导出到诊断日志",
-            c.onSurfaceVariant, 12.5f).apply { setPadding(dp(4), dp(2), dp(4), dp(10)) })
+        tvSub.text = "共 ${all.size} 条 · 仅存本机 · 不上传"
 
         if (list.isEmpty()) {
             content.addView(text(
