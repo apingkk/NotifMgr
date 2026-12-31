@@ -68,6 +68,12 @@ class HistoryActivity : Activity() {
         super.onCreate(b)
         c = M3.of(this)
         themeKey0 = Theme.key(this)
+        // 筛选 / 排序记住上次选的
+        run {
+            val sp = getSharedPreferences("cfg", MODE_PRIVATE)
+            filter = sp.getInt("hist_filter", 0)
+            asc = sp.getBoolean("hist_asc", false)
+        }
 
         val root = FrameLayout(this).apply { setBackgroundColor(c.surface) }
 
@@ -138,11 +144,9 @@ class HistoryActivity : Activity() {
         m3Window(c)
         buildFilter()
         refresh()
-        // 首次进首页：先给一遍权限引导（只用一次，之后可从 设置 → 权限与后台 再进）
-        if (!getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("onboard_seen", false)) {
-            getSharedPreferences("cfg", MODE_PRIVATE).edit().putBoolean("onboard_seen", true).apply()
-            startActivity(Intent(this, OnboardActivity::class.java))
-        }
+        // 首次安装：先选权限方式，再给一遍权限引导
+        if (Sh.mode(this) == null) pickMode()
+        onboardOnce()
     }
 
     override fun onResume() {
@@ -182,6 +186,7 @@ class HistoryActivity : Activity() {
         labels.forEachIndexed { i, label ->
             filterRow.addView(chip(label, filter == i) {
                 filter = i
+                getSharedPreferences("cfg", MODE_PRIVATE).edit().putInt("hist_filter", i).apply()
                 buildFilter()
                 forceRefresh()
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -194,6 +199,7 @@ class HistoryActivity : Activity() {
         // 时间排序开关
         filterRow.addView(chip(if (asc) "最早在前 ⇅" else "最新在前 ⇅", false) {
             asc = !asc
+            getSharedPreferences("cfg", MODE_PRIVATE).edit().putBoolean("hist_asc", asc).apply()
             buildFilter()
             forceRefresh()
         })

@@ -64,9 +64,9 @@ class MainActivity : Activity() {
     private var navHider: NavHider? = null
     /** 搜索词（按应用名 / 包名过滤） */
     private var query = ""
-    /** 0 全部 / 1 用户 / 2 系统 */
+    /** 0 全部 / 1 用户 / 2 系统（存 cfg，回来保持上次选的） */
     private var scope = 0
-    /** 0 有通知优先 / 1 按名称 / 2 按通知数 / 3 按类别数 */
+    /** 0 有通知优先 / 1 按名称 / 2 按通知数 / 3 按类别数（存 cfg） */
     private var sortMode = 0
     /** 后台读类别中（防止重复触发） */
     private var chansLoading = false
@@ -94,6 +94,12 @@ class MainActivity : Activity() {
         super.onCreate(b)
         c = M3.of(this)
         themeKey0 = Theme.key(this)
+        // 筛选 / 排序记住上次选的
+        run {
+            val sp = getSharedPreferences("cfg", MODE_PRIVATE)
+            scope = sp.getInt("app_scope", 0)
+            sortMode = sp.getInt("app_sort", 0)
+        }
 
         val root = FrameLayout(this).apply { setBackgroundColor(c.surface) }
 
@@ -228,7 +234,7 @@ class MainActivity : Activity() {
         loadChansAsync(force = false)
         loadAppsAsync()
         refresh()
-        if (Sh.mode(this) == null) chooseMode(first = true)
+        if (Sh.mode(this) == null) pickMode()
     }
 
     // ---------------- 筛选 / 排序 条 ----------------
@@ -239,6 +245,7 @@ class MainActivity : Activity() {
         scopes.forEachIndexed { i, label ->
             filterRow.addView(chip(label, scope == i) {
                 scope = i
+                getSharedPreferences("cfg", MODE_PRIVATE).edit().putInt("app_scope", i).apply()
                 buildFilter()
                 forceRefresh()
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -253,6 +260,7 @@ class MainActivity : Activity() {
         filterRow.addView(chip("排序：${sortNames[sortMode]} ⇅", false) {
             optionsDialog("排序方式", sortNames.mapIndexed { i, n -> (if (i == sortMode) "● " else "○ ") + n }, c) { which ->
                 sortMode = which
+                getSharedPreferences("cfg", MODE_PRIVATE).edit().putInt("app_sort", which).apply()
                 buildFilter()
                 forceRefresh()
             }
@@ -303,37 +311,6 @@ class MainActivity : Activity() {
                 forceRefresh()
             }
         }.start()
-    }
-
-    /** 首次启动选权限方式；以后在 设置 → 权限方式 里改 */
-    private fun chooseMode(first: Boolean) = modePicker(first)
-
-    private fun modePicker(first: Boolean) {
-        val modes = Mode.values()
-        val cur = Sh.mode(this)
-        val opts = modes.map { m ->
-            val mark = if (m == cur) "● " else "○ "
-            "$mark${m.title}"
-        }
-        optionsDialog(if (first) "选择权限方式" else "权限方式", opts, c,
-            if (first) "以后可在「设置 → 权限方式」里切换" else "") { which ->
-            val m = modes[which]
-            val app = applicationContext
-            Thread {
-                var err: String? = null
-                if (m != cur) {
-                    err = Sh.trySetMode(app, m)
-                    Diag.d(app, "mode -> ${m.key} err=${err ?: "ok"}")
-                    if (err != null && first && cur == null) Sh.setMode(app, Mode.NORMAL)
-                }
-                val m2 = try { ChanStore.all(app, false) } catch (_: Throwable) { chans }
-                runOnUiThread {
-                    if (err != null) toast(err)
-                    chans = m2
-                    forceRefresh()
-                }
-            }.start()
-        }
     }
 
     override fun onResume() {
@@ -595,6 +572,8 @@ class MainActivity : Activity() {
         }
         val hid = Hidden.seen(this, pkg).count { Hidden.contains(this, pkg, it) }
         if (hid > 0) chips.addView(tag("已隐藏 $hid", TAG_GRAY, c.isDark),
+            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
+        if (info?.first == false) chips.addView(tag("总开关已关", TAG_GRAY, c.isDark),
             lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
         if (r.system) chips.addView(tag("系统", TAG_GRAY, c.isDark),
             lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
