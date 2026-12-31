@@ -35,6 +35,7 @@ class TrashActivity : Activity() {
         root.addView(topBar(c, "回收站", onBack = { finish() },
             icons = listOf(TopIcon(R.drawable.ic_menu_clear, "清空回收站") { askClear() })), lp())
 
+
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(4), dp(16), dp(28))
@@ -57,21 +58,58 @@ class TrashActivity : Activity() {
         val n = History.trash(this).size
         if (n == 0) { toast("回收站是空的"); return }
         confirmDialog("清空回收站？", "会彻底删掉 $n 条已删除的记录，不能恢复。", "清空", c) {
-            History.clearTrash(this)
-            refresh()
-            toast("已清空回收站")
+            confirmDialog("再确认一次", "清空回收站不可恢复。", "确定清空", c) {
+                History.clearTrash(this)
+                refresh()
+                toast("已清空回收站")
+            }
+        }
+    }
+
+    /** 单条彻底删除：也走两次确认 */
+    private fun askPurge(g: HistGroup, app: String) {
+        val name = g.title.ifEmpty { g.latestText }.ifEmpty { app }
+        confirmDialog("彻底删除？", "「$name」将不能恢复。", "删除", c) {
+            confirmDialog("再确认一次", "「$name」彻底删除后找不回来。", "确定删除", c) {
+                History.purge(this, g.key())
+                refresh()
+                toast("已彻底删除")
+            }
         }
     }
 
     private fun refresh() {
+        val days = History.trashDays(this)
         val list = History.trash(this)
         content.removeAllViews()
+
+        // 回收站保留天数（到期自动清除）
+        val chips = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(8))
+        }
+        chips.addView(text("保留", c.onSurfaceVariant, 12.5f)
+            .apply { setPadding(0, 0, dp(8), 0) })
+        arrayOf(3, 7, 30).forEach { d ->
+            chips.addView(dayChip("$d 天", days == d) {
+                getSharedPreferences("cfg", MODE_PRIVATE).edit().putInt("trash_days", d).apply()
+                refresh()
+                toast("回收站保留 $d 天，到期自动清除")
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { marginEnd = dp(8) })
+        }
+        content.addView(android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chips)
+        })
+
         if (list.isEmpty()) {
-            content.addView(text("回收站是空的。\n在「消息」里左滑一条通知 → 删除，就会出现在这里（可恢复）。",
+            content.addView(text("回收站是空的。\n在「消息」里左滑一条通知 → 删除，就会出现在这里（可恢复）。\n超过 48 小时的通知也会自动移入这里，保留 $days 天后自动清除。",
                 c.onSurfaceVariant, 14f).apply { setPadding(0, dp(8), 0, 0) })
             return
         }
-        content.addView(text("共 ${list.size} 条 · 最多保留 100 条 · 删除后仍在本机，不上传",
+        content.addView(text("共 ${list.size} 条 · 保留 $days 天，到期自动清除 · 删除后仍在本机，不上传",
             c.onSurfaceVariant, 12.5f).apply { setPadding(dp(4), dp(4), dp(4), dp(10)) })
 
         val now = System.currentTimeMillis()
@@ -79,6 +117,19 @@ class TrashActivity : Activity() {
             content.addView(row(g, now), lp().apply { bottomMargin = dp(8) })
         }
     }
+
+    private fun dayChip(label: String, selected: Boolean, onClick: () -> Unit): TextView =
+        text(label, if (selected) c.primary else c.onSurfaceVariant, 12.5f, selected).apply {
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(tint(c.primary, 0.12f)),
+                rounded(this@TrashActivity,
+                    if (selected) tint(c.primary, 0.16f) else c.surfaceContainerLow, 16,
+                    if (selected) tint(c.primary, 0.38f) else 0, 1),
+                null)
+            isClickable = true
+            setOnClickListener { onClick() }
+        }
 
     private fun row(g: HistGroup, now: Long): LinearLayout {
         val pm = packageManager
@@ -104,13 +155,7 @@ class TrashActivity : Activity() {
             setPadding(dp(10), dp(6), dp(10), dp(6))
             background = rounded(this@TrashActivity, tint(c.error, 0.12f), 12)
             isClickable = true
-            setOnClickListener {
-                confirmDialog("彻底删除？", "「${g.title.ifEmpty { app }}」将不能恢复。", "删除", c) {
-                    History.purge(this@TrashActivity, g.key())
-                    refresh()
-                    toast("已彻底删除")
-                }
-            }
+            setOnClickListener { askPurge(g, app) }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         return card
     }

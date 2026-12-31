@@ -338,14 +338,14 @@ class SettingsActivity : Activity() {
         box.addView(divider())
         box.addView(text(
             "接管 = 收到 → 记历史 → 从通知栏收起（系统延后，不是删除）→ 用一条常驻通知汇总。\n" +
-                "· 进「消息」页会把还收纳着的通知原样放回通知栏（原图标/内容/点击都在）\n" +
-                "· 一直不放回也没事：24 小时后系统会自动让它回来\n" +
+                "· 进「消息」页或点顶栏「释放通知」会把还收纳着的通知原样释放回通知栏（原图标/内容/点击都在）\n" +
+                "· 一直不释放也没事：24 小时后系统会自动让它回来\n" +
                 "· 常驻通知、本应用自己的通知不接管\n" +
                 "· 声音 / 振动 / 横幅已经发生了，收起只能去掉通知栏里的残留",
             c.onSurfaceVariant, 12f).apply { setPadding(dp(18), dp(10), dp(18), dp(12)) })
         box.addView(divider())
         box.addView(actionRow("接管白名单", if (allow.isEmpty()) "没有放行的应用 / 渠道（全部接管）" else "${allow.size} 项：${allow.joinToString("、").take(40)}") {
-            showAllowList()
+            startActivity(android.content.Intent(this, AllowActivity::class.java))
         })
         content.addView(box, lp().apply { topMargin = dp(8) })
     }

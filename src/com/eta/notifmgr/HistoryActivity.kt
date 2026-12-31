@@ -96,11 +96,7 @@ class HistoryActivity : Activity() {
         // 顶栏：标题 26f（与其它 tab 页一致）+ 右侧三个图标按钮（放回 / 回收站 / 清空）
         header.addView(topBar(c, "消息", onBack = null,
             icons = listOf(
-                TopIcon(R.drawable.ic_menu_restore, "把收纳的通知放回") { releasePending(manual = true) },
-                TopIcon(R.drawable.ic_menu_trash, "回收站") {
-                    startActivity(Intent(this@HistoryActivity, TrashActivity::class.java))
-                },
-                TopIcon(R.drawable.ic_menu_clear, "清空历史通知") { askClear() }
+                TopIcon(R.drawable.ic_menu_hamburger, "菜单") { v -> showMenu(v) }
             ),
             titleSize = 26f), lp())
 
@@ -180,17 +176,17 @@ class HistoryActivity : Activity() {
         // 公共前台风控：保活、监听器对齐/重绑、自动检查更新（见 Foreground）
         // 启动页是消息页，这些必须在这里也跑一遍，否则一晚上后打开 App 不会自动重连
         Foreground.onResume(this)
-        // 进 App 就把还收纳着的通知放回通知栏（原通知原样回来，不会丢）
+        // 进 App 就把还收纳着的通知释放回通知栏（原通知原样回来，不会丢）
         releasePending()
     }
 
     /**
-     * 把「还收纳着」的通知放回通知栏：snooze(key, 1) → 原通知立刻回来。
-     * 一次最多放 30 条，免得一次弹太多。
+     * 把「还收纳着」的通知释放回通知栏：snooze(key, 1) → 原通知立刻回来。
+     * 一次最多释放 30 条，免得一次弹太多。
      */
     private fun releasePending(manual: Boolean = false) {
         val pend = History.pendingRelease(this)
-        if (pend.isEmpty()) { if (manual) toast("没有要放回的通知"); return }
+        if (pend.isEmpty()) { if (manual) toast("没有要释放的通知"); return }
         var ok = 0
         pend.take(30).forEach { g ->
             if (ListenerService.releaseHeld(g.fkey)) {
@@ -199,10 +195,10 @@ class HistoryActivity : Activity() {
             }
         }
         if (ok > 0) {
-            val more = if (pend.size > 30) "（还有 ${pend.size - 30} 条，下次再放）" else ""
-            toast("已把 $ok 条收纳的通知放回通知栏$more")
+            val more = if (pend.size > 30) "（还有 ${pend.size - 30} 条，下次再释放）" else ""
+            toast("已释放 $ok 条通知到通知栏$more")
         } else if (manual) {
-            toast("放回失败：监听器还没连上")
+            toast("释放失败：监听器还没连上")
         }
     }
 
@@ -211,32 +207,25 @@ class HistoryActivity : Activity() {
         handler.removeCallbacks(tick)
     }
 
-    private fun askClear() {
-        val n = History.count(this)
-        if (n == 0) { toast("历史记录是空的"); return }
-        confirmDialog("清空历史通知？",
-            "会删掉 $n 条历史记录。\n\n" +
-                "只会清空本机的历史记录，不影响正在通知栏里的通知，也不动隐藏 / 延时规则。\n\n" +
-                "提示：通知栏里还在的通知会在下次同步时被重新记进来；之后新到的通知也照常记录。",
-            "清空", c) {
-            // 还收纳在系统里的（snooze 着）也一并撤掉，不然 24h 后会自己冒回来
-            History.all(this).forEach { g ->
-                if (g.fkey.isNotEmpty() && g.relTs == 0L) {
-                    try { ListenerService.cancelKey(g.fkey) } catch (_: Throwable) { }
-                }
-            }
-            History.clear(this)
-            expanded.clear()
-            refresh()
-            toast("已清空 $n 条；通知栏里还在的通知会重新记录")
-        }
+    // ---------------- 顶栏菜单 ----------------
+
+    /** 右上角菜单：全应用共用一份目录（AppMenu），消息页把「通知」组排最前 */
+    private fun showMenu(anchor: View) {
+        appMenu(anchor, c, MenuPage.MSG,
+            onRefresh = { forceRefresh() },
+            onHistoryCleared = { expanded.clear() })
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        handleTestPermissionResult(this, requestCode, grantResults)
     }
 
     // ---------------- 筛选 / 排序 条 ----------------
 
     private fun buildFilter() {
         filterRow.removeAllViews()
-        val labels = listOf("全部", "现在", "1-24 小时前", "昨天")
+        val labels = listOf("全部", "现在", "今天", "昨天")
         labels.forEachIndexed { i, label ->
             filterRow.addView(chip(label, filter == i) {
                 filter = i
@@ -247,16 +236,6 @@ class HistoryActivity : Activity() {
                 marginEnd = dp(8)
             })
         }
-        // 分隔线
-        filterRow.addView(View(this).apply { setBackgroundColor(tint(c.onSurface, 0.12f)) },
-            LinearLayout.LayoutParams(dp(1), dp(18)).apply { marginStart = dp(2); marginEnd = dp(10) })
-        // 时间排序开关
-        filterRow.addView(chip(if (asc) "最早在前 ⇅" else "最新在前 ⇅", false) {
-            asc = !asc
-            getSharedPreferences("cfg", MODE_PRIVATE).edit().putBoolean("hist_asc", asc).apply()
-            buildFilter()
-            forceRefresh()
-        })
     }
 
     private fun chip(label: String, selected: Boolean, onClick: () -> Unit): TextView =
@@ -277,6 +256,7 @@ class HistoryActivity : Activity() {
     // ---------------- 列表 ----------------
 
     private fun refresh() {
+        History.sweep(this)   // 超 48 小时移入回收站、回收站到期清除
         val sig = History.stamp() + "|" + c.isDark + "|" + filter + "|" + asc + "|" + expanded.hashCode()
         if (sig == lastSig) return
         lastSig = sig
@@ -291,7 +271,7 @@ class HistoryActivity : Activity() {
         content.removeAllViews()
         swipeViews.clear()
         swipeRows.clear()
-        tvSub.text = "共 ${all.size} 条 · 仅存本机 · 不上传"
+        tvSub.text = "共 ${all.size} 条 · 仅存本机 · 超 48 小时自动移入回收站"
 
         if (list.isEmpty()) {
             content.addView(text(
@@ -314,7 +294,7 @@ class HistoryActivity : Activity() {
         val d = now - ts
         return when (filter) {
             1 -> d <= 10 * 60_000L
-            2 -> d > 10 * 60_000L && d <= 24 * 3600_000L
+            2 -> isToday(ts, now)
             3 -> isYesterday(ts, now)
             else -> true
         }

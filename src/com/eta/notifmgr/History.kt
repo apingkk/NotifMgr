@@ -48,6 +48,41 @@ object History {
     const val MAX_GROUPS = 200
     const val MAX_ENTRIES = 30
     private const val SAVE_DELAY_MS = 400L
+    /** 超过这个时长的通知自动移入回收站 */
+    const val AUTO_TRASH_MS = 48L * 3600_000L
+    /** 回收站默认保留天数 */
+    const val TRASH_DAYS_DEFAULT = 7
+    /** 回收站保留天数（设置里可改 3 / 7 / 30 天） */
+    fun trashDays(c: Context): Int =
+        c.getSharedPreferences("cfg", Context.MODE_PRIVATE)
+            .getInt("trash_days", TRASH_DAYS_DEFAULT).let { if (it in intArrayOf(3, 7, 30)) it else TRASH_DAYS_DEFAULT }
+
+    /** 惰性清理：>48h 的正常组移入回收站；回收站里超期的彻底删掉。返回是否有变化 */
+    @Synchronized
+    fun sweep(c: Context, days: Int = trashDays(c)): Boolean {
+        val g = load(c)
+        val now = System.currentTimeMillis()
+        var changed = false
+        // 回收站到期：按进回收站的时间算
+        val cut = now - days * 86_400_000L
+        if (g.removeAll { it.delTs > 0L && it.delTs < cut }) changed = true
+        // 超过 48 小时没动静的正常组 → 移入回收站（delTs = 现在，保留期从进回收站开始算）
+        for (i in g.indices) {
+            val it = g[i]
+            if (it.delTs == 0L && it.lastTs > 0L && now - it.lastTs > AUTO_TRASH_MS) {
+                g[i] = it.copy(delTs = now)
+                changed = true
+            }
+        }
+        if (changed) {
+            appCtx = c.applicationContext
+            rev++
+            dirty = true
+            io.removeCallbacks(saveTask)
+            io.postDelayed(saveTask, SAVE_DELAY_MS)
+        }
+        return changed
+    }
 
     private var cache: MutableList<HistGroup>? = null
     private var appCtx: Context? = null
@@ -148,17 +183,17 @@ object History {
     /** 列表版本号：页面轮询先比它，变了才重建 UI（内存优先，写盘是异步的） */
     fun stamp(): String = synchronized(this) { rev.toString() }
 
-    /** 正常的历史（不含回收站） */
+    /** 正常的历史（不含回收站）；读取前先做惰性清理（>48h 移回收站、回收站到期清除） */
     @Synchronized
-    fun all(c: Context): List<HistGroup> = load(c).filter { it.delTs == 0L }
+    fun all(c: Context): List<HistGroup> { sweep(c); return load(c).filter { it.delTs == 0L } }
 
     /** 回收站：删掉的组，按删除时间倒序 */
     @Synchronized
-    fun trash(c: Context): List<HistGroup> = load(c).filter { it.delTs > 0L }.sortedByDescending { it.delTs }
+    fun trash(c: Context): List<HistGroup> { sweep(c); return load(c).filter { it.delTs > 0L }.sortedByDescending { it.delTs } }
 
     /** 总条数（正常组的条目数之和） */
     @Synchronized
-    fun count(c: Context): Int = load(c).filter { it.delTs == 0L }.sumOf { it.count }
+    fun count(c: Context): Int = all(c).sumOf { it.count }
 
     /** 删除一组 → 进回收站（可恢复） */
     @Synchronized

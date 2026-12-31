@@ -53,7 +53,6 @@ class MainActivity : Activity() {
     private lateinit var filterRow: LinearLayout
     private lateinit var sv: ScrollView
     private var footer: TextView? = null
-    private var counter = 0
     private var lastSig = "?"
     private var chans: Map<String, Pair<Boolean?, List<Chan>>> = emptyMap()
     /** 当前主题指纹，用来发现配色被改了 */
@@ -119,7 +118,9 @@ class MainActivity : Activity() {
         }
         head.addView(text("应用", c.onSurface, 26f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // 权限方式在 设置 → 权限方式 里改；刷新用下拉刷新
-        head.addView(roundIconBtn(c, R.drawable.ic_menu_hamburger, "菜单") { v -> showMenu(v) })
+        val menuBtn = roundIconBtn(c, R.drawable.ic_menu_hamburger, "菜单") { v -> showMenu(v) }
+        attachIconTip(menuBtn, "菜单", c)
+        head.addView(menuBtn)
         header.addView(head, lp())
 
         tvStatus = text("", c.onSurfaceVariant, 13f).apply {
@@ -519,157 +520,14 @@ class MainActivity : Activity() {
         return row
     }
 
+    /** 右上角菜单：全应用共用一份目录（AppMenu），应用页把「常用」组排最前 */
     private fun showMenu(anchor: View) {
-        menuPopup(anchor, c, listOf(
-            // 快捷操作
-            MenuEntry(R.drawable.ic_menu_add, "测试通知", group = "快捷操作") { postTest() },
-            MenuEntry(R.drawable.ic_menu_refresh, "重读类别") {
-                if (chansLoading) { toast("正在读取…"); return@MenuEntry }
-                toast("正在重新读取类别…")
-                loadChansAsync(force = true, done = {
-                    toast(if (ChanStore.suError.isEmpty()) "已重新读取类别" else "读取失败：${ChanStore.suError.take(80)}")
-                })
-            },
-            MenuEntry(R.drawable.ic_menu_trash, "清空已记录通知") { askClearList() },
-            // 权限与连接
-            MenuEntry(R.drawable.ic_menu_bell, "通知使用权", group = "权限与连接") {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            },
-            MenuEntry(R.drawable.ic_menu_link, "重绑监听器") {
-                val ok = Foreground.rebind(this, force = true)
-                toast(if (ok) "正在重新连接监听器…" else "请求失败，去系统通知使用权页开关一次")
-                forceRefresh()
-            },
-            MenuEntry(R.drawable.ic_menu_battery, "电池优化") { requestIgnoreBatteryOpt() },
-            MenuEntry(R.drawable.ic_menu_help, "权限引导") { startActivity(Intent(this, OnboardActivity::class.java)) },
-            // 数据与帮助
-            MenuEntry(R.drawable.ic_menu_search, "按包名查看", group = "数据与帮助") {
-                inputDialog("输入包名", "如 com.tencent.mm", c) { pk ->
-                    startActivity(Intent(this, ChannelsActivity::class.java).putExtra("pkg", pk))
-                }
-            },
-            MenuEntry(R.drawable.ic_menu_help, "使用说明") { showHelp() },
-            MenuEntry(R.drawable.ic_menu_info, "关于") { startActivity(Intent(this, AboutActivity::class.java)) },
-        ))
-    }
-
-    /** 清空已记录通知：先确认，并说明不会动系统通知与规则 */
-    private fun askClearList() {
-        val n = ListenerService.items().size
-        if (n == 0) { toast("列表里没有通知"); return }
-        confirmDialog("清空已记录通知？",
-            "当前列表里有 $n 条通知记录。\n\n" +
-                "只会清空本应用这边的列表，不会撤销系统里的通知，也不会删除隐藏或延时规则。\n" +
-                "下拉刷新或新通知到达后会重新列出（只要它们还在通知栏里）。",
-            "清空", c) {
-            ListenerService.clear()
-            forceRefresh()
-            toast("已清空 $n 条记录")
-        }
-    }
-
-    /** 使用说明：重点解释「过夜后监听器未连接」的原因和处置 */
-    private fun showHelp() {
-        val helpText = """
-为什么过夜后会显示「监听器未连接」？
-
-• 手机厂商的省电策略（部分机型叫「应用清理 / 睡眠清理 / 智能省电」）会在深夜把后台进程杀掉。
-  进程被杀后，系统的通知监听服务不会自动重新绑定，于是隔天打开应用看到的就是「未连接」，
-  期间的通知也没有被记录。
-• 本应用会在打开时 / 通知使用权已开但未连接时自动重连（Root / Shizuku 下是让系统重新走一遍
-  绑定流程，一般几秒内就会显示「监听器已连接」）；也可以点状态行或 ☰ →「重绑监听器」。
-  普通模式只能自己去系统「通知使用权」里把开关关一次再打开。
-
-想彻底减少被清理（推荐做一下）：
-
-1. 系统设置 → 应用 → 应用启动管理 → 通知管理器 → 关闭「自动管理」→
-   打开「允许自启动 / 允许关联启动 / 允许后台活动」（各家叫法不同）。
-2. 最近任务里长按/下拉本应用的卡片 → 加锁（部分系统）。
-3. 电池 → 更多电池设置 → 把本应用设为「不限制 / 允许后台高耗电」；
-   或点 ⋮ →「电池优化白名单」把本应用加进去。
-4. 通知使用权开关保持开启。
-5. 设置 → 权限与后台 → 「后台常驻（前台服务）」保持开启（本应用会在通知栏常驻一条）。
-
-说明：没有系统级白名单时，被厂商清理是正常的；能做的是常驻前台服务保活、被杀后自动重连，
-以及在「权限引导」里把该开的权限都开齐。
-""".trimIndent()
-        val d = android.app.Dialog(this)
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(22), dp(24), dp(12))
-            background = glassBg(c, 28)
-        }
-        box.addView(text("使用说明", c.onSurface, 20f, true))
-        val body = text(helpText, c.onSurfaceVariant, 13f).apply { setLineSpacing(0f, 1.25f) }
-        box.addView(ScrollView(this).apply { addView(body) },
-            lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(12) })
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
-        row.addView(button("知道了", Btn.TEXT, c) { d.dismiss() })
-        box.addView(row, lp().apply { topMargin = dp(6) })
-        d.setContentView(box)
-        d.window?.let { w ->
-            w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            w.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(),
-                (resources.displayMetrics.heightPixels * 0.72f).toInt())
-            w.setGravity(Gravity.CENTER)
-            w.setDimAmount(0.20f)
-            applyWindowBlur(w, 30)
-        }
-        d.show()
-    }
-
-    /** 把本应用加进系统电池优化白名单 */
-    private fun requestIgnoreBatteryOpt() {
-        try {
-            val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
-            if (pm.isIgnoringBatteryOptimizations(packageName)) {
-                toast("本应用已在电池优化白名单里"); return
-            }
-            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-                .setData(android.net.Uri.parse("package:$packageName")))
-        } catch (t: Throwable) {
-            try {
-                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-            } catch (_: Throwable) { toast("打不开电池优化设置：$t") }
-        }
-    }
-
-    private var pendingTest = false
-
-    /** 发测试通知：Android 13+ 需要 POST_NOTIFICATIONS 运行时权限，没授权就先申请 */
-    private fun postTest() {
-        if (android.os.Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            pendingTest = true
-            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1002)
-            return
-        }
-        doPostTest()
+        appMenu(anchor, c, MenuPage.APPS, onRefresh = { forceRefresh() })
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 1002 && pendingTest) {
-            pendingTest = false
-            val ok = grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
-            Diag.d(this, "POST_NOTIFICATIONS granted=$ok")
-            if (ok) doPostTest()
-            else toast("没有通知权限，发不了测试通知")
-        }
-    }
-
-    private fun doPostTest() {
-        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        val ch = "test"
-        nm.createNotificationChannel(NotificationChannel(ch, "测试", NotificationManager.IMPORTANCE_HIGH))
-        val n = Notification.Builder(this, ch)
-            .setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentTitle("测试通知 ${++counter}")
-            .setContentText("来自通知管理器自己")
-            .setAutoCancel(true)
-            .build()
-        nm.notify(1000 + counter, n)
-        Diag.d(this, "test notification posted count=$counter")
+        handleTestPermissionResult(this, requestCode, grantResults)
     }
 
     private fun toast(s: String) {

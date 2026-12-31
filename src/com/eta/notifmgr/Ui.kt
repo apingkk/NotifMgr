@@ -19,6 +19,7 @@ import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsetsController
@@ -26,6 +27,8 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupWindow
+import android.widget.ScrollView
 import android.widget.TextView
 
 // ---------------- 尺寸 & 颜色小工具 ----------------
@@ -187,11 +190,12 @@ fun Context.roundIconBtn(c: M3, res: Int, onClick: (View) -> Unit): View =
 
 /** 顶栏图标按钮：视觉 40dp，触达区 48dp（无障碍最小建议值），带 contentDescription。
  *  透明背景、点击才有圆形涟漪 —— 不铺常显的圆底，融入顶栏（用户要求别抢眼）。 */
-fun Context.roundIconBtn(c: M3, res: Int, contentDescription: String?, onClick: (View) -> Unit): View {
+fun Context.roundIconBtn(c: M3, res: Int, contentDescription: String?,
+                          tintColor: Int = c.primary, onClick: (View) -> Unit): View {
     val touch = 48
     val iv = ImageView(this)
     iv.setImageResource(res)
-    iv.setColorFilter(c.onSurfaceVariant, android.graphics.PorterDuff.Mode.SRC_IN)
+    iv.setColorFilter(tintColor, android.graphics.PorterDuff.Mode.SRC_IN)
     iv.scaleType = ImageView.ScaleType.FIT_CENTER
     iv.setPadding(dp(12), dp(12), dp(12), dp(12))
     iv.layoutParams = LinearLayout.LayoutParams(dp(touch), dp(touch)).apply { marginEnd = dp(0) }
@@ -200,6 +204,55 @@ fun Context.roundIconBtn(c: M3, res: Int, contentDescription: String?, onClick: 
     if (contentDescription != null) iv.contentDescription = contentDescription
     iv.setOnClickListener { onClick(it) }
     return iv
+}
+
+/** 长按图标 → 显示功能名小气泡；松手后延迟淡出（不抢焦点、不拦截点击） */
+fun Context.attachIconTip(v: View, label: String, c: M3, tintColor: Int = c.primary) {
+    if (label.isEmpty()) return
+    // 长按只看名字，松手不要顺带触发点击动作
+    v.setOnLongClickListener { true }
+    var pop: PopupWindow? = null
+    val show = Runnable {
+        if (pop != null) return@Runnable
+        val tv = text(label, tintColor, 12.5f, true).apply {
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            background = glassBg(c, 14)
+        }
+        val pw = PopupWindow(tv, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false)
+        pw.isOutsideTouchable = false
+        pw.setBackgroundDrawable(null)
+        try {
+            val spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            tv.measure(spec, spec)
+            val x = (v.width - tv.measuredWidth) / 2
+            pw.showAsDropDown(v, x, dp(2))
+            pop = pw
+        } catch (_: Throwable) { pop = null }
+    }
+    val hide = Runnable {
+        val pw = pop ?: return@Runnable
+        pop = null
+        val content = pw.contentView
+        content.animate().alpha(0f).setDuration(340).withEndAction {
+            try { pw.dismiss() } catch (_: Throwable) { }
+        }.start()
+    }
+    v.setOnTouchListener { _, ev ->
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> v.postDelayed(show, 360)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                v.removeCallbacks(show)
+                v.postDelayed(hide, 100)
+            }
+            MotionEvent.ACTION_MOVE -> if (pop == null) {
+                // 手指划走（滑动列表）就取消触发
+                if (ev.x < -dp(8) || ev.y < -dp(8) || ev.x > v.width + dp(8) || ev.y > v.height + dp(8)) {
+                    v.removeCallbacks(show)
+                }
+            }
+        }
+        false
+    }
 }
 
 /** 顶栏用的小胶囊按钮（权限方式 / 快捷入口） */
@@ -309,7 +362,7 @@ fun Context.card(c: M3, container: Int, radius: Int = 16, pad: Int = 16,
 }
 
 /** 顶栏图标按钮（右上角那一排）：图标 + 无障碍描述 + 点击 */
-class TopIcon(val res: Int, val desc: String, val onClick: () -> Unit)
+class TopIcon(val res: Int, val desc: String, val onClick: (View) -> Unit)
 
 /**
  * 通用顶栏：返回箭头（可选）+ 标题 + 图标按钮 / 小号文字按钮。
@@ -350,11 +403,15 @@ fun Context.topBar(
         ellipsize = android.text.TextUtils.TruncateAt.END
     }, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     icons.forEach { ic ->
-        bar.addView(roundIconBtn(c, ic.res, ic.desc) { ic.onClick() })
+        val v = roundIconBtn(c, ic.res, ic.desc) { ic.onClick(it) }
+        attachIconTip(v, ic.desc, c)
+        bar.addView(v)
     }
     actions.forEach { (label, act) ->
         if (label == "⟳") {
-            bar.addView(roundIconBtn(c, R.drawable.ic_menu_refresh, "刷新") { act() })
+            val v = roundIconBtn(c, R.drawable.ic_menu_refresh, "刷新") { act() }
+            attachIconTip(v, "刷新", c)
+            bar.addView(v)
         } else {
             bar.addView(this.text(label, c.primary, 14.5f, true).apply {
                 setPadding(dp(14), dp(8), dp(14), dp(8))
@@ -469,20 +526,23 @@ fun Context.inputDialog(title: String, hint: String, c: M3, onOk: (String) -> Un
     dialogWindow(d)
 }
 
-/** 顶栏弹出菜单的一项：图标 + 文字 + 可选勾选态；group 非空时在它前面画一个分组小标题（如「快捷操作」） */
+/** 顶栏弹出菜单的一项：图标 + 文字 + 可选勾选态 / 开关；group 非空时在它前面画一个分组小标题 */
 data class MenuEntry(
     val icon: Int,
     val label: String,
     val checked: Boolean = false,
     val group: String? = null,
+    /** 非 null = 开关项：右侧显示 m3Switch，点击不关闭菜单、就地切换 */
+    val switch: Boolean? = null,
     val onClick: () -> Unit
 )
 
 /**
- * 仿系统 PopupMenu 的右上角悬浮菜单：圆角大卡片、每项图标 + 文字、贴着 anchor 下方右侧弹出。
- * 背景有轻微 dim（0.10），点外面或返回键即关闭。
+ * 右上角悬浮菜单：圆角毛玻璃卡片、每项图标 + 文字，宽度按最长文字自适应并右侧贴边，
+ * 纵向跟随 anchor（按下的按钮）下方弹出；底部放不下时上移，不会跑出屏幕。
+ * 背景轻微 dim（0.10），点外面或返回键即关闭。
  */
-fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>) {
+fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>, top: View? = null) {
     val d = Dialog(this)
     val box = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -490,6 +550,7 @@ fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>) {
         background = glassBg(c, 24)
         elevation = dp(8).toFloat()
     }
+    if (top != null) box.addView(top)
     var lastGroup: String? = null
     entries.forEachIndexed { i, e ->
         val g = e.group
@@ -500,36 +561,46 @@ fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>) {
             })
             lastGroup = g
         }
-        if (i > 0 && g == null && entries[i - 1].group == null &&
-            entries[i - 1].checked != e.checked && e.checked) {
-            // 在「开关类」项前画一条细分隔线（对应系统菜单里开关组的分组样式）
-            box.addView(View(this).apply {
-                setBackgroundColor(tint(c.outlineVariant, 0.6f))
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
-                    marginStart = dp(20)
-                    marginEnd = dp(20)
-                    topMargin = dp(4)
-                    bottomMargin = dp(4)
-                }
-            })
-        }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(12))
             isClickable = true
             background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
-            setOnClickListener { d.dismiss(); e.onClick() }
         }
+        val active = e.switch == true || e.checked
         row.addView(ImageView(this).apply {
             setImageResource(e.icon)
-            setColorFilter(if (e.checked) c.primary else c.onSurfaceVariant)
+            setColorFilter(if (active) c.primary else c.onSurfaceVariant)
             layoutParams = LinearLayout.LayoutParams(dp(22), dp(22))
         })
-        row.addView(this.text(e.label, if (e.checked) c.primary else c.onSurface, 16f),
-            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(14) })
-        if (e.checked) {
-            row.addView(this.text("✓", c.primary, 16f, true).apply { setPadding(dp(10), 0, 0, 0) })
+        row.addView(this.text(e.label, if (active) c.primary else c.onSurface, 16f),
+            lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(14) })
+        if (e.switch != null) {
+            // 开关项：右侧 M3 开关，点整行就地切换，不关闭菜单
+            var st: Boolean = e.switch
+            val sw = m3Switch(st, c) as FrameLayout
+            row.addView(sw, LinearLayout.LayoutParams(dp(52), dp(32)).apply { marginStart = dp(12) })
+            row.setOnClickListener {
+                st = !st
+                e.onClick()
+                sw.background = if (st) rounded(this@menuPopup, c.primary, 16)
+                                else rounded(this@menuPopup, c.surfaceVariant, 16, c.outline, 2)
+                (sw.getChildAt(0)?.layoutParams as? FrameLayout.LayoutParams)?.apply {
+                    gravity = Gravity.CENTER_VERTICAL or (if (st) Gravity.END else Gravity.START)
+                }
+                sw.getChildAt(0)?.let { th ->
+                    th.layoutParams = th.layoutParams
+                    th.background = rounded(this@menuPopup, if (st) c.onPrimary else c.outline, 11)
+                }
+                (row.getChildAt(1) as? android.widget.TextView)?.setTextColor(if (st) c.primary else c.onSurface)
+                (row.getChildAt(0) as? ImageView)?.setColorFilter(if (st) c.primary else c.onSurfaceVariant)
+            }
+        } else {
+            if (e.checked) {
+                row.addView(this.text("✓", c.primary, 16f, true).apply { setPadding(dp(10), 0, 0, 0) })
+            }
+            row.setOnClickListener { d.dismiss(); e.onClick() }
         }
         box.addView(row)
     }
@@ -537,8 +608,7 @@ fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>) {
     d.window?.let { w ->
         w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         val dm = resources.displayMetrics
-        // 宽度按最长那一项的文字长度自适应（不撑满到 66% 屏宽）
-        val maxW = (dm.widthPixels * 0.66f).toInt()
+        // 宽度：按最长一项的文字实测（图标 + 间距 + 右侧勾选/开关），右侧贴边
         var textW = 0
         entries.forEach { e ->
             val tv = this.text(e.label, c.onSurface, 16f)
@@ -548,16 +618,44 @@ fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>) {
             )
             if (tv.measuredWidth > textW) textW = tv.measuredWidth
         }
-        val hasCheck = entries.any { it.checked }
-        val width = (dp(8 + 8 + 16 + 16 + 22 + 14) + textW +
-            (if (hasCheck) dp(30) else 0) + dp(10)).coerceIn(dp(168), maxW)
-        w.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+        val sideExtra = entries.maxOf { e ->
+            when {
+                e.switch != null -> dp(52 + 12)
+                e.checked -> dp(28)
+                else -> 0
+            }
+        }
+        val fixed = dp(8 + 8 + 16 + 16 + 22 + 14)
+        val width = (fixed + textW + sideExtra + dp(4)).coerceAtMost((dm.widthPixels * 0.8f).toInt())
+        // 量一下卡片实际高度：超过屏幕 72% 就套 ScrollView 可滚动；底部放不下就往上收
+        box.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val screenH = dm.heightPixels
+        val maxH = (screenH * 0.72f).toInt()
+        val fullH = box.measuredHeight
+        val h = if (fullH > maxH) maxH else fullH
+        if (fullH > maxH) {
+            // box 先被 d.setContentView(box) 挂到 Dialog 上了，塞进 ScrollView 前要先摘下来
+            (box.parent as? ViewGroup)?.removeView(box)
+            box.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            val sv = ScrollView(this).apply {
+                isVerticalScrollBarEnabled = false
+                addView(box)
+            }
+            d.setContentView(sv)
+        }
+        w.setLayout(width, if (fullH > maxH) maxH else ViewGroup.LayoutParams.WRAP_CONTENT)
         w.setGravity(Gravity.TOP or Gravity.END)
         val loc = IntArray(2)
         anchor.getLocationOnScreen(loc)
+        var y = loc[1] + anchor.height + dp(4)
+        if (y + h > screenH - dp(16)) y = (screenH - h - dp(16)).coerceAtLeast(dp(8))
         val attrs = w.attributes
         attrs.x = dp(8)
-        attrs.y = loc[1] + anchor.height + dp(4)
+        attrs.y = y
         w.attributes = attrs
         w.setDimAmount(0.10f)
         applyWindowBlur(w, 22)
