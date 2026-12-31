@@ -1,7 +1,7 @@
 plugins {
     id("com.android.application") version "9.5.3"
-    // Compose 编译器插件：版本必须跟 AGP 9.5.3 内建 Kotlin（2.2.10）一致
-    id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
+    // Compose 编译器插件：声明后 Gradle 自动把 KGP 对齐到该版本（官方 migrate-to-built-in-kotlin 文档）
+    id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
 }
 
 // 发布签名材料在仓库外：默认 ../NotifMgr-signing，可用 NOTIFMGR_SIGNING_DIR 覆盖
