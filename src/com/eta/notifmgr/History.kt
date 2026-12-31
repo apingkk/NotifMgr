@@ -22,7 +22,9 @@ data class HistGroup(
     val channel: String?,
     val title: String,
     val entries: List<HistEntry>,   // 最新在前
-    val nkey: String = ""           // StatusBarNotification.key；空 = 旧记录
+    val nkey: String = "",          // StatusBarNotification.key；空 = 旧记录
+    /** >0 = 已删除（进回收站）的时间；0 = 正常 */
+    val delTs: Long = 0L
 ) {
     val lastTs: Long get() = entries.firstOrNull()?.ts ?: 0L
     val latestText: String get() = entries.firstOrNull()?.text ?: ""
@@ -84,6 +86,7 @@ object History {
                     val ch = o.optString("channel", "").ifEmpty { null }
                     val title = o.optString("title", "")
                     val nkey = o.optString("nkey", "")
+                    val delTs = o.optLong("delTs", 0L)
                     val en = o.optJSONArray("entries")
                     if (en != null) {
                         val list = ArrayList<HistEntry>(en.length())
@@ -91,7 +94,7 @@ object History {
                             val e = en.optJSONObject(j) ?: continue
                             list.add(HistEntry(e.optString("text", ""), e.optLong("ts", 0L), e.optInt("imp", 0)))
                         }
-                        if (list.isNotEmpty()) groups.add(HistGroup(pkg, ch, title, clean(list), nkey))
+                        if (list.isNotEmpty()) groups.add(HistGroup(pkg, ch, title, clean(list), nkey, delTs))
                     } else {
                         // 旧版扁平格式 {pkg,title,text,channel,imp,ts} → 归到同组里去
                         val e = HistEntry(o.optString("text", ""), o.optLong("ts", 0L), o.optInt("imp", 0))
@@ -130,12 +133,79 @@ object History {
     /** 列表版本号：页面轮询先比它，变了才重建 UI（内存优先，写盘是异步的） */
     fun stamp(): String = synchronized(this) { rev.toString() }
 
+    /** 正常的历史（不含回收站） */
     @Synchronized
-    fun all(c: Context): List<HistGroup> = ArrayList(load(c))
+    fun all(c: Context): List<HistGroup> = load(c).filter { it.delTs == 0L }
 
-    /** 总条数（各组的条目数之和） */
+    /** 回收站：删掉的组，按删除时间倒序 */
     @Synchronized
-    fun count(c: Context): Int = load(c).sumOf { it.count }
+    fun trash(c: Context): List<HistGroup> = load(c).filter { it.delTs > 0L }.sortedByDescending { it.delTs }
+
+    /** 总条数（正常组的条目数之和） */
+    @Synchronized
+    fun count(c: Context): Int = load(c).filter { it.delTs == 0L }.sumOf { it.count }
+
+    /** 删除一组 → 进回收站（可恢复） */
+    @Synchronized
+    fun remove(c: Context, key: String): Boolean {
+        appCtx = c.applicationContext
+        val g = load(c)
+        val i = g.indexOfFirst { it.key() == key && it.delTs == 0L }
+        if (i < 0) return false
+        g[i] = g[i].copy(delTs = System.currentTimeMillis())
+        // 回收站上限 100 组，超了把最老的删掉
+        while (g.count { it.delTs > 0L } > 100) {
+            val oldest = g.filter { it.delTs > 0L }.minByOrNull { it.delTs } ?: break
+            g.remove(oldest)
+        }
+        rev++
+        dirty = true
+        io.removeCallbacks(saveTask)
+        io.postDelayed(saveTask, SAVE_DELAY_MS)
+        return true
+    }
+
+    /** 从回收站恢复 */
+    @Synchronized
+    fun restore(c: Context, key: String): Boolean {
+        appCtx = c.applicationContext
+        val g = load(c)
+        val i = g.indexOfFirst { it.key() == key && it.delTs > 0L }
+        if (i < 0) return false
+        g[i] = g[i].copy(delTs = 0L)
+        g.sortByDescending { it.lastTs }
+        rev++
+        dirty = true
+        io.removeCallbacks(saveTask)
+        io.postDelayed(saveTask, SAVE_DELAY_MS)
+        return true
+    }
+
+    /** 从回收站彻底删掉一组 */
+    @Synchronized
+    fun purge(c: Context, key: String): Boolean {
+        appCtx = c.applicationContext
+        val g = load(c)
+        val removed = g.removeAll { it.key() == key && it.delTs > 0L }
+        if (!removed) return false
+        rev++
+        dirty = true
+        io.removeCallbacks(saveTask)
+        io.postDelayed(saveTask, SAVE_DELAY_MS)
+        return true
+    }
+
+    /** 清空回收站 */
+    @Synchronized
+    fun clearTrash(c: Context) {
+        val g = load(c)
+        if (g.removeAll { it.delTs > 0L }) {
+            rev++
+            dirty = true
+            io.removeCallbacks(saveTask)
+            io.postDelayed(saveTask, SAVE_DELAY_MS)
+        }
+    }
 
     /** 通知槽位标识：StatusBarNotification.key 去掉 rank 与 uid，只保留 「id|tag」 */
     private fun slotKey(sbnKey: String): String {
@@ -171,7 +241,7 @@ object History {
                     listOf(entry) + g.entries
                 }
             )
-            groups.add(0, HistGroup(g.pkg, g.channel, g.title, entries, if (g.nkey.isEmpty()) nk else g.nkey))
+            groups.add(0, HistGroup(g.pkg, g.channel, g.title, entries, if (g.nkey.isEmpty()) nk else g.nkey, 0L))
         } else {
             groups.add(0, HistGroup(it.pkg, it.channel, it.title, listOf(entry), nk))
         }
@@ -220,6 +290,7 @@ object History {
                     put("channel", g.channel ?: "")
                     put("title", g.title)
                     put("nkey", g.nkey)
+                    put("delTs", g.delTs)
                     put("entries", en)
                 })
             }

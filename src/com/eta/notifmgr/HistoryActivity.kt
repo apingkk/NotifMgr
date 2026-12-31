@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -43,6 +44,12 @@ class HistoryActivity : Activity() {
     /** false = 最新在前；true = 最早在前 */
     private var asc = false
     private val expanded = HashSet<String>()
+    /** 当前左滑展开的卡片 key（同时只开一个） */
+    private var swipeOpenKey: String? = null
+    /** key → 可平移的卡片 View（重建后要重新登记，才能把已展开的卡复位） */
+    private val swipeViews = HashMap<String, View>()
+    /** key → 卡片底下那排操作按钮（收起时要藏起来，防止半透明玻璃底透出来） */
+    private val swipeRows = HashMap<String, View>()
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
@@ -86,7 +93,8 @@ class HistoryActivity : Activity() {
         header.statusBarPadding()
 
         header.addView(topBar(c, "消息", onBack = null,
-            actions = listOf("清空" to { askClear() })), lp())
+            actions = listOf("回收站" to { startActivity(Intent(this@HistoryActivity, TrashActivity::class.java)) },
+                "清空" to { askClear() })), lp())
 
         // 时间筛选 + 排序（一行可横滑）
         filterRow = LinearLayout(this).apply {
@@ -236,6 +244,8 @@ class HistoryActivity : Activity() {
         val list = all.filter { match(it, now) }.let { if (asc) it.sortedBy { g -> g.lastTs } else it }
 
         content.removeAllViews()
+        swipeViews.clear()
+        swipeRows.clear()
         content.addView(text(
             "共 ${all.size} 条 · 本机保存，不上传 · 不导出到诊断日志",
             c.onSurfaceVariant, 12.5f).apply { setPadding(dp(4), dp(2), dp(4), dp(10)) })
@@ -249,7 +259,7 @@ class HistoryActivity : Activity() {
             return
         }
         list.forEach { g ->
-            content.addView(card(g, now), lp().apply { bottomMargin = dp(8) })
+            content.addView(swipeWrap(g, card(g, now)), lp().apply { bottomMargin = dp(8) })
         }
         // 重建后尽量回到原位置（不是展开/收起导致的跳动）
         scroll.post { scroll.scrollTo(0, keepY.coerceAtMost(scroll.getChildAt(0)?.height ?: keepY)) }
@@ -283,6 +293,12 @@ class HistoryActivity : Activity() {
                 rounded(this@HistoryActivity, Color.WHITE, 18))
             isClickable = true
             setOnClickListener {
+                // 有卡片滑开着：点它只是收起；点别的先收起再走原逻辑
+                if (swipeOpenKey != null) {
+                    val same = swipeOpenKey == key
+                    collapseSwipe()
+                    if (same) return@setOnClickListener
+                }
                 if (open) expanded.remove(key) else expanded.add(key)
                 forceRefresh()
             }
@@ -359,6 +375,148 @@ class HistoryActivity : Activity() {
         }
         return card
     }
+
+    // ---------------- 左滑操作（白名单 / 删除） ----------------
+
+    /** 白名单键：优先 包名|渠道，没有渠道就用整包 */
+    private fun allowKeyFor(g: HistGroup): String =
+        if (!g.channel.isNullOrEmpty()) "${g.pkg}|${g.channel}" else g.pkg
+
+    /** 当前命中的白名单键（整包 or 渠道），没命中返回 null */
+    private fun allowMatched(g: HistGroup): String? {
+        val a = Capture.allow(this)
+        if (a.contains(g.pkg)) return g.pkg
+        val k = allowKeyFor(g)
+        if (a.contains(k)) return k
+        return null
+    }
+
+    private fun collapseSwipe(animate: Boolean = true) {
+        val k = swipeOpenKey ?: return
+        swipeOpenKey = null
+        swipeRows[k]?.let { r -> if (!animate) r.visibility = View.INVISIBLE else r.postDelayed({ r.visibility = View.INVISIBLE }, 160) }
+        val v = swipeViews[k] ?: return
+        if (animate) v.animate().translationX(0f).setDuration(160).start()
+        else { v.animate().cancel(); v.translationX = 0f }
+    }
+
+    /** 把卡片包成可左滑的：底下露出 2 个操作（白名单 / 删除） */
+    private fun swipeWrap(g: HistGroup, card: View): View {
+        val key = g.key()
+        val actionsW = dp(150)
+        val box = FrameLayout(this)
+
+        // ---- 底层：右侧两个操作按钮 ----
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = FrameLayout.LayoutParams(actionsW, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)
+        }
+        val matched = allowMatched(g)
+        row.addView(actBtn(if (matched != null) "取消白名单" else "加白名单", c.primary) {
+            if (matched != null) {
+                Capture.removeAllow(this, matched)
+                toast("已取消白名单：" + g.pkg + (if (g.channel != null && matched == allowKeyFor(g)) " · ${g.channel}" else ""))
+            } else {
+                val k = allowKeyFor(g)
+                Capture.addAllow(this, k)
+                toast("已加白名单：$k（接管通知时放行）")
+            }
+            collapseSwipe(animate = false)
+            forceRefresh()
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(4) })
+
+        row.addView(actBtn("删除", c.error) {
+            val title = g.title.ifEmpty { g.latestText }.ifEmpty { "（无标题）" }
+            if (History.remove(this, key)) {
+                toast("已删除「$title」· 可在回收站找回")
+                swipeOpenKey = null
+                expanded.remove(key)
+                forceRefresh()
+            } else toast("这条已经不在列表里了")
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        // 平时藏起来：卡片是半透明玻璃底，按钮垫在下面会透出来
+        row.visibility = View.INVISIBLE
+        box.addView(row)
+
+        // ---- 上层：卡片本身（可平移）----
+        card.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        box.addView(card)
+        swipeViews[key] = card
+        swipeRows[key] = row
+        if (swipeOpenKey == key) {
+            card.translationX = -actionsW.toFloat()
+            row.visibility = View.VISIBLE
+        }
+
+        // ---- 手势：横向左滑展开、右滑收起 ----
+        card.setOnTouchListener(object : View.OnTouchListener {
+            var downX = 0f
+            var downY = 0f
+            var baseX = 0f
+            var dragging = false
+
+            override fun onTouch(v: View, ev: MotionEvent): Boolean {
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = ev.rawX; downY = ev.rawY
+                        baseX = v.translationX
+                        dragging = false
+                        return false
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = ev.rawX - downX
+                        val dy = ev.rawY - downY
+                        if (!dragging) {
+                            if (Math.abs(dx) > dp(8) && Math.abs(dx) > Math.abs(dy)) {
+                                dragging = true
+                                v.animate().cancel()
+                                if (swipeOpenKey != null && swipeOpenKey != key) collapseSwipe()
+                                v.parent?.requestDisallowInterceptTouchEvent(true)
+                            }
+                        }
+                        if (dragging) {
+                            v.translationX = (baseX + dx).coerceIn(-actionsW.toFloat(), 0f)
+                            row.visibility = if (v.translationX < -0.5f) View.VISIBLE else View.INVISIBLE
+                            return true
+                        }
+                        return false
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (dragging) {
+                            dragging = false
+                            v.parent?.requestDisallowInterceptTouchEvent(false)
+                            val open = v.translationX < -actionsW / 2f
+                            if (open) {
+                                swipeOpenKey = key
+                                row.visibility = View.VISIBLE
+                                v.animate().translationX(-actionsW.toFloat()).setDuration(180).start()
+                            } else {
+                                if (swipeOpenKey == key) swipeOpenKey = null
+                                row.visibility = View.INVISIBLE
+                                v.animate().translationX(0f).setDuration(180).start()
+                            }
+                            return true
+                        }
+                        return false
+                    }
+                }
+                return false
+            }
+        })
+        return box
+    }
+
+    /** 滑动操作按钮：淡底 + 圆角 + 文字居中（宽度由外面 weight 决定） */
+    private fun actBtn(label: String, fg: Int, onClick: () -> Unit): TextView =
+        text(label, fg, 12.5f, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(4), 0, dp(4), 0)
+            background = RippleDrawable(ColorStateList.valueOf(tint(fg, 0.14f)),
+                rounded(this@HistoryActivity, tint(fg, 0.12f), 14, tint(fg, 0.26f), 1), null)
+            isClickable = true
+            setOnClickListener { onClick() }
+        }
 
     private fun openApp(pkg: String, app: String) {
         val i = packageManager.getLaunchIntentForPackage(pkg)
