@@ -358,10 +358,11 @@ class SettingsActivity : Activity() {
             "接管 = 收到 → 记历史 → 立刻撤销，用一条常驻通知汇总。\n" +
                 "· 常驻通知、本应用自己的通知不接管\n" +
                 "· 声音 / 振动 / 横幅已经发生了，撤销只能去掉通知栏里的残留\n" +
-                "· 锁屏和下拉里看到的是聚合通知，详情要点进历史通知",
+                "· 锁屏和下拉里看到的是聚合通知，详情要点进历史通知\n" +
+                "· 想少被打扰可配合系统「免打扰」用",
             c.onSurfaceVariant, 12f).apply { setPadding(dp(18), dp(10), dp(18), dp(12)) })
         box.addView(divider())
-        box.addView(actionRow("接管白名单", if (allow.isEmpty()) "没有放行的应用（全部接管）" else "${allow.size} 个：${allow.joinToString("、").take(40)}") {
+        box.addView(actionRow("接管白名单", if (allow.isEmpty()) "没有放行的应用 / 渠道（全部接管）" else "${allow.size} 项：${allow.joinToString("、").take(40)}") {
             showAllowList()
         })
         content.addView(box, lp().apply { topMargin = dp(8) })
@@ -377,7 +378,9 @@ class SettingsActivity : Activity() {
         }
         val title = text("接管白名单", c.onSurface, 17f, true)
         box.addView(title)
-        box.addView(text("这些应用的通知不会被接管（照常留在通知栏）",
+        box.addView(text("这些应用 / 渠道的通知不会被接管（照常留在通知栏）。\n" +
+            "· 填 包名 → 放行整个应用，如 com.tencent.mm\n" +
+            "· 填 包名|渠道ID → 只放行这个渠道，如 com.tencent.mm|call",
             c.onSurfaceVariant, 12.5f).apply { setPadding(0, dp(4), 0, dp(10)) })
 
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -414,7 +417,7 @@ class SettingsActivity : Activity() {
             setPadding(dp(14), dp(10), dp(14), dp(10))
             isClickable = true
             setOnClickListener {
-                inputDialog("添加包名", "如 com.tencent.mm", c) { pk ->
+                inputDialog("添加包名或 包名|渠道", "如 com.tencent.mm 或 com.tencent.mm|call", c) { pk ->
                     val p = pk.trim()
                     if (p.isNotEmpty()) {
                         Capture.addAllow(this@SettingsActivity, p)

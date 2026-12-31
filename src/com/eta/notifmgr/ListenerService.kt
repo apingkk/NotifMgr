@@ -241,13 +241,13 @@ class ListenerService : NotificationListenerService() {
         item?.let { History.record(this, it) }
 
         // 接管：记完历史后立刻从通知栏撤掉，用聚合常驻通知代替
-        if (item != null && Capture.shouldCapture(this, sbn.packageName, item.ongoing)) {
+        if (item != null && Capture.shouldCapture(this, sbn.packageName, ch, item.ongoing)) {
             try {
                 cancelNotification(sbn.key)
                 Capture.noteCancel(sbn.packageName)
                 removeByKey(sbn.key)
                 dbg("CAPTURE ${sbn.packageName} ${briefKey(sbn.key)}")
-                Capture.update(this)
+                Capture.noteCaptured(this)
             } catch (t: Throwable) { Log.w(TAG, "capture cancel failed", t) }
         }
     }
@@ -259,23 +259,41 @@ class ListenerService : NotificationListenerService() {
     fun sweepCapture() {
         val s = instance ?: return
         val cur = try { s.activeNotifications } catch (_: Throwable) { null } ?: return
-        var n = 0
+        // 一次最多清 20 条，清完隔 200ms 再清下一批 —— 一次性清上百条容易被系统限流丢掉
+        val targets = ArrayList<StatusBarNotification>()
         for (sbn in cur) {
             if (sbn == null || sbn.notification == null) continue
             val ch = sbn.notification.channelId
-            if (sbn.packageName == packageName && ch == Capture.CHANNEL) continue
             if (sbn.packageName == packageName) continue
             val ongoing = (sbn.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
             if (ongoing) continue
-            if (Capture.allow(s).contains(sbn.packageName)) continue
-            try {
-                s.cancelNotification(sbn.key)
-                removeByKey(sbn.key)
-                n++
-            } catch (_: Throwable) { }
+            if (Capture.isAllowed(s, sbn.packageName, ch)) continue
+            targets.add(sbn)
         }
-        if (n > 0) dbg("SWEEP cancelled=$n")
-        Capture.update(s)
+        if (targets.isEmpty()) { Capture.update(s); return }
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        var idx = 0
+        var total = 0
+        val step = object : Runnable {
+            override fun run() {
+                val end = minOf(idx + 20, targets.size)
+                while (idx < end) {
+                    val sbn = targets[idx++]
+                    try {
+                        s.cancelNotification(sbn.key)
+                        removeByKey(sbn.key)
+                        total++
+                    } catch (_: Throwable) { }
+                }
+                if (idx < targets.size) {
+                    h.postDelayed(this, 200L)
+                } else {
+                    dbg("SWEEP cancelled=$total")
+                    Capture.update(s)
+                }
+            }
+        }
+        step.run()
     }
 
     override fun onListenerConnected() {

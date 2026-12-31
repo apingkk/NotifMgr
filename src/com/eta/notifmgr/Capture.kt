@@ -23,6 +23,7 @@ object Capture {
     private const val FILE = "cfg"
     private const val KEY_ON = "capture_all"
     private const val KEY_ALLOW = "capture_allow"
+    private const val KEY_COUNT = "capture_count"
     const val CHANNEL = "capture_agg"
     private const val NID = 0x4350
 
@@ -35,7 +36,7 @@ object Capture {
     fun enabled(c: Context): Boolean = sp(c).getBoolean(KEY_ON, false)
 
     fun setEnabled(c: Context, on: Boolean) {
-        sp(c).edit().putBoolean(KEY_ON, on).apply()
+        sp(c).edit().putBoolean(KEY_ON, on).putInt(KEY_COUNT, 0).apply()
         if (on) {
             ensureChannel(c)
             update(c)
@@ -50,6 +51,17 @@ object Capture {
 
     fun allow(c: Context): Set<String> =
         sp(c).getStringSet(KEY_ALLOW, emptySet())?.toSet() ?: emptySet()
+
+    /**
+     * 白名单键：`包名`（整个应用放行）或 `包名|渠道ID`（只放行这个渠道）。
+     * 例：com.tencent.mm 全放行；com.tencent.mm|call 只放行通话渠道。
+     */
+    fun isAllowed(c: Context, pkg: String, channel: String?): Boolean {
+        val a = allow(c)
+        if (a.contains(pkg)) return true
+        if (!channel.isNullOrEmpty() && a.contains("$pkg|$channel")) return true
+        return false
+    }
 
     fun addAllow(c: Context, pkg: String) {
         val s = allow(c).toMutableSet()
@@ -71,6 +83,12 @@ object Capture {
     private val recent = HashMap<String, ArrayDeque<Long>>()
     /** 命中死循环保护的包 → 暂停接管的截止时间 */
     private val pausedUntil = HashMap<String, Long>()
+
+    /** 接管成功一条：计数 +1 并刷新聚合通知 */
+    fun noteCaptured(c: Context) {
+        bumpCount(c)
+        update(c)
+    }
 
     /** 记一次取消；同一包 10 秒内 ≥4 次就暂停接管 60 秒（App 在反复重发） */
     fun noteCancel(pkg: String) {
@@ -94,11 +112,11 @@ object Capture {
     }
 
     /** 这条通知要不要接管 */
-    fun shouldCapture(c: Context, pkg: String, ongoing: Boolean): Boolean {
+    fun shouldCapture(c: Context, pkg: String, channel: String?, ongoing: Boolean): Boolean {
         if (!enabled(c)) return false
         if (pkg == c.packageName) return false          // 自己的通知不接管
         if (ongoing) return false                        // 常驻通知系统拒绝撤销，跳过
-        if (allow(c).contains(pkg)) return false         // 白名单放行
+        if (isAllowed(c, pkg, channel)) return false      // 白名单放行（整包或某渠道）
         if (isPaused(pkg)) return false                  // 死循环保护
         return true
     }
@@ -116,6 +134,16 @@ object Capture {
             ch.enableVibration(false)
             nm(c).createNotificationChannel(ch)
         }
+    }
+
+    /** 本次开启接管以来收了多少条（标题里的数字） */
+    fun capturedCount(c: Context): Int = sp(c).getInt(KEY_COUNT, 0)
+
+    private fun bumpCount(c: Context) {
+        try {
+            val sp = sp(c)
+            sp.edit().putInt(KEY_COUNT, sp.getInt(KEY_COUNT, 0) + 1).apply()
+        } catch (_: Throwable) { }
     }
 
     /** 更新聚合通知（节流：1 秒内多次触发只发一次） */
@@ -142,12 +170,12 @@ object Capture {
         try {
             ensureChannel(c)
             val list = History.all(c)
-            val total = list.sumOf { it.count }
+            val total = capturedCount(c)
             val recent = list.take(5)
 
             val b = Notification.Builder(c, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_notification_clear_all)
-                .setContentTitle("已收 $total 条通知")
+                .setContentTitle(if (total > 0) "已收 $total 条通知" else "接管中 · 暂无新通知")
                 .setContentText(recent.joinToString(" · ") { g ->
                     "${AppMeta.label(c.packageManager, g.pkg)}"
                 }.ifEmpty { "点开查看历史通知" })
@@ -158,7 +186,7 @@ object Capture {
 
             if (recent.isNotEmpty()) {
                 val st = Notification.InboxStyle()
-                    .setBigContentTitle("已收 $total 条通知")
+                    .setBigContentTitle(if (total > 0) "已收 $total 条通知" else "接管中 · 暂无新通知")
                 recent.forEach { g ->
                     val app = AppMeta.label(c.packageManager, g.pkg)
                     val title = g.title.ifEmpty { g.latestText }.ifEmpty { "（无标题）" }
