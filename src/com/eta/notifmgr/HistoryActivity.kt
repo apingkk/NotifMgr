@@ -12,6 +12,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -37,6 +38,7 @@ class HistoryActivity : Activity() {
     /** 有展开的组时暂停自动刷新，免得正在看的内容被重建、点错条目 */
     private var paused = false
     private var themeKey0 = ""
+    private var navHider: NavHider? = null
     private var lastSig = ""
     /** 0 全部 / 1 现在(10 分钟内) / 2 1-24 小时前 / 3 昨天 */
     private var filter = 0
@@ -67,15 +69,18 @@ class HistoryActivity : Activity() {
         c = M3.of(this)
         themeKey0 = Theme.key(this)
 
-        val root = LinearLayout(this).apply {
+        val root = FrameLayout(this).apply { setBackgroundColor(c.surface) }
+
+        // 顶栏容器（标题 + 筛选条 + 新记录提示）：浮在内容之上，上滑时跟导航栏一起收起
+        val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(c.surface)
         }
-        root.setOnApplyWindowInsetsListener { v, ins ->
-            v.setPadding(0, ins.systemWindowInsetTop, 0, ins.systemWindowInsetBottom)
-            ins
-        }
-        root.addView(topBar(c, "历史通知", onBack = { finish() },
+        root.addView(header, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+        header.statusBarPadding()
+
+        header.addView(topBar(c, "消息", onBack = null,
             actions = listOf("清空" to { askClear() })), lp())
 
         // 时间筛选 + 排序（一行可横滑）
@@ -84,7 +89,7 @@ class HistoryActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(2), dp(16), dp(8))
         }
-        root.addView(HorizontalScrollView(this).apply {
+        header.addView(HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(filterRow)
         }, lp())
@@ -102,22 +107,42 @@ class HistoryActivity : Activity() {
                 forceRefresh()
             }
         }
-        root.addView(newBar, LinearLayout.LayoutParams(
+        header.addView(newBar, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             leftMargin = dp(16); rightMargin = dp(16); bottomMargin = dp(6)
         })
 
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(2), dp(16), dp(28))
+            setPadding(dp(16), 0, dp(16), dp(96))
         }
         scroll = ScrollView(this).apply { addView(content) }
-        root.addView(scroll, lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // 导航栏浮在内容之上（FrameLayout 叠层）：上滑隐藏后不会有空白
+        val body = FrameLayout(this)
+        body.addView(scroll, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val nav = bottomNav(c, Tab.MSG) { t -> switchTab(t) }
+        body.addView(nav, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        content.padTopFor(header)
+        body.bottomInsetPadding(nav)
+        navHider = NavHider(nav, header, this)
+        scroll.setOnScrollChangeListener { _, _, y, _, old -> navHider?.onScroll(y, old) }
+        root.addView(body, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // FrameLayout 里后加的子 View 在上层：内容加完要把顶栏提到最上层，否则顶栏点不到
+        header.bringToFront()
 
         setContentView(root)
         m3Window(c)
         buildFilter()
         refresh()
+        // 首次进首页：先给一遍权限引导（只用一次，之后可从 设置 → 权限与后台 再进）
+        if (!getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("onboard_seen", false)) {
+            getSharedPreferences("cfg", MODE_PRIVATE).edit().putBoolean("onboard_seen", true).apply()
+            startActivity(Intent(this, OnboardActivity::class.java))
+        }
     }
 
     override fun onResume() {

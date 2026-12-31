@@ -16,9 +16,13 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 
-/** 底部导航的三个一级页面（整条式，参考 KernelSU 的底部导航） */
+/**
+ * 底部导航的四个一级页面（整条式，参考 KernelSU 的底部导航）。
+ * 第一个是「消息」（历史通知）——启动就进它；第二个「应用」= 全部应用列表。
+ */
 enum class Tab(val key: String, val label: String, val icon: Int, val cls: Class<out Activity>) {
-    NOTI("noti", "通知", R.drawable.ic_menu_bell, MainActivity::class.java),
+    MSG("msg", "消息", R.drawable.ic_menu_history, HistoryActivity::class.java),
+    APP("app", "应用", R.drawable.ic_menu_bell, MainActivity::class.java),
     RUN("run", "运行", R.drawable.ic_menu_run, RunningActivity::class.java),
     SET("set", "设置", R.drawable.ic_menu_tune, SettingsActivity::class.java)
 }

@@ -24,8 +24,9 @@
             android:name="moe.shizuku.client.V3_SUPPORT"
             android:value="true" />
 
+        <activity android:name=".MainActivity" android:exported="true" />
         <activity
-            android:name=".MainActivity"
+            android:name=".HistoryActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -34,7 +35,6 @@
         </activity>
 
         <activity android:name=".ChannelsActivity" android:exported="false" />
-        <activity android:name=".HistoryActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".ThemeActivity" android:exported="false" />
         <activity android:name=".RulesActivity" android:exported="false" />

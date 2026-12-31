@@ -19,6 +19,7 @@ import android.service.notification.NotificationListenerService
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.FrameLayout
 import android.widget.ScrollView
@@ -27,13 +28,31 @@ import android.widget.TextView
 import android.widget.Toast
 import rikka.shizuku.Shizuku
 
+/**
+ * 「应用」页：全部已装应用（用户 / 系统可切），有通知的优先，可按名称 / 通知数 / 类别数排序。
+ * 点应用进它的通知类别页（[ChannelsActivity]）。
+ */
 class MainActivity : Activity() {
     companion object {
         private const val KEY_QUERY = "q"
+        /** 应用名缓存（跨实例复用：读 200+ 个应用名会让 PackageManager 把各 APK 资源 mmap 进来） */
+        private val LABELS = HashMap<String, String>()
     }
+
+    private class Row(
+        val pkg: String,
+        val label: String,
+        val system: Boolean,
+        val notifs: List<ListenerService.Item>,
+        val chanCount: Int
+    )
+
     private lateinit var c: M3
     private lateinit var tvStatus: TextView
     private lateinit var listBox: LinearLayout
+    private lateinit var filterRow: LinearLayout
+    private lateinit var sv: ScrollView
+    private var footer: TextView? = null
     private var counter = 0
     private var lastSig = "?"
     private var lastRebindAt = 0L
@@ -43,10 +62,26 @@ class MainActivity : Activity() {
     private var themeKey0 = ""
     private var swRefresh: SwipeRefreshLayout? = null
     private var navHider: NavHider? = null
-    /** 主页搜索词（按应用名 / 包名过滤应用卡片） */
+    /** 搜索词（按应用名 / 包名过滤） */
     private var query = ""
+    /** 0 全部 / 1 用户 / 2 系统 */
+    private var scope = 0
+    /** 0 有通知优先 / 1 按名称 / 2 按通知数 / 3 按类别数 */
+    private var sortMode = 0
     /** 后台读类别中（防止重复触发） */
     private var chansLoading = false
+    /** 已装应用快照（后台线程读，见 loadAppsAsync） */
+    private var apps: List<AppBasic> = emptyList()
+    private var appsLoaded = false
+    private var appsLoading = false
+    private var appsStamp = 0
+    /** 当前列表（懒加载用） */
+    private var curRows: List<Row> = emptyList()
+    private var rendered = 0
+    private val CHUNK = 14
+
+    private class AppBasic(val pkg: String, val label: String, val system: Boolean)
+
     private val permListener = Shizuku.OnRequestPermissionResultListener { _, _ ->
         runOnUiThread { ChanStore.invalidate(); loadChansAsync(force = true); forceRefresh() }
     }
@@ -62,7 +97,7 @@ class MainActivity : Activity() {
 
         val root = FrameLayout(this).apply { setBackgroundColor(c.surface) }
 
-        // 顶栏容器（标题行 + 状态行）：浮在内容之上，上滑时跟导航栏一起收起
+        // 顶栏容器（标题行 + 状态行 + 搜索 + 筛选）：浮在内容之上，上滑时跟导航栏一起收起
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(c.surface)
@@ -78,11 +113,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(p, dp(14), dp(8), dp(2))
         }
-        head.addView(text("通知管理", c.onSurface, 26f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        // 顶栏快捷入口：历史通知（收到过就记，划掉也还在） + 菜单
-        head.addView(roundIconBtn(c, R.drawable.ic_menu_history, "历史通知") { v ->
-            startActivity(Intent(this@MainActivity, HistoryActivity::class.java))
-        })
+        head.addView(text("应用", c.onSurface, 26f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // 权限方式在 设置 → 权限方式 里改；刷新用下拉刷新
         head.addView(roundIconBtn(c, R.drawable.ic_menu_hamburger, "菜单") { v -> showMenu(v) })
         header.addView(head, lp())
@@ -110,7 +141,7 @@ class MainActivity : Activity() {
         }
         header.addView(tvStatus, lp())
 
-        // 搜索框（按应用名 / 包名过滤列表）
+        // 搜索框（按应用名 / 包名过滤）
         val search = m3Input("搜索应用 / 包名", c).apply {
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
@@ -128,12 +159,23 @@ class MainActivity : Activity() {
         searchWrap.addView(search, lp())
         header.addView(searchWrap, lp())
 
+        // 筛选 + 排序（用户/系统/全部 + 排序方式）
+        filterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(0), dp(14), dp(8))
+        }
+        header.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(filterRow)
+        }, lp())
+
         listBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, dp(12), dp(84))
         }
-        // 下拉刷新：重新读类别（force）+ 刷新列表
-        val sv = ScrollView(this).apply { addView(listBox) }
+        // 下拉刷新：重新读类别（force）+ 重读应用列表 + 刷新
+        sv = ScrollView(this).apply { addView(listBox) }
         swRefresh = SwipeRefreshLayout(this).apply {
             addView(sv)
             setColorSchemeColors(c.primary)
@@ -147,6 +189,7 @@ class MainActivity : Activity() {
                         // 下拉后立刻切 Tab / 退出时 Activity 可能已经 finish，别再动它的视图
                         if (!isFinishing && !isDestroyed) {
                             chans = m
+                            reloadApps()
                             forceRefresh()
                         }
                         isRefreshing = false
@@ -158,13 +201,17 @@ class MainActivity : Activity() {
         val body = FrameLayout(this)
         body.addView(swRefresh, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val nav = bottomNav(c, Tab.NOTI) { t -> switchTab(t) }
+        val nav = bottomNav(c, Tab.APP) { t -> switchTab(t) }
         body.addView(nav, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         listBox.padTopFor(header)
         body.bottomInsetPadding(nav)
         navHider = NavHider(nav, header, this)
-        sv.setOnScrollChangeListener { _, _, y, _, old -> navHider?.onScroll(y, old) }
+        sv.setOnScrollChangeListener { _, _, y, _, old ->
+            navHider?.onScroll(y, old)
+            val child = sv.getChildAt(0) ?: return@setOnScrollChangeListener
+            if (y + sv.height >= child.height - dp(900)) appendNext()
+        }
         root.addView(body, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         // FrameLayout 里后加的子 View 在上层：内容加完要把顶栏提到最上层，否则 ☰ 点不到
@@ -177,14 +224,85 @@ class MainActivity : Activity() {
             query = it
             search.setText(it)
         }
+        buildFilter()
         loadChansAsync(force = false)
+        loadAppsAsync()
         refresh()
         if (Sh.mode(this) == null) chooseMode(first = true)
-        // 首次进首页：先给一遍权限引导（只用一次，之后可随时从设置里再进）
-        if (!getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("onboard_seen", false)) {
-            getSharedPreferences("cfg", MODE_PRIVATE).edit().putBoolean("onboard_seen", true).apply()
-            startActivity(Intent(this, OnboardActivity::class.java))
+    }
+
+    // ---------------- 筛选 / 排序 条 ----------------
+
+    private fun buildFilter() {
+        filterRow.removeAllViews()
+        val scopes = listOf("全部", "用户", "系统")
+        scopes.forEachIndexed { i, label ->
+            filterRow.addView(chip(label, scope == i) {
+                scope = i
+                buildFilter()
+                forceRefresh()
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(8)
+            })
         }
+        // 分隔线
+        filterRow.addView(View(this).apply { setBackgroundColor(tint(c.onSurface, 0.12f)) },
+            LinearLayout.LayoutParams(dp(1), dp(18)).apply { marginStart = dp(2); marginEnd = dp(10) })
+        // 排序方式
+        val sortNames = listOf("有通知优先", "按名称", "按通知数", "按类别数")
+        filterRow.addView(chip("排序：${sortNames[sortMode]} ⇅", false) {
+            optionsDialog("排序方式", sortNames.mapIndexed { i, n -> (if (i == sortMode) "● " else "○ ") + n }, c) { which ->
+                sortMode = which
+                buildFilter()
+                forceRefresh()
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
+    private fun chip(label: String, selected: Boolean, onClick: () -> Unit): TextView =
+        text(label, if (selected) c.primary else c.onSurfaceVariant, 12.5f, selected).apply {
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            background = RippleDrawable(
+                ColorStateList.valueOf(tint(c.primary, 0.12f)),
+                rounded(this@MainActivity,
+                    if (selected) tint(c.primary, 0.16f) else c.surfaceContainerLow, 16,
+                    if (selected) tint(c.primary, 0.38f) else 0, 1),
+                null)
+            isClickable = true
+            setOnClickListener { onClick() }
+        }
+
+    // ---------------- 读取应用列表（后台） ----------------
+
+    /** 重读已装应用（下拉刷新时用） */
+    private fun reloadApps() {
+        appsLoaded = false
+        loadAppsAsync()
+    }
+
+    private fun loadAppsAsync() {
+        if (appsLoading) return
+        appsLoading = true
+        val app = applicationContext
+        Thread {
+            val pm = app.packageManager
+            val raw = try { pm.getInstalledApplications(0) } catch (_: Throwable) { emptyList() }
+            var n = 0
+            val out = raw.map { ai ->
+                val pkg = ai.packageName
+                val sys = (ai.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                val label = LABELS[pkg] ?: AppMeta.label(pm, pkg).also { LABELS[pkg] = it }
+                if (++n % 12 == 0) Runtime.getRuntime().gc()
+                AppBasic(pkg, label.ifEmpty { pkg }, sys)
+            }
+            runOnUiThread {
+                apps = out
+                appsLoaded = true
+                appsLoading = false
+                appsStamp++
+                forceRefresh()
+            }
+        }.start()
     }
 
     /** 首次启动选权限方式；以后在 设置 → 权限方式 里改 */
@@ -339,54 +457,105 @@ class MainActivity : Activity() {
         tvStatus.setTextColor(if (g && conn) c.onSurfaceVariant else c.error)
 
         val items = ListenerService.items()
-        val pkgs = items.map { it.pkg }.distinct()
-        if (pkgs.any { !chans.containsKey(it) }) {
-            // 缓存里还没有这些包 → 让后台去读（主线程绝不同步跑 shell）
-            loadChansAsync(force = false)
-        }
+        val byPkg = items.groupBy { it.pkg }
+        if (byPkg.keys.any { !chans.containsKey(it) } && !chansLoading) loadChansAsync(force = false)
+        if (!appsLoaded && !appsLoading) loadAppsAsync()
+
         val sig = buildString {
+            append(appsStamp).append('|').append(scope).append('|').append(sortMode)
+            append('|').append(query).append('|').append(conn).append(g)
+            append('|').append(chans.size)
             items.forEach { append(it.key).append(':').append(it.imp).append(';') }
-            pkgs.forEach { append(it).append('=').append(chans[it]?.second?.size ?: -1).append(',') }
-            append(Hidden.all(this@MainActivity).size)
-            append('|').append(conn).append(g).append('|').append(query)
+            append('|').append(Hidden.all(this@MainActivity).size)
         }
         if (sig == lastSig) return
         lastSig = sig
 
+        // 候选：已装应用（含系统）+ 渠道表里有但不在已装里的 + 正在通知的
+        val seen = HashMap<String, AppBasic>()
+        apps.forEach { seen[it.pkg] = it }
+        fun add(pkg: String) {
+            if (seen.containsKey(pkg)) return
+            seen[pkg] = AppBasic(pkg, LABELS[pkg] ?: AppMeta.label(packageManager, pkg).also { LABELS[pkg] = it }, false)
+        }
+        chans.keys.forEach { add(it) }
+        byPkg.keys.forEach { add(it) }
+
+        val q = query.lowercase()
+        val rows = seen.values.map { a ->
+            Row(a.pkg, a.label, a.system, byPkg[a.pkg] ?: emptyList(),
+                chans[a.pkg]?.second?.count { !it.deleted } ?: 0)
+        }.filter { r ->
+            if (scope == 1 && r.system) return@filter false
+            if (scope == 2 && !r.system) return@filter false
+            if (q.isEmpty()) true
+            else r.pkg.lowercase().contains(q) || r.label.lowercase().contains(q)
+        }.let { list ->
+            val byName = compareBy<Row> { it.label.lowercase() }.thenBy { it.pkg }
+            when (sortMode) {
+                0 -> list.sortedWith { a, b ->
+                    val an = a.notifs.isEmpty()
+                    val bn = b.notifs.isEmpty()
+                    if (an != bn) return@sortedWith if (an) 1 else -1
+                    if (!an) {
+                        val d = b.notifs.maxOf { it.ts }.compareTo(a.notifs.maxOf { it.ts })
+                        if (d != 0) return@sortedWith d
+                    }
+                    byName.compare(a, b)
+                }
+                1 -> list.sortedWith(byName)
+                2 -> list.sortedWith(compareByDescending<Row> { it.notifs.size }.then(byName))
+                3 -> list.sortedWith(compareByDescending<Row> { it.chanCount }.then(byName))
+                else -> list
+            }
+        }
+
         listBox.removeAllViews()
-        val by = LinkedHashMap<String, MutableList<ListenerService.Item>>()
-        items.forEach { by.getOrPut(it.pkg) { ArrayList() }.add(it) }
-        if (by.isEmpty()) {
-            listBox.addView(text("当前没有通知。\n下拉刷新；测试可点右上 ☰ →「测试通知」。",
+        curRows = rows
+        rendered = 0
+        if (rows.isEmpty()) {
+            listBox.addView(text(
+                if (appsLoaded) "没有匹配的应用。\n换个关键词，或切到「全部」。"
+                else "正在读取应用列表…",
                 c.onSurfaceVariant, 14f).apply { setPadding(0, dp(8), 0, 0) })
             return
         }
-        var ordered = by.entries.sortedByDescending { e -> e.value.maxOfOrNull { it.ts } ?: 0L }
-        if (query.isNotEmpty()) {
-            val q = query.lowercase()
-            ordered = ordered.filter { e ->
-                e.key.lowercase().contains(q) ||
-                    AppMeta.label(packageManager, e.key).lowercase().contains(q)
-            }
-            if (ordered.isEmpty()) {
-                listBox.addView(text("没有匹配「$query」的应用。\n换个关键词，或清空搜索框。",
-                    c.onSurfaceVariant, 14f).apply { setPadding(0, dp(8), 0, 0) })
-                return
-            }
+        // 末尾「加载更多」占位，卡片插在它前面（懒加载：一次建 200+ 个卡片太重）
+        val f = text("", c.onSurfaceVariant, 12f).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(10))
+            visibility = View.GONE
         }
-        ordered.forEach { (pkg, list) ->
-            listBox.addView(appRow(pkg, list), lp().apply { bottomMargin = dp(8) })
+        footer = f
+        listBox.addView(f, lp())
+        appendNext()
+    }
+
+    /** 追加一批应用卡片 */
+    private fun appendNext() {
+        if (curRows.isEmpty() || rendered >= curRows.size) return
+        val end = minOf(rendered + CHUNK, curRows.size)
+        val f = footer
+        for (i in rendered until end) {
+            val idx = (listBox.childCount - 1).coerceAtLeast(0)
+            listBox.addView(appRow(curRows[i]), idx, lp().apply { bottomMargin = dp(8) })
         }
-        if (items.size >= ListenerService.MAX) {
-            listBox.addView(text("只列出最近 ${ListenerService.MAX} 条（通知栏里的更多，超出部分不记录）。",
-                c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(4), dp(4), 0) })
+        rendered = end
+        if (rendered < curRows.size) {
+            f?.visibility = View.VISIBLE
+            f?.text = "上滑加载更多（已显示 $rendered / ${curRows.size}）"
+        } else {
+            f?.visibility = View.GONE
         }
+        // 建完一批后提示 GC 一次，映射能尽快释放
+        sv.postDelayed({ Runtime.getRuntime().gc() }, 600)
     }
 
     /** 一行应用：图标 + 名称 + 「N 条通知 · M 个类别」+ 按类型分的数量标签 */
-    private fun appRow(pkg: String, list: List<ListenerService.Item>): View {
+    private fun appRow(r: Row): View {
         val pm = packageManager
-        val name = AppMeta.label(pm, pkg)
+        val pkg = r.pkg
+        val list = r.notifs
         val info = chans[pkg]
         val totalCh = info?.second?.count { !it.deleted } ?: 0
         val activeCh = list.mapNotNull { it.channel }.distinct().size
@@ -406,9 +575,11 @@ class MainActivity : Activity() {
         }
         row.addView(appIcon(pm, pkg, 46))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(text(name, c.onSurface, 16.5f, true))
-        col.addView(text("${list.size} 条通知 · ${chCount} 个类别", c.onSurfaceVariant, 12.5f)
-            .apply { setPadding(0, dp(2), 0, 0) })
+        col.addView(text(r.label, c.onSurface, 16.5f, true))
+        col.addView(text(
+            if (list.isEmpty()) "没有通知 · ${chCount} 个类别"
+            else "${list.size} 条通知 · ${chCount} 个类别",
+            c.onSurfaceVariant, 12.5f).apply { setPadding(0, dp(2), 0, 0) })
 
         val chips = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -424,6 +595,8 @@ class MainActivity : Activity() {
         }
         val hid = Hidden.seen(this, pkg).count { Hidden.contains(this, pkg, it) }
         if (hid > 0) chips.addView(tag("已隐藏 $hid", TAG_GRAY, c.isDark),
+            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
+        if (r.system) chips.addView(tag("系统", TAG_GRAY, c.isDark),
             lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         if (chips.childCount > 0) col.addView(chips)
 
@@ -456,8 +629,7 @@ class MainActivity : Activity() {
             MenuEntry(R.drawable.ic_menu_battery, "电池优化") { requestIgnoreBatteryOpt() },
             MenuEntry(R.drawable.ic_menu_help, "权限引导") { startActivity(Intent(this, OnboardActivity::class.java)) },
             // 数据与帮助
-            MenuEntry(R.drawable.ic_menu_tune, "全部应用", group = "数据与帮助") { showAllApps(c, chans) },
-            MenuEntry(R.drawable.ic_menu_search, "按包名查看") {
+            MenuEntry(R.drawable.ic_menu_search, "按包名查看", group = "数据与帮助") {
                 inputDialog("输入包名", "如 com.tencent.mm", c) { pk ->
                     startActivity(Intent(this, ChannelsActivity::class.java).putExtra("pkg", pk))
                 }
@@ -502,9 +674,10 @@ class MainActivity : Activity() {
 3. 电池 → 更多电池设置 → 把本应用设为「不限制 / 允许后台高耗电」；
    或点 ⋮ →「电池优化白名单」把本应用加进去。
 4. 通知使用权开关保持开启。
+5. 设置 → 权限与后台 → 「后台常驻（前台服务）」保持开启（本应用会在通知栏常驻一条）。
 
-说明：本应用没有常驻前台服务，也不想用常驻通知保活，所以被系统清理是正常的；
-能做的是被杀后自动重连，以及尽量让系统别杀。
+说明：没有系统级白名单时，被厂商清理是正常的；能做的是常驻前台服务保活、被杀后自动重连，
+以及在「权限引导」里把该开的权限都开齐。
 """.trimIndent()
         val d = android.app.Dialog(this)
         val box = LinearLayout(this).apply {
