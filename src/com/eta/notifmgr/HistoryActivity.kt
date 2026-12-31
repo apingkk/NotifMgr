@@ -93,7 +93,9 @@ class HistoryActivity : Activity() {
         header.statusBarPadding()
 
         header.addView(topBar(c, "消息", onBack = null,
-            actions = listOf("回收站" to { startActivity(Intent(this@HistoryActivity, TrashActivity::class.java)) },
+            actions = listOf(
+                "放回" to { releasePending(manual = true) },
+                "回收站" to { startActivity(Intent(this@HistoryActivity, TrashActivity::class.java)) },
                 "清空" to { askClear() })), lp())
 
         // 时间筛选 + 排序（一行可横滑）
@@ -165,6 +167,30 @@ class HistoryActivity : Activity() {
         // 公共前台风控：保活、监听器对齐/重绑、自动检查更新（见 Foreground）
         // 启动页是消息页，这些必须在这里也跑一遍，否则一晚上后打开 App 不会自动重连
         Foreground.onResume(this)
+        // 进 App 就把还收纳着的通知放回通知栏（原通知原样回来，不会丢）
+        releasePending()
+    }
+
+    /**
+     * 把「还收纳着」的通知放回通知栏：snooze(key, 1) → 原通知立刻回来。
+     * 一次最多放 30 条，免得一次弹太多。
+     */
+    private fun releasePending(manual: Boolean = false) {
+        val pend = History.pendingRelease(this)
+        if (pend.isEmpty()) { if (manual) toast("没有要放回的通知"); return }
+        var ok = 0
+        pend.take(30).forEach { g ->
+            if (ListenerService.releaseHeld(g.fkey)) {
+                History.markReleased(this, g.key())
+                ok++
+            }
+        }
+        if (ok > 0) {
+            val more = if (pend.size > 30) "（还有 ${pend.size - 30} 条，下次再放）" else ""
+            toast("已把 $ok 条收纳的通知放回通知栏$more")
+        } else if (manual) {
+            toast("放回失败：监听器还没连上")
+        }
     }
 
     override fun onPause() {
@@ -180,6 +206,12 @@ class HistoryActivity : Activity() {
                 "只会清空本机的历史记录，不影响正在通知栏里的通知，也不动隐藏 / 延时规则。\n\n" +
                 "提示：通知栏里还在的通知会在下次同步时被重新记进来；之后新到的通知也照常记录。",
             "清空", c) {
+            // 还收纳在系统里的（snooze 着）也一并撤掉，不然 24h 后会自己冒回来
+            History.all(this).forEach { g ->
+                if (g.fkey.isNotEmpty() && g.relTs == 0L) {
+                    try { ListenerService.cancelKey(g.fkey) } catch (_: Throwable) { }
+                }
+            }
             History.clear(this)
             expanded.clear()
             refresh()
@@ -428,6 +460,9 @@ class HistoryActivity : Activity() {
         row.addView(actBtn("删除", c.error) {
             val title = g.title.ifEmpty { g.latestText }.ifEmpty { "（无标题）" }
             if (History.remove(this, key)) {
+                if (g.fkey.isNotEmpty() && g.relTs == 0L) {
+                    try { ListenerService.cancelKey(g.fkey) } catch (_: Throwable) { }
+                }
                 toast("已删除「$title」· 可在回收站找回")
                 swipeOpenKey = null
                 expanded.remove(key)

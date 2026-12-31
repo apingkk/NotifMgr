@@ -22,9 +22,13 @@ data class HistGroup(
     val channel: String?,
     val title: String,
     val entries: List<HistEntry>,   // 最新在前
-    val nkey: String = "",          // StatusBarNotification.key；空 = 旧记录
+    val nkey: String = "",          // 槽位标识「id|tag」（归组用）；空 = 旧记录
     /** >0 = 已删除（进回收站）的时间；0 = 正常 */
-    val delTs: Long = 0L
+    val delTs: Long = 0L,
+    /** 完整 StatusBarNotification.key（放回通知栏时要用；空 = 老记录，放回不了） */
+    val fkey: String = "",
+    /** >0 = 已放回通知栏（不再自动放回）；0 = 还收纳着 */
+    val relTs: Long = 0L
 ) {
     val lastTs: Long get() = entries.firstOrNull()?.ts ?: 0L
     val latestText: String get() = entries.firstOrNull()?.text ?: ""
@@ -87,6 +91,8 @@ object History {
                     val title = o.optString("title", "")
                     val nkey = o.optString("nkey", "")
                     val delTs = o.optLong("delTs", 0L)
+                    val fkey = o.optString("fkey", "")
+                    val relTs = o.optLong("relTs", 0L)
                     val en = o.optJSONArray("entries")
                     if (en != null) {
                         val list = ArrayList<HistEntry>(en.length())
@@ -94,7 +100,7 @@ object History {
                             val e = en.optJSONObject(j) ?: continue
                             list.add(HistEntry(e.optString("text", ""), e.optLong("ts", 0L), e.optInt("imp", 0)))
                         }
-                        if (list.isNotEmpty()) groups.add(HistGroup(pkg, ch, title, clean(list), nkey, delTs))
+                        if (list.isNotEmpty()) groups.add(HistGroup(pkg, ch, title, clean(list), nkey, delTs, fkey, relTs))
                     } else {
                         // 旧版扁平格式 {pkg,title,text,channel,imp,ts} → 归到同组里去
                         val e = HistEntry(o.optString("text", ""), o.optLong("ts", 0L), o.optInt("imp", 0))
@@ -124,6 +130,9 @@ object History {
                 groups.removeAt(i)
             }
         }
+        // 本应用自己的通知不进历史（老版本有点漏网：聚合通知 / 保活通知被 syncActive 记进来过）
+        val me = c.packageName
+        groups.removeAll { it.pkg == me }
         groups.sortByDescending { it.lastTs }
         while (groups.size > MAX_GROUPS) groups.removeAt(groups.size - 1)
         cache = groups
@@ -163,6 +172,38 @@ object History {
         io.removeCallbacks(saveTask)
         io.postDelayed(saveTask, SAVE_DELAY_MS)
         return true
+    }
+
+    /** 还收纳着、能放回（有完整 key）的组 */
+    @Synchronized
+    fun pendingRelease(c: Context): List<HistGroup> =
+        load(c).filter { it.delTs == 0L && it.relTs == 0L && it.fkey.isNotEmpty() }
+
+    /** 标记已放回 */
+    @Synchronized
+    fun markReleased(c: Context, key: String) {
+        appCtx = c.applicationContext
+        val g = load(c)
+        val i = g.indexOfFirst { it.key() == key }
+        if (i < 0) return
+        g[i] = g[i].copy(relTs = System.currentTimeMillis())
+        rev++
+        dirty = true
+        io.removeCallbacks(saveTask)
+        io.postDelayed(saveTask, SAVE_DELAY_MS)
+    }
+
+    /** 又被收纳了一次（新的通知到来）：回到「未放回」状态，下次进 App 再放回 */
+    @Synchronized
+    fun resetReleased(c: Context, key: String) {
+        val g = load(c)
+        val i = g.indexOfFirst { it.key() == key }
+        if (i < 0 || g[i].relTs == 0L) return
+        g[i] = g[i].copy(relTs = 0L)
+        rev++
+        dirty = true
+        io.removeCallbacks(saveTask)
+        io.postDelayed(saveTask, SAVE_DELAY_MS)
     }
 
     /** 从回收站恢复 */
@@ -208,7 +249,7 @@ object History {
     }
 
     /** 通知槽位标识：StatusBarNotification.key 去掉 rank 与 uid，只保留 「id|tag」 */
-    private fun slotKey(sbnKey: String): String {
+    fun slotKey(sbnKey: String): String {
         val p = sbnKey.split('|')
         return if (p.size >= 5) "${p[2]}|${p[3]}" else sbnKey
     }
@@ -241,9 +282,12 @@ object History {
                     listOf(entry) + g.entries
                 }
             )
-            groups.add(0, HistGroup(g.pkg, g.channel, g.title, entries, if (g.nkey.isEmpty()) nk else g.nkey, 0L))
+            // 同一条又来了：保留 relTs（已放回的不要变回未放回，否则每次进 App 都重放），
+            // 但清掉 delTs（删过之后 App 又发了新通知 → 让它回到列表里，历史里已有先例）
+            groups.add(0, HistGroup(g.pkg, g.channel, g.title, entries,
+                if (g.nkey.isEmpty()) nk else g.nkey, 0L, it.key, g.relTs))
         } else {
-            groups.add(0, HistGroup(it.pkg, it.channel, it.title, listOf(entry), nk))
+            groups.add(0, HistGroup(it.pkg, it.channel, it.title, listOf(entry), nk, 0L, it.key, 0L))
         }
         while (groups.size > MAX_GROUPS) groups.removeAt(groups.size - 1)
         rev++
@@ -291,6 +335,8 @@ object History {
                     put("title", g.title)
                     put("nkey", g.nkey)
                     put("delTs", g.delTs)
+                    put("fkey", g.fkey)
+                    put("relTs", g.relTs)
                     put("entries", en)
                 })
             }

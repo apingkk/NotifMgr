@@ -126,6 +126,27 @@ class ListenerService : NotificationListenerService() {
             } catch (t: Throwable) { 0 }
         }
 
+        /**
+         * 放回一条被收纳的通知：snooze(key, 1) 让它立刻到期、原样回到通知栏
+         * （原 App 的图标/内容/点击都在）。返回是否成功（监听器没连上就 false）。
+         */
+        fun releaseHeld(key: String?): Boolean {
+            val s = instance ?: return false
+            if (key == null) return false
+            return try {
+                s.snoozeNotification(key, 1L)
+                Capture.markReleased(key)
+                removeByKey(key)
+                Log.i(TAG, "release OK ${briefKey2(key)}")
+                true
+            } catch (t: Throwable) { Log.w(TAG, "release failed", t); false }
+        }
+
+        private fun briefKey2(k: String): String {
+            val p = k.split('|')
+            return if (p.size >= 5) "${p[0]}|${p[1]}|${p[2]}|…|${p.last()}" else k
+        }
+
         fun cancelKey(key: String?): Boolean {
             val s = instance ?: return false
             if (key == null) return false
@@ -202,8 +223,8 @@ class ListenerService : NotificationListenerService() {
         dbg("HANDLE ${sbn.packageName} ${briefKey(sbn.key)} nnull=${sbn.notification == null}")
         if (sbn.notification == null) return
         val ch = sbn.notification.channelId
-        // 本应用自己的聚合常驻通知：不记历史、不上列表（否则接管模式下会被自己刷屏）
-        if (sbn.packageName == packageName && ch == Capture.CHANNEL) return
+        // 本应用自己的聚合常驻 / 保活通知：不记历史、不上列表（否则接管模式下会被自己刷屏）
+        if (sbn.packageName == packageName && (ch == Capture.CHANNEL || ch == KeepService.CHANNEL_IDLE)) return
         if (ch != null) Hidden.remember(this, sbn.packageName, ch)
         // 规则：该包该渠道被标了【隐藏】→ 立刻撤销
         if (ch != null && Hidden.contains(this, sbn.packageName, ch)) {
@@ -240,15 +261,20 @@ class ListenerService : NotificationListenerService() {
         val item = put(sbn, impOf(sbn, rm))
         item?.let { History.record(this, it) }
 
-        // 接管：记完历史后立刻从通知栏撤掉，用聚合常驻通知代替
-        if (item != null && Capture.shouldCapture(this, sbn.packageName, ch, item.ongoing)) {
+        // 接管：记完历史后把通知从通知栏收起（snooze 24h，不是 cancel），用聚合常驻通知代替
+        if (item != null && Capture.shouldCapture(this, sbn.packageName, ch, item.ongoing, sbn.key)) {
             try {
-                cancelNotification(sbn.key)
+                snoozeNotification(sbn.key, Capture.CAPTURE_SNOOZE_MS)
+                Capture.hold(sbn.key)
+                // 又被收纳一次 → 回到「未放回」，下次进 App 再放回
+                try {
+                    History.resetReleased(this, "${sbn.packageName}|${History.slotKey(sbn.key)}|${item.title}")
+                } catch (_: Throwable) { }
                 Capture.noteCancel(sbn.packageName)
                 removeByKey(sbn.key)
-                dbg("CAPTURE ${sbn.packageName} ${briefKey(sbn.key)}")
+                dbg("CAPTURE ${sbn.packageName} ${briefKey(sbn.key)} snoozed")
                 Capture.noteCaptured(this)
-            } catch (t: Throwable) { Log.w(TAG, "capture cancel failed", t) }
+            } catch (t: Throwable) { Log.w(TAG, "capture snooze failed", t) }
         }
     }
 
@@ -353,6 +379,7 @@ class ListenerService : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn == null) return
         dbg("REM ${sbn.packageName} ${briefKey(sbn.key)}")
+        Capture.forgetKey(sbn.key)
         removeByKey(sbn.key)
     }
 }

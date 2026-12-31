@@ -13,8 +13,10 @@ import android.os.Looper
 /**
  * 「接管通知」：把通知从通知栏收进本应用（历史通知），用一条常驻聚合通知代替。
  *
- * 原理：不是拦截（系统没有拦截 API），而是「收到 → 记历史 → cancelNotification → 更新聚合通知」。
- * 所以声音/振动/横幅已经发生了，只是通知栏里不留痕。
+ * 原理：不是拦截（系统没有拦截 API），而是「收到 → 记历史 → snoozeNotification(24h) → 更新聚合通知」。
+ * 用 snooze 而不是 cancel：通知还在系统里（只是被延后隐藏），进 App 时
+ * snoozeNotification(key, 1) 能让**原通知原样回到通知栏**（原 App 的图标/内容/点击都在）。
+ * 如果一直不放回，24h 后系统也会自动让它回来，不会丢。
  *
  * 不做接管的：常驻通知（FLAG_ONGOING_EVENT，系统拒绝撤销）、本应用自己的通知、白名单包、
  * 以及短时间反复重发的包（防死循环，见 noteCancel）。
@@ -26,6 +28,13 @@ object Capture {
     private const val KEY_COUNT = "capture_count"
     const val CHANNEL = "capture_agg"
     const val NID = 0x4350
+    /** 收纳 = snooze 这么久；到期系统自动放回（兜底，不放回也不会丢） */
+    const val CAPTURE_SNOOZE_MS = 24 * 3600_000L
+
+    /** 被收纳（已 snooze、还没放回）的通知 key */
+    private val heldKeys = java.util.Collections.synchronizedSet(HashSet<String>())
+    /** 已放回、正在通知栏里正常显示的 key（避免又被收纳） */
+    private val releasedKeys = java.util.Collections.synchronizedSet(HashSet<String>())
 
     private val main = Handler(Looper.getMainLooper())
     private var lastPost = 0L
@@ -113,12 +122,37 @@ object Capture {
     }
 
     /** 这条通知要不要接管 */
-    fun shouldCapture(c: Context, pkg: String, channel: String?, ongoing: Boolean): Boolean {
+    // ---------------- 收纳 / 释放 状态 ----------------
+
+    /** 记下「这条被我们收纳了」（等放回） */
+    fun hold(key: String) {
+        releasedKeys.remove(key)
+        heldKeys.add(key)
+    }
+
+    /** 是否仍被收纳着（snooze 掉的、还没放回） */
+    fun isHeld(key: String): Boolean = heldKeys.contains(key) && !releasedKeys.contains(key)
+
+    /** 放回后标记：不再被收纳 */
+    fun markReleased(key: String) {
+        heldKeys.remove(key)
+        releasedKeys.add(key)
+    }
+
+    /** 通知真的没了（被用户清掉/被 App 撤掉）：清掉两边的记录 */
+    fun forgetKey(key: String) {
+        if (isHeld(key)) return          // 是我们 snooze 的（系统也会回调 removed），保留 held 记着
+        heldKeys.remove(key)
+        releasedKeys.remove(key)
+    }
+
+    fun shouldCapture(c: Context, pkg: String, channel: String?, ongoing: Boolean, key: String? = null): Boolean {
         if (!enabled(c)) return false
         if (pkg == c.packageName) return false          // 自己的通知不接管
         if (ongoing) return false                        // 常驻通知系统拒绝撤销，跳过
         if (isAllowed(c, pkg, channel)) return false      // 白名单放行（整包或某渠道）
         if (isPaused(pkg)) return false                  // 死循环保护
+        if (key != null && releasedKeys.contains(key)) return false   // 刚放回的不再收
         return true
     }
 
