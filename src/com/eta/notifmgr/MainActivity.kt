@@ -79,6 +79,10 @@ class MainActivity : Activity() {
             setPadding(p, dp(14), dp(8), dp(2))
         }
         head.addView(text("通知管理", c.onSurface, 26f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // 顶栏快捷入口：历史通知（收到过就记，划掉也还在） + 菜单
+        head.addView(roundIconBtn(c, R.drawable.ic_menu_history, "历史通知") { v ->
+            startActivity(Intent(this@MainActivity, HistoryActivity::class.java))
+        })
         // 权限方式在 设置 → 权限方式 里改；刷新用下拉刷新
         head.addView(roundIconBtn(c, R.drawable.ic_menu_hamburger, "菜单") { v -> showMenu(v) })
         header.addView(head, lp())

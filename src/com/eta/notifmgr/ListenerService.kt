@@ -59,11 +59,12 @@ class ListenerService : NotificationListenerService() {
         }
 
         @Synchronized
-        private fun put(sbn: StatusBarNotification, imp: Int) {
-            val it = makeItem(sbn, imp) ?: return
+        private fun put(sbn: StatusBarNotification, imp: Int): Item? {
+            val it = makeItem(sbn, imp) ?: return null
             ITEMS.removeAll { it.key == sbn.key }
             ITEMS.add(0, it)
             while (ITEMS.size > MAX) ITEMS.removeAt(ITEMS.size - 1)
+            return it
         }
 
         /**
@@ -105,6 +106,8 @@ class ListenerService : NotificationListenerService() {
             }
             ITEMS.clear()
             fresh.sortedByDescending { it.ts }.take(MAX).forEach { ITEMS.add(it) }
+            // 监听器刚连上 / 手动刷新时把当前通知栏里的也补记进历史（连接期间漏掉的会补回来）
+            fresh.forEach { History.record(s, it) }
             return ITEMS.size
         }
 
@@ -232,7 +235,7 @@ class ListenerService : NotificationListenerService() {
                 return
             }
         }
-        put(sbn, impOf(sbn, rm))
+        put(sbn, impOf(sbn, rm))?.let { History.record(this, it) }
     }
 
     override fun onListenerConnected() {
