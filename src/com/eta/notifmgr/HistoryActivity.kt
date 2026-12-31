@@ -211,9 +211,7 @@ class HistoryActivity : Activity() {
 
     /** 右上角菜单：全应用共用一份目录（AppMenu），消息页把「通知」组排最前 */
     private fun showMenu(anchor: View) {
-        appMenu(anchor, c, MenuPage.MSG,
-            onRefresh = { forceRefresh() },
-            onHistoryCleared = { expanded.clear() })
+        appMenu(anchor, c, MenuPage.MSG, onRefresh = { forceRefresh() })
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

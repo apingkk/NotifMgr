@@ -33,8 +33,7 @@ fun Activity.appMenu(
     anchor: View,
     c: M3,
     page: MenuPage,
-    onRefresh: () -> Unit = {},
-    onHistoryCleared: () -> Unit = {}
+    onRefresh: () -> Unit = {}
 ) {
     val capOn = Capture.enabled(this)
 
@@ -42,8 +41,7 @@ fun Activity.appMenu(
         MenuEntry(R.drawable.ic_menu_trash, "回收站") {
             startActivity(Intent(this, TrashActivity::class.java))
         },
-        MenuEntry(R.drawable.ic_menu_clear, "清空历史通知") { askClearHistory(c, onRefresh, onHistoryCleared) },
-        MenuEntry(R.drawable.ic_menu_clear, "清空已记录通知") { askClearRecorded(c, onRefresh) },
+        MenuEntry(R.drawable.ic_menu_clear, "清除当前通知") { askClearRecorded(c, onRefresh) },
     )
     val capture = listOf(
         MenuEntry(R.drawable.ic_menu_bell, "接管通知", switch = capOn) {
@@ -106,44 +104,18 @@ private fun Activity.tst(s: String) {
     Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 }
 
-/** 清空历史通知：两次确认（和消息页原来的一致） */
-fun Activity.askClearHistory(c: M3, refresh: () -> Unit = {}, onCleared: () -> Unit = {}) {
-    val n = History.count(this)
-    if (n == 0) { tst("历史记录是空的"); return }
-    confirmDialog("清空历史通知？",
-        "会删掉 $n 条历史记录。\n\n" +
-            "只会清空本机的历史记录，不影响正在通知栏里的通知，也不动隐藏 / 延时规则。\n\n" +
-            "提示：通知栏里还在的通知会在下次同步时被重新记进来；之后新到的通知也照常记录。",
-        "清空", c) {
-        confirmDialog("再确认一次",
-            "清空后无法恢复（回收站里的记录也会一并删除）。",
-            "确定清空", c) {
-            // 还收纳在系统里的（snooze 着）也一并撤掉，不然 24h 后会自己冒回来
-            History.all(this).forEach { g ->
-                if (g.fkey.isNotEmpty() && g.relTs == 0L) {
-                    try { ListenerService.cancelKey(g.fkey) } catch (_: Throwable) { }
-                }
-            }
-            History.clear(this)
-            onCleared()
-            refresh()
-            tst("已清空 $n 条；通知栏里还在的通知会重新记录")
-        }
-    }
-}
-
-/** 清空已记录（当前通知列表）：先确认，并说明不会动系统通知与规则 */
+/** 清除当前通知（本应用内存里的实时列表，不碰历史文件）：先确认，并说明不会动系统通知与规则 */
 fun Activity.askClearRecorded(c: M3, refresh: () -> Unit = {}) {
     val n = ListenerService.items().size
     if (n == 0) { tst("列表里没有通知"); return }
-    confirmDialog("清空已记录通知？",
+    confirmDialog("清除当前通知？",
         "当前列表里有 $n 条通知记录。\n\n" +
-            "只会清空本应用这边的列表，不会撤销系统里的通知，也不会删除隐藏或延时规则。\n" +
+            "只清本应用这边的实时列表（历史记录不动），不会撤销系统里的通知，也不会删除隐藏或延时规则。\n" +
             "下拉刷新或新通知到达后会重新列出（只要它们还在通知栏里）。",
         "清空", c) {
         ListenerService.clear()
         refresh()
-        tst("已清空 $n 条记录")
+        tst("已清除 $n 条当前通知")
     }
 }
 
