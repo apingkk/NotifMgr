@@ -93,7 +93,7 @@ class RunningActivity : Activity() {
         memPss = getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("mem_pss", false)
         val root = FrameLayout(this).apply { setBackgroundColor(c.surface) }
         // 二级页顶栏：返回箭头 + 标题 + ⟳
-        val header = topBar(c, "正在运行", onBack = { finish() },
+        val header = topBar(c, Str.s(R.string.running_001), onBack = { finish() },
             actions = listOf("⟳" to { loadNow(true) })).apply {
             setBackgroundColor(c.surface)
             statusBarPadding()
@@ -114,7 +114,7 @@ class RunningActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        tvMem = text("读取中…", c.onSurface, Typo.bodyLarge, true)
+        tvMem = text(Str.s(R.string.running_002), c.onSurface, Typo.bodyLarge, true)
         mr.addView(tvMem, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         tvMemChevron = text("▾", c.onSurfaceVariant, Typo.bodyLarge).apply { setPadding(dp(8), 0, dp(2), 0) }
         mr.addView(tvMemChevron, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -151,17 +151,17 @@ class RunningActivity : Activity() {
         tipsRow.addView(tvTips)
         content.addView(tipsRow)
         tvTipsBody = text(
-            "内存口径：卡片顶部「已用 / 总计 / 可用」来自系统 MemoryInfo（§ 可回收缓存也算进「可用」）；" +
-                "展开项是 dumpsys meminfo 的分解（已用 PSS + 内核；可用 = 缓存 PSS + 缓存内核 + 实际可用）。\n" +
-                "缓存属于可回收内存，不是被真正占满。\n" +
-                "RSS 来自 ps，含共享页，通常偏大；PSS 来自 /proc/*/smaps_rollup，按比例分摊共享页，和系统设置里显示的一致。\n" +
-                "刷新：进入本页时自动读取一次，之后下拉刷新或点右上 ⟳。",
+            Str.s(R.string.running_003) +
+                Str.s(R.string.running_004) +
+                Str.s(R.string.running_005) +
+                Str.s(R.string.running_006) +
+                Str.s(R.string.running_007),
             c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(4), dp(4), 0) }
         content.addView(tvTipsBody)
         renderTips()
 
         // ---- 搜索 + 内存口径切换（RSS / PSS，放在搜索框右边，给过滤标签腾出整行） ----
-        val search = m3Input("搜索应用 / 包名 / 进程", c)
+        val search = m3Input(Str.s(R.string.running_008), c)
         if (query.isNotEmpty()) search.setText(query)
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
@@ -247,7 +247,7 @@ class RunningActivity : Activity() {
     }
 
     private fun renderTips() {
-        tvTips.text = if (tipsOpen) "收起说明 ▴" else "PSS · 系统内存统计 · 查看说明 ▾"
+        tvTips.text = if (tipsOpen) Str.s(R.string.running_009) else Str.s(R.string.running_010)
         tvTipsBody.visibility = if (tipsOpen) View.VISIBLE else View.GONE
     }
 
@@ -320,57 +320,57 @@ class RunningActivity : Activity() {
         val d = memDetail
         if (d == null) {
             if (memDetailLoading) {
-                memDetailBox.addView(text("读取中…（dumpsys meminfo 要几秒）", c.onSurfaceVariant, Typo.label)
+                memDetailBox.addView(text(Str.s(R.string.running_011), c.onSurfaceVariant, Typo.label)
                     .apply { setPadding(0, dp(10), 0, 0) })
             }
             return
         }
         if (!d.ok) {
-            memDetailBox.addView(text(d.err.ifEmpty { "读取失败" }, c.error, Typo.label)
+            memDetailBox.addView(text(d.err.ifEmpty { Str.s(R.string.running_012) }, c.error, Typo.label)
                 .apply { setPadding(0, dp(10), 0, 0) })
             return
         }
 
         // ---- 设备内存 ----
-        detailTitle("设备内存 · 系统 MemoryInfo 口径")
+        detailTitle(Str.s(R.string.running_013))
         memDetailBox.addView(detailBar(listOf(c.primary to d.usedKb, c.outlineVariant to d.freeKb)))
-        memDetailBox.addView(legendRow(c.primary, "已用", fmtKb(d.usedKb)))
-        memDetailBox.addView(legendRow(c.outlineVariant, "可用", fmtKb(d.freeKb)))
+        memDetailBox.addView(legendRow(c.primary, Str.s(R.string.running_014), fmtKb(d.usedKb)))
+        memDetailBox.addView(legendRow(c.outlineVariant, Str.s(R.string.running_015), fmtKb(d.freeKb)))
 
         // ---- 已用内存分解 ----
-        detailTitle("已用内存分解 · PSS + 内核")
+        detailTitle(Str.s(R.string.running_016))
         memDetailBox.addView(detailBar(listOf(c.primary to d.usedPssKb, tint(c.primary, 0.45f) to d.kernelKb)))
-        memDetailBox.addView(legendRow(c.primary, "已用 PSS", fmtKb(d.usedPssKb)))
-        memDetailBox.addView(legendRow(tint(c.primary, 0.45f), "内核", fmtKb(d.kernelKb)))
+        memDetailBox.addView(legendRow(c.primary, Str.s(R.string.running_017), fmtKb(d.usedPssKb)))
+        memDetailBox.addView(legendRow(tint(c.primary, 0.45f), Str.s(R.string.running_018), fmtKb(d.kernelKb)))
 
         // ---- 可用内存分解 ----
-        detailTitle("可用内存分解 · 缓存 + 实际可用")
+        detailTitle(Str.s(R.string.running_019))
         memDetailBox.addView(detailBar(listOf(
             tint(c.primary, 0.35f) to d.cachedPssKb,
             tint(c.primary, 0.18f) to d.cachedKernelKb,
             c.outlineVariant to d.realFreeKb
         )))
-        memDetailBox.addView(legendRow(tint(c.primary, 0.35f), "缓存 PSS", fmtKb(d.cachedPssKb)))
-        memDetailBox.addView(legendRow(tint(c.primary, 0.18f), "缓存内核", fmtKb(d.cachedKernelKb)))
-        memDetailBox.addView(legendRow(c.outlineVariant, "实际可用", fmtKb(d.realFreeKb)))
+        memDetailBox.addView(legendRow(tint(c.primary, 0.35f), Str.s(R.string.running_020), fmtKb(d.cachedPssKb)))
+        memDetailBox.addView(legendRow(tint(c.primary, 0.18f), Str.s(R.string.running_021), fmtKb(d.cachedKernelKb)))
+        memDetailBox.addView(legendRow(c.outlineVariant, Str.s(R.string.running_022), fmtKb(d.realFreeKb)))
 
         // ---- 其他 ----
-        detailTitle("其他")
+        detailTitle(Str.s(R.string.running_023))
         memDetailBox.addView(kvRow("GPU", fmtKb(d.gpuKb)))
         memDetailBox.addView(fractionBar(d.gpuKb, d.totalKb, c.tertiary))
-        memDetailBox.addView(kvRow("丢失内存", fmtKb(d.lostKb)))
+        memDetailBox.addView(kvRow(Str.s(R.string.running_024), fmtKb(d.lostKb)))
         memDetailBox.addView(fractionBar(d.lostKb, d.totalKb, c.tertiary))
 
         // ---- ZRAM ----
         detailTitle("ZRAM")
-        memDetailBox.addView(kvRow("ZRAM 物理", fmtKb(d.zramPhysicalKb)))
+        memDetailBox.addView(kvRow(Str.s(R.string.running_025), fmtKb(d.zramPhysicalKb)))
         memDetailBox.addView(fractionBar(d.zramPhysicalKb, d.swapTotalKb, c.primary))
-        memDetailBox.addView(kvRow("ZRAM 交换已用", fmtKb(d.zramSwapKb) + " / " + fmtKb(d.swapTotalKb)))
+        memDetailBox.addView(kvRow(Str.s(R.string.running_026), fmtKb(d.zramSwapKb) + " / " + fmtKb(d.swapTotalKb)))
         memDetailBox.addView(fractionBar(d.zramSwapKb, d.swapTotalKb, c.primary))
 
         memDetailBox.addView(text(
-            (if (memDetailLoading) "数据：dumpsys meminfo · 刷新中…\n" else "数据：dumpsys meminfo\n") +
-                "点卡片收起；进页面时会后台预读一次（约 5 秒，只读一次）",
+            (if (memDetailLoading) Str.s(R.string.running_027) else Str.s(R.string.running_028)) +
+                Str.s(R.string.running_029),
             c.onSurfaceVariant, Typo.micro).apply { setPadding(0, dp(10), 0, 0) })
     }
 
@@ -462,9 +462,9 @@ class RunningActivity : Activity() {
     private fun subLine(s: Running.Snap?): String {
         if (s == null || !s.ok) return ""
         val pssMiss = memPss && s.apps.isNotEmpty() && s.apps.all { it.pssKb == 0L }
-        return "RAM 来自系统 MemoryInfo · 应用 ${s.apps.size} 个 · 进程 ${s.procCount} 个 · 服务 ${s.svcCount} 个 · 列表内存：${memLabel()}" +
-            if (!pssMiss) "" else if (Sh.mode(this) == Mode.ROOT) "（读不到，系统限制）"
-            else "（读不到：PSS 需要 Root，Shizuku / 普通模式请用 RSS）"
+        return Str.s(R.string.running_030, s.apps.size, s.procCount, s.svcCount, memLabel()) +
+            if (!pssMiss) "" else if (Sh.mode(this) == Mode.ROOT) Str.s(R.string.running_031)
+            else Str.s(R.string.running_032)
     }
 
     /** 进入页面（或从设置里改完权限回来）自动刷新一次；之后只手动点 ⟳ */
@@ -502,7 +502,7 @@ class RunningActivity : Activity() {
             tvHint.visibility = View.VISIBLE
             listBox.removeAllViews()
             lastSig = ""
-            tvMem.text = "内存 —"
+            tvMem.text = Str.s(R.string.running_033)
             tvSub.text = ""
             statChips.removeAllViews()
             bar.removeAllViews()
@@ -512,7 +512,7 @@ class RunningActivity : Activity() {
         }
         tvHint.visibility = View.GONE
         val used = (s.totalKb - s.availKb).coerceAtLeast(0L)
-        tvMem.text = "已用 ${mb(used)} / 总计 ${mb(s.totalKb)} · 可用 ${mb(s.availKb)}"
+        tvMem.text = Str.s(R.string.running_034, mb(used), mb(s.totalKb), mb(s.availKb))
         tvSub.text = subLine(s)
         bar.removeAllViews()
         if (s.totalKb > 0) {
@@ -548,7 +548,7 @@ class RunningActivity : Activity() {
     private fun subText(a: Running.A): String {
         val v = memOf(a)
         val mem = if (v > 0) "${memLabel()} ${mb(v)}" else "${memLabel()} —"
-        return "${a.procs.size} 个进程 · ${a.svcs.size} 个服务 · $mem"
+        return Str.s(R.string.running_035, a.procs.size, a.svcs.size, mem)
     }
 
     /** 某个过滤标签在当前快照下能匹配多少项 */
@@ -567,7 +567,7 @@ class RunningActivity : Activity() {
     }
 
     private fun buildChips() {
-        val names = arrayOf("全部", "用户", "系统", "服务", "缓存")
+        val names = arrayOf(Str.s(R.string.running_036), Str.s(R.string.running_037), Str.s(R.string.running_038), Str.s(R.string.running_039), Str.s(R.string.running_040))
         chipBox.removeAllViews()
         names.forEachIndexed { i, raw ->
             val sel = i == filter
@@ -612,7 +612,7 @@ class RunningActivity : Activity() {
             }
         }
         if (out.isEmpty()) {
-            listBox.addView(text("没有匹配的应用", c.onSurfaceVariant, Typo.bodySmall))
+            listBox.addView(text(Str.s(R.string.running_041), c.onSurfaceVariant, Typo.bodySmall))
             return
         }
         curList = out
@@ -638,7 +638,7 @@ class RunningActivity : Activity() {
         rendered = end
         if (rendered < curList.size) {
             footer.visibility = View.VISIBLE
-            footer.text = "上滑加载更多（已显示 $rendered / ${curList.size}）"
+            footer.text = Str.s(R.string.running_042, rendered, curList.size)
         } else {
             footer.visibility = View.GONE
         }
@@ -673,7 +673,7 @@ class RunningActivity : Activity() {
         row.addView(appIcon(packageManager, a.pkg, 44))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(text(displayName(a), c.onSurface, 17f, true))
-        col.addView(text(if (a.system) "${a.pkg} · 系统" else a.pkg, c.onSurfaceVariant, Typo.label)
+        col.addView(text(if (a.system) Str.s(R.string.running_043, a.pkg) else a.pkg, c.onSurfaceVariant, Typo.label)
             .apply { setPadding(0, dp(2), 0, 0) })
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
         row.addView(tag(Running.KIND_NAMES[a.kind], kindColor(a.kind), c.isDark))
@@ -707,15 +707,15 @@ class RunningActivity : Activity() {
 
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        body.addView(text("进程（${a.procs.size}）", c.onSurfaceVariant, Typo.caption, true)
+        body.addView(text(Str.s(R.string.running_044, a.procs.size), c.onSurfaceVariant, Typo.caption, true)
             .apply { setPadding(0, dp(14), 0, 0) })
         a.procs.forEach { p -> body.addView(procRow(a, p, d)) }
         if (a.procs.isNotEmpty()) {
-            body.addView(text("点进程可结束它（kill -9）", c.onSurfaceVariant, Typo.micro).apply { setPadding(0, dp(2), 0, dp(4)) })
+            body.addView(text(Str.s(R.string.running_045), c.onSurfaceVariant, Typo.micro).apply { setPadding(0, dp(2), 0, dp(4)) })
         }
 
         if (a.svcs.isNotEmpty()) {
-            body.addView(text("服务（${a.svcs.size}）", c.onSurfaceVariant, Typo.caption, true)
+            body.addView(text(Str.s(R.string.running_046, a.svcs.size), c.onSurfaceVariant, Typo.caption, true)
                 .apply { setPadding(0, dp(12), 0, 0) })
             a.svcs.forEach { s -> body.addView(svcRow(s)) }
         }
@@ -728,9 +728,9 @@ class RunningActivity : Activity() {
             gravity = Gravity.END
             setPadding(0, dp(8), 0, 0)
         }
-        btns.addView(button("强行停止", Btn.TONAL, c) { d.dismiss(); confirmForceStop(a) })
-        btns.addView(button("应用信息", Btn.TEXT, c) { d.dismiss(); openAppInfo(a.pkg) })
-        btns.addView(button("关闭", Btn.TEXT, c) { d.dismiss() })
+        btns.addView(button(Str.s(R.string.running_047), Btn.TONAL, c) { d.dismiss(); confirmForceStop(a) })
+        btns.addView(button(Str.s(R.string.running_048), Btn.TEXT, c) { d.dismiss(); openAppInfo(a.pkg) })
+        btns.addView(button(Str.s(R.string.running_049), Btn.TEXT, c) { d.dismiss() })
         root.addView(btns, lp())
 
         d.setContentView(root)
@@ -771,7 +771,7 @@ class RunningActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(7), 0, dp(7))
         }
-        r.addView(tag(if (s.fg) "前台服务" else "服务", if (s.fg) Tags.PURPLE else Tags.GRAY, c.isDark))
+        r.addView(tag(if (s.fg) Str.s(R.string.running_050) else Str.s(R.string.running_051), if (s.fg) Tags.PURPLE else Tags.GRAY, c.isDark))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(text(s.cls, c.onSurface, Typo.bodySmall, true))
         col.addView(text(s.comp, c.onSurfaceVariant, Typo.micro).apply { setPadding(0, dp(1), 0, 0) })
@@ -785,39 +785,39 @@ class RunningActivity : Activity() {
         val name = displayName(a)
         if (a.pkg in SYSTEM_PKGS) {
             // 系统包：多问一层，避免手滑把系统界面 / 设置干掉
-            confirmDialog("强行停止系统应用？",
-                "「$name」（${a.pkg}）是系统应用。\n\n" +
-                    "强行停止可能导致系统界面重启、状态栏/通知异常，甚至需要重启手机恢复。\n" +
-                    "真的要继续吗？",
-                "继续", c) {
-                optionsDialog("再次确认：停止「$name」？", listOf("确认：am force-stop ${a.pkg}"), c) {
-                    runShell("am force-stop ${a.pkg}", "已强行停止 $name")
+            confirmDialog(Str.s(R.string.running_052),
+                Str.s(R.string.running_053, name, a.pkg) +
+                    Str.s(R.string.running_054) +
+                    Str.s(R.string.running_055),
+                Str.s(R.string.running_056), c) {
+                optionsDialog(Str.s(R.string.running_057, name), listOf(Str.s(R.string.running_058, a.pkg)), c) {
+                    runShell("am force-stop ${a.pkg}", Str.s(R.string.running_059, name))
                 }
             }
             return
         }
-        optionsDialog("强行停止「$name」？", listOf("确认：结束该应用全部进程（am force-stop）"), c) {
-            runShell("am force-stop ${a.pkg}", "已强行停止 $name")
+        optionsDialog(Str.s(R.string.running_060, name), listOf(Str.s(R.string.running_061)), c) {
+            runShell("am force-stop ${a.pkg}", Str.s(R.string.running_062, name))
         }
     }
 
     private fun confirmKill(a: Running.A, p: Running.P) {
-        optionsDialog("结束进程？\n${p.name}（pid ${p.pid}）", listOf("确认：kill -9 ${p.pid}"), c) {
-            runShell("kill -9 ${p.pid}", "已发送 kill -9 给 pid ${p.pid}")
+        optionsDialog(Str.s(R.string.running_063, p.name, p.pid), listOf(Str.s(R.string.running_064, p.pid)), c) {
+            runShell("kill -9 ${p.pid}", Str.s(R.string.running_065, p.pid))
         }
     }
 
     private fun runShell(cmd: String, okMsg: String) {
         val m = Sh.mode(this)
         if (m == null || m == Mode.NORMAL) {
-            toast("需要 Root 或 Shizuku 模式（设置 → 权限模式）")
+            toast(Str.s(R.string.running_066))
             return
         }
         Thread {
             val r = Privilege.of(this).exec(cmd, 8000)
             val err = r.errOrEmpty()
             runOnUiThread {
-                toast(if (r.ok) okMsg else "执行失败：${err.take(80)}")
+                toast(if (r.ok) okMsg else Str.s(R.string.running_067, err.take(80)))
                 loadNow(true)
             }
         }.start()
@@ -826,7 +826,7 @@ class RunningActivity : Activity() {
     private fun openAppInfo(pkg: String) {
         try {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
-        } catch (t: Throwable) { toast("打不开: $t") }
+        } catch (t: Throwable) { toast(Str.s(R.string.running_068, t)) }
     }
 
     private fun mb(kb: Long): String {

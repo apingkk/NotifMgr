@@ -179,13 +179,17 @@ src/com/eta/notifmgr/
   LogSink.kt                 # 日志落盘（内存缓冲 + log-sink 单线程，listener.log / diag.log 共用）
   Diag.kt                    # 操作日志（写走 LogSink）
   LogExport.kt               # 日志导出
+  Str.kt                     # 全局文案解析（Str.s(R.string.x, args)）
+  NotifApp.kt                # Application：只做 Str.init(this)
   M3.kt / Theme.kt           # Material 3 色板（含玻璃三色 token）与主题偏好
   Tags.kt                    # 非主题语义色（tag 基色 + 前景/淡底派生）
   Typo.kt                    # 字号 / 间距 token
   Ui.kt                      # Ui 基础层（dp / tint / blend / 圆角 / 文本 / 玻璃）
   UiControls.kt              # Ui 组件层（按钮 / 卡片 / 顶栏 / 开关 / 输入框）
   UiDialog.kt                # Ui 弹窗层（对话框 / 菜单 / 窗口）
-res/                         # 图标与字符串
+res/values/strings.xml       # 字符串资源：英文（默认语言）
+res/values-zh/strings.xml    # 字符串资源：中文（简体）
+res/xml/locales_config.xml   # Android 13+ 按应用语言（中文 / English）
 config/detekt/detekt.yml      # detekt 规则（只开复杂度/大文件类）
 config/detekt/baseline.xml    # 现存问题冻结（只拦新增）
 docs/                        # 文档与截图

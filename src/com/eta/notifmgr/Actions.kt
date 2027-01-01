@@ -25,12 +25,12 @@ fun Activity.notifActions(i: ListenerService.Item, c: M3, onChanged: () -> Unit)
     val chId = i.channel
     val hiddenNow = !chId.isNullOrEmpty() && Hidden.contains(this, i.pkg, chId, i.userId)
     val opts = ArrayList<String>()
-    opts.add("关闭当前通知")
-    opts.add("延时这个渠道…")
+    opts.add(Str.s(R.string.actions_001))
+    opts.add(Str.s(R.string.actions_002))
     if (!chId.isNullOrEmpty()) {
-        opts.add(if (hiddenNow) "取消屏蔽这个渠道" else "屏蔽这个渠道")
+        opts.add(if (hiddenNow) Str.s(R.string.actions_003) else Str.s(R.string.actions_004))
     }
-    val desc = "关闭 = 只关掉这一条通知；常驻通知可能关不掉\n延时 = 这个渠道的通知一起延后，之后新到的也自动延后，到期自动恢复\n屏蔽 = 本机规则，之后这个渠道的通知会自动关闭"
+    val desc = Str.s(R.string.actions_005)
     optionsDialog(title, opts, c, desc) { which ->
         when (which) {
             0 -> closeWithVerify(i, c, hiddenSaved = false, onChanged = onChanged)
@@ -40,7 +40,7 @@ fun Activity.notifActions(i: ListenerService.Item, c: M3, onChanged: () -> Unit)
                 if (hiddenNow) {
                     Hidden.remove(this, i.pkg, chId, i.userId)
                     Diag.d(this, "act unhide ${i.pkg}|$chId")
-                    toast("已取消屏蔽；之后这个渠道的通知会重新显示。已经关闭的通知无法找回。")
+                    toast(Str.s(R.string.actions_006))
                     onChanged()
                 } else {
                     val risky = i.pkg in SYSTEM_PKGS ||
@@ -56,22 +56,22 @@ fun Activity.notifActions(i: ListenerService.Item, c: M3, onChanged: () -> Unit)
                     }
                     when {
                         risky -> confirmDialog(
-                            "屏蔽系统渠道的通知？",
-                            "目标：${i.pkg} / $chId\n\n" +
-                                "该操作可能影响安全提示、调试状态、网络状态或系统功能。\n" +
-                                "本应用只做两件事：关闭当前这条 + 以后同渠道到达时自动关闭，\n" +
-                                "不修改渠道开关，也不保证系统强制通知不再出现。\n" +
-                                "已经关闭的通知无法找回。",
-                            "仍要屏蔽", c
+                            Str.s(R.string.actions_007),
+                            Str.s(R.string.actions_008, i.pkg, chId) +
+                                Str.s(R.string.actions_009) +
+                                Str.s(R.string.actions_010) +
+                                Str.s(R.string.actions_011) +
+                                Str.s(R.string.actions_012),
+                            Str.s(R.string.actions_013), c
                         ) { doHide() }
                         i.ongoing -> confirmDialog(
-                            "这条是常驻通知",
-                            "目标：${i.pkg} / $chId\n\n" +
-                                "这条通知带常驻标记（如前台服务通知），系统通常会拒绝关闭，\n" +
-                                "所以屏蔽规则对当前这条基本不生效（命中也不会再记次数）。\n" +
-                                "规则保存后，对以后同渠道的普通通知仍然有效。\n\n" +
-                                "要彻底关掉这个渠道，请到系统渠道设置里处理。",
-                            "仍然保存规则", c
+                            Str.s(R.string.actions_014),
+                            Str.s(R.string.actions_015, i.pkg, chId) +
+                                Str.s(R.string.actions_016) +
+                                Str.s(R.string.actions_017) +
+                                Str.s(R.string.actions_018) +
+                                Str.s(R.string.actions_019),
+                            Str.s(R.string.actions_020), c
                         ) { doHide() }
                         else -> doHide()
                     }
@@ -92,18 +92,18 @@ private fun Activity.closeWithVerify(i: ListenerService.Item, c: M3, hiddenSaved
         runOnUiThread {
             Diag.d(this, "act close $diagTarget ok=$ok stillThere=$stillThere hiddenSaved=$hiddenSaved")
             when {
-                !ok -> toast("关闭失败：通知监听服务未连接")
+                !ok -> toast(Str.s(R.string.actions_021))
                 stillThere -> {
-                    toast(if (hiddenSaved) "规则已保存；但当前这条系统不允许关闭" else "系统不允许关闭这条通知")
+                    toast(if (hiddenSaved) Str.s(R.string.actions_022) else Str.s(R.string.actions_023))
                     optionsDialog(
-                        "通知仍然留在通知栏",
-                        listOf("打开系统渠道设置（关闭 / 降级该渠道）", "强行停止 ${i.pkg}（会中断其功能）"), c
+                        Str.s(R.string.actions_024),
+                        listOf(Str.s(R.string.actions_025), Str.s(R.string.actions_026, i.pkg)), c
                     ) { k ->
                         if (k == 0) openChannelSetting(i.pkg, i.channel) else forceStop(i.pkg)
                         onChanged()
                     }
                 }
-                else -> toast(if (hiddenSaved) "规则已保存；当前这条已关闭" else "已关闭当前通知")
+                else -> toast(if (hiddenSaved) Str.s(R.string.actions_027) else Str.s(R.string.actions_028))
             }
             onChanged()
         }
@@ -115,7 +115,7 @@ private fun Activity.forceStop(pkg: String) {
         val r = Privilege.of(this).exec("am force-stop $pkg", 8000)
         val err = r.errOrEmpty()
         runOnUiThread {
-            toast(if (r.ok) "已强行停止 $pkg" else "强行停止失败：${err.take(80)}")
+            toast(if (r.ok) Str.s(R.string.actions_029, pkg) else Str.s(R.string.actions_030, err.take(80)))
         }
     }.start()
 }
@@ -128,7 +128,7 @@ private fun Activity.openChannelSetting(pkg: String, ch: String?) {
                 .putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
                 .putExtra(Settings.EXTRA_CHANNEL_ID, ch)
         )
-    } catch (_: Throwable) { toast("无法打开系统渠道设置，请手动进入 系统设置 → 通知。") }
+    } catch (_: Throwable) { toast(Str.s(R.string.actions_031)) }
 }
 
 /** 永久：系统对 snooze 时长没有上限（实测 10 年也接受），这里就按 10 年算 */
@@ -183,27 +183,27 @@ private fun Activity.snoozeDialog(i: ListenerService.Item, c: M3, onChanged: () 
     val now = System.currentTimeMillis()
     if (chId.isNullOrEmpty()) {
         // 没有渠道：退化为单条
-        val opts = listOf("15 分钟", "1 小时", "4 小时", "明天 9 点", "1 天", "7 天", "30 天")
-        optionsDialog("延时这条通知", opts, c, "这个通知没有渠道，只能单条延时") { which ->
+        val opts = listOf(Str.s(R.string.actions_032), Str.s(R.string.actions_033), Str.s(R.string.actions_034), Str.s(R.string.actions_035), Str.s(R.string.actions_036), Str.s(R.string.actions_037), Str.s(R.string.actions_038))
+        optionsDialog(Str.s(R.string.actions_039), opts, c, Str.s(R.string.actions_040)) { which ->
             val ms = if (which == 3) msUntilTomorrow9() else durMs(which)
             val ok = ListenerService.snoozeKey(i.key, ms)
             Diag.d(this, "act snooze-key ${i.pkg}|- ms=$ms ok=$ok")
-            toast(if (ok) "已延时 ${opts[which]}" else "延时失败：通知监听服务未连接")
+            toast(if (ok) Str.s(R.string.actions_041, opts[which]) else Str.s(R.string.actions_042))
             onChanged()
         }
         return
     }
     val rule = Snoozed.get(this, i.pkg, chId, i.userId)
     val chName = ChanStore.chanName(this, i.pkg, chId, i.userId).takeIf { it.isNotEmpty() } ?: chId
-    val names = listOf("15 分钟", "1 小时", "4 小时", "明天 9 点", "1 天", "7 天", "30 天", "永久（手动取消）")
+    val names = listOf(Str.s(R.string.actions_043), Str.s(R.string.actions_044), Str.s(R.string.actions_045), Str.s(R.string.actions_046), Str.s(R.string.actions_047), Str.s(R.string.actions_048), Str.s(R.string.actions_049), Str.s(R.string.actions_050))
     val opts = ArrayList<String>()
-    if (rule != null) opts.add("取消延时（恢复这个渠道）")
+    if (rule != null) opts.add(Str.s(R.string.actions_051))
     opts.addAll(names)
     val desc = if (rule != null) {
-        "渠道：$chName\n正在延时中，到 ${Hidden.fmtTime(rule.until)} 自动恢复" +
-            (if (rule.hits > 0) " · 已自动延时 ${rule.hits} 次" else "")
-    } else "渠道：$chName\n该渠道一起延时，之后的新通知也会自动延时；到期自动恢复"
-    optionsDialog("延时这个渠道", opts, c, desc) { which ->
+        Str.s(R.string.actions_052, chName, Hidden.fmtTime(rule.until)) +
+            (if (rule.hits > 0) Str.s(R.string.actions_053, rule.hits) else "")
+    } else Str.s(R.string.actions_054, chName)
+    optionsDialog(Str.s(R.string.actions_055), opts, c, desc) { which ->
         val off = if (rule != null) 1 else 0
         if (rule != null && which == 0) { cancelTypeSnooze(i.pkg, chId, i.userId); onChanged(); return@optionsDialog }
         val k = which - off
@@ -214,8 +214,8 @@ private fun Activity.snoozeDialog(i: ListenerService.Item, c: M3, onChanged: () 
         Snoozed.put(this, i.pkg, chId, until, chName, keys, i.userId)
         Diag.d(this, "act snooze-type ${RuleKey.of(i.pkg, chId, i.userId)} idx=$k ms=$ms keys=${keys.size}")
         toast(
-            if (k == names.size - 1) "已永久延时这个渠道（可在「回收站 → 延时规则」取消）"
-            else "已延时这个渠道：${names[k]}（${keys.size} 条）"
+            if (k == names.size - 1) Str.s(R.string.actions_056)
+            else Str.s(R.string.actions_057, names[k], keys.size)
         )
         onChanged()
     }
@@ -240,7 +240,7 @@ private fun Activity.cancelTypeSnooze(pkg: String, chId: String, userId: Int = 0
     val keys = r?.keys ?: emptyList()
     var back = 0
     keys.forEach { k -> if (ListenerService.unsnoozeKey(k)) back++ }
-    toast("已取消这个渠道的延时" + if (back > 0) "，$back 条通知已放回" else "（没有正在延时的通知）")
+    toast(Str.s(R.string.actions_058) + if (back > 0) Str.s(R.string.actions_059, back) else Str.s(R.string.actions_060))
 }
 
 private fun msUntilTomorrow9(): Long {

@@ -55,7 +55,7 @@ fun Context.optionsDialog(title: String, options: List<String>, c: M3, desc: Str
         root.addView(row, lp())
     }
     val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
-    btnRow.addView(button("取消", Btn.TEXT, c) { d.dismiss() })
+    btnRow.addView(button(Str.s(R.string.uidlg_001), Btn.TEXT, c) { d.dismiss() })
     root.addView(btnRow, lp())
     d.setContentView(root)
     dialogWindow(d)
@@ -75,7 +75,7 @@ fun Context.confirmDialog(title: String, message: String, okLabel: String, c: M3
         setPadding(0, dp(12), 0, 0)
     })
     val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
-    btnRow.addView(button("取消", Btn.TEXT, c) { d.dismiss() })
+    btnRow.addView(button(Str.s(R.string.uidlg_002), Btn.TEXT, c) { d.dismiss() })
     btnRow.addView(button(okLabel, Btn.TEXT, c) { d.dismiss(); onOk() })
     root.addView(btnRow, lp().apply { topMargin = dp(12) })
     d.setContentView(root)
@@ -93,8 +93,8 @@ fun Context.inputDialog(title: String, hint: String, c: M3, onOk: (String) -> Un
     val et = m3Input(hint, c)
     root.addView(et, lp().apply { topMargin = dp(16) })
     val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
-    btnRow.addView(button("取消", Btn.TEXT, c) { d.dismiss() })
-    btnRow.addView(button("确定", Btn.TEXT, c) {
+    btnRow.addView(button(Str.s(R.string.uidlg_003), Btn.TEXT, c) { d.dismiss() })
+    btnRow.addView(button(Str.s(R.string.uidlg_004), Btn.TEXT, c) {
         val v = et.text.toString().trim()
         d.dismiss()
         if (v.isNotEmpty()) onOk(v)

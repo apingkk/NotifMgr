@@ -76,13 +76,13 @@ class TrashActivity : Activity() {
 
         // 顶栏（清空回收站只在「已删除」分栏出现）
         barHolder.removeAllViews()
-        barHolder.addView(topBar(c, "回收站", onBack = { finish() },
-            icons = if (tab == 0) listOf(TopIcon(R.drawable.ic_menu_clear, "清空回收站") { askClear() })
+        barHolder.addView(topBar(c, Str.s(R.string.trash_001), onBack = { finish() },
+            icons = if (tab == 0) listOf(TopIcon(R.drawable.ic_menu_clear, Str.s(R.string.trash_002)) { askClear() })
             else emptyList()))
 
         content.removeAllViews()
         content.addView(segment(
-            arrayOf("已删除记录 ${trash.size}", "屏蔽规则 ${hidden.size}", "延时规则 ${snoozed.size}"), tab) { tab = it; refresh() })
+            arrayOf(Str.s(R.string.trash_003, trash.size), Str.s(R.string.trash_004, hidden.size), Str.s(R.string.trash_005, snoozed.size)), tab) { tab = it; refresh() })
 
         when (tab) {
             0 -> refreshTrash(trash)
@@ -126,13 +126,13 @@ class TrashActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(10), 0, dp(8))
         }
-        chips.addView(text("保留", c.onSurfaceVariant, Typo.label)
+        chips.addView(text(Str.s(R.string.trash_006), c.onSurfaceVariant, Typo.label)
             .apply { setPadding(0, 0, dp(8), 0) })
         arrayOf(3, 7, 30).forEach { d ->
-            chips.addView(dayChip("$d 天", days == d) {
+            chips.addView(dayChip(Str.s(R.string.trash_007, d), days == d) {
                 getSharedPreferences("cfg", MODE_PRIVATE).edit().putInt("trash_days", d).apply()
                 refresh()
-                toast("已删除记录保留 $d 天，到期自动清除")
+                toast(Str.s(R.string.trash_008, d))
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { marginEnd = dp(8) })
         }
@@ -143,13 +143,13 @@ class TrashActivity : Activity() {
 
         if (list.isEmpty()) {
             content.addView(text(
-                "已删除是空的。\n在「消息」里左滑一条通知 → 删除，就会出现在这里（可恢复）。\n" +
-                    "超过 48 小时的通知也会自动移入这里，保留 $days 天后自动清除。\n" +
-                    "屏蔽 / 延时规则在另外两栏，永不过期，清空回收站也不会动它们。",
+                Str.s(R.string.trash_009) +
+                    Str.s(R.string.trash_010, days) +
+                    Str.s(R.string.trash_011),
                 c.onSurfaceVariant, Typo.bodySmall).apply { setPadding(0, dp(8), 0, 0) })
             return
         }
-        content.addView(text("共 ${list.size} 条 · 保留 $days 天，到期自动清除 · 点一下恢复，右边「彻底」删掉",
+        content.addView(text(Str.s(R.string.trash_012, list.size, days),
             c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(4), dp(4), dp(10)) })
 
         val now = System.currentTimeMillis()
@@ -160,13 +160,13 @@ class TrashActivity : Activity() {
 
     private fun askClear() {
         val n = History.trash(this).size
-        if (n == 0) { toast("回收站没有已删除的记录"); return }
-        confirmDialog("清空已删除记录？",
-            "会彻底删掉 $n 条已删除的记录，不能恢复。\n屏蔽 / 延时规则不受影响。", "清空", c) {
-            confirmDialog("再确认一次", "清空已删除记录不可恢复。", "确定清空", c) {
+        if (n == 0) { toast(Str.s(R.string.trash_013)); return }
+        confirmDialog(Str.s(R.string.trash_014),
+            Str.s(R.string.trash_015, n), Str.s(R.string.trash_016), c) {
+            confirmDialog(Str.s(R.string.trash_017), Str.s(R.string.trash_018), Str.s(R.string.trash_019), c) {
                 History.clearTrash(this)
                 refresh()
-                toast("已清空已删除记录")
+                toast(Str.s(R.string.trash_020))
             }
         }
     }
@@ -174,11 +174,11 @@ class TrashActivity : Activity() {
     /** 单条彻底删除：也走两次确认 */
     private fun askPurge(g: HistGroup, app: String) {
         val name = g.title.ifEmpty { g.latestText }.ifEmpty { app }
-        confirmDialog("彻底删除？", "「$name」将不能恢复。", "删除", c) {
-            confirmDialog("再确认一次", "「$name」彻底删除后找不回来。", "确定删除", c) {
+        confirmDialog(Str.s(R.string.trash_021), Str.s(R.string.trash_022, name), Str.s(R.string.trash_023), c) {
+            confirmDialog(Str.s(R.string.trash_024), Str.s(R.string.trash_025, name), Str.s(R.string.trash_026), c) {
                 History.purge(this, g.key())
                 refresh()
-                toast("已彻底删除")
+                toast(Str.s(R.string.trash_027))
             }
         }
     }
@@ -210,13 +210,13 @@ class TrashActivity : Activity() {
         card.addView(appIcon(pm, g.pkg, 36))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(text(app, c.onSurfaceVariant, Typo.label))
-        col.addView(text(g.title.ifEmpty { g.latestText }.ifEmpty { "（无标题）" }, c.onSurface, Typo.body, true)
+        col.addView(text(g.title.ifEmpty { g.latestText }.ifEmpty { Str.s(R.string.trash_028) }, c.onSurface, Typo.body, true)
             .apply { setPadding(0, dp(2), 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-        col.addView(text("${g.count} 条 · 删除于 ${rel(g.delTs, now)} · 点一下恢复", c.onSurfaceVariant, Typo.micro)
+        col.addView(text(Str.s(R.string.trash_029, g.count, rel(g.delTs, now)), c.onSurfaceVariant, Typo.micro)
             .apply { setPadding(0, dp(2), 0, 0) })
         card.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
 
-        card.addView(text("彻底", c.error, Typo.label, true).apply {
+        card.addView(text(Str.s(R.string.trash_030), c.error, Typo.label, true).apply {
             setPadding(dp(10), dp(6), dp(10), dp(6))
             background = rounded(this@TrashActivity, tint(c.error, 0.12f), 12)
             isClickable = true
@@ -227,9 +227,9 @@ class TrashActivity : Activity() {
 
     private fun restore(g: HistGroup, app: String) {
         if (History.restore(this, g.key())) {
-            toast("已恢复「$app」")
+            toast(Str.s(R.string.trash_031, app))
             refresh()
-        } else toast("恢复失败：记录已经不在了")
+        } else toast(Str.s(R.string.trash_032))
     }
 
     // ---------------- 已屏蔽（隐藏规则） ----------------
@@ -237,10 +237,10 @@ class TrashActivity : Activity() {
     private fun refreshHidden(hidden: Collection<String>, snoozed: Map<String, SnoozeRule>) {
         if (hidden.isEmpty()) {
             content.addView(text(
-                "暂无屏蔽规则。\n在「消息」里左滑一条通知 → 屏蔽，该渠道以后到达的通知会自动关闭，规则会列在这里（永不过期）。",
+                Str.s(R.string.trash_033),
                 c.onSurfaceVariant, Typo.bodySmall).apply { setPadding(0, dp(12), 0, 0) })
         } else {
-            content.addView(text("共 ${hidden.size} 条 · 按 应用 + 渠道 生效 · 永不过期 · 点一条可取消",
+            content.addView(text(Str.s(R.string.trash_034, hidden.size),
                 c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(8), dp(4), dp(8)) })
             val box = card(c, c.surfaceContainerLow, 20, 0)
             hidden.sortedByDescending { Hidden.info(this, it)?.createdAt ?: 0L }
@@ -253,8 +253,8 @@ class TrashActivity : Activity() {
             content.addView(box, lp().apply { topMargin = dp(4) })
         }
         content.addView(text(
-            "取消只删规则：之后该渠道的新通知正常显示，已经关闭的旧通知无法找回。\n" +
-                "屏蔽不改系统的通知渠道设置，也不影响回收站里的记录。",
+            Str.s(R.string.trash_035) +
+                Str.s(R.string.trash_036),
             c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(10), dp(4), 0) })
         rulesFooter(hidden.size, snoozed.size)
     }
@@ -273,27 +273,27 @@ class TrashActivity : Activity() {
         }
         val r1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         r1.addView(text(name, c.onSurface, Typo.body, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        r1.addView(tag("启用中", Tags.GREEN, c.isDark))
+        r1.addView(tag(Str.s(R.string.trash_037), Tags.GREEN, c.isDark))
         row.addView(r1)
-        row.addView(text("渠道：${chName ?: chId}（$chId）", c.onSurfaceVariant, Typo.label)
+        row.addView(text(Str.s(R.string.trash_038, chName ?: chId, chId), c.onSurfaceVariant, Typo.label)
             .apply { setPadding(0, dp(3), 0, 0) })
-        row.addView(text("包名：$pkg" + (if (uid != 0) " · 分身（user $uid）" else ""), c.onSurfaceVariant, Typo.label)
+        row.addView(text(Str.s(R.string.trash_039, pkg) + (if (uid != 0) Str.s(R.string.trash_040, uid) else ""), c.onSurfaceVariant, Typo.label)
             .apply { setPadding(0, dp(2), 0, 0) })
         row.addView(text(
-            "创建：${Hidden.fmtTime(ri?.createdAt ?: 0L)} · 最近命中：${Hidden.fmtTime(ri?.lastHit ?: 0L)} · 命中 ${ri?.hits ?: 0} 次",
+            Str.s(R.string.trash_041, Hidden.fmtTime(ri?.createdAt ?: 0L), Hidden.fmtTime(ri?.lastHit ?: 0L), ri?.hits ?: 0),
             c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(2), 0, 0) })
         return row
     }
 
     private fun confirmHidden(key: String, pkg: String, chId: String, appName: String, chName: String, ri: RuleInfo?, uid: Int = 0) {
-        val msg = "应用：$appName\n包名：$pkg\n渠道：$chName（$chId）\n" +
-            (if (uid != 0) "空间：分身（user $uid）\n" else "") +
-            "创建：${Hidden.fmtTime(ri?.createdAt ?: 0L)}\n" +
-            "最近命中：${Hidden.fmtTime(ri?.lastHit ?: 0L)} · 命中 ${ri?.hits ?: 0} 次\n\n" +
-            "取消只删除这条规则：之后该渠道的新通知会正常显示。已经关闭的旧通知无法找回。"
-        confirmDialog("恢复规则：$appName", msg, "恢复规则", c) {
+        val msg = Str.s(R.string.trash_042, appName, pkg, chName, chId) +
+            (if (uid != 0) Str.s(R.string.trash_043, uid) else "") +
+            Str.s(R.string.trash_044, Hidden.fmtTime(ri?.createdAt ?: 0L)) +
+            Str.s(R.string.trash_045, Hidden.fmtTime(ri?.lastHit ?: 0L), ri?.hits ?: 0) +
+            Str.s(R.string.trash_046)
+        confirmDialog(Str.s(R.string.trash_047, appName), msg, Str.s(R.string.trash_048), c) {
             Hidden.remove(this, pkg, chId, uid)
-            toast("已恢复：$appName / $chId")
+            toast(Str.s(R.string.trash_049, appName, chId))
             refresh()
         }
     }
@@ -303,10 +303,10 @@ class TrashActivity : Activity() {
     private fun refreshSnooze(snoozed: Map<String, SnoozeRule>, hidden: Collection<String>) {
         if (snoozed.isEmpty()) {
             content.addView(text(
-                "暂无延时规则。\n在通知上选「延时这个渠道…」会按渠道设置延时，到期自动失效。",
+                Str.s(R.string.trash_050),
                 c.onSurfaceVariant, Typo.bodySmall).apply { setPadding(0, dp(12), 0, 0) })
         } else {
-            content.addView(text("共 ${snoozed.size} 条 · 按渠道生效 · 到期自动恢复 · 点一条可取消",
+            content.addView(text(Str.s(R.string.trash_051, snoozed.size),
                 c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(8), dp(4), dp(8)) })
             val box = card(c, c.surfaceContainerLow, 20, 0)
             snoozed.entries.sortedBy { it.value.until }.forEachIndexed { idx, (key, r) ->
@@ -317,7 +317,7 @@ class TrashActivity : Activity() {
             content.addView(box, lp().apply { topMargin = dp(4) })
         }
         content.addView(text(
-            "取消后删掉这条规则，之后这个渠道的新通知正常显示，并把当时延时的通知放回。",
+            Str.s(R.string.trash_052),
             c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(10), dp(4), 0) })
         rulesFooter(hidden.size, snoozed.size)
     }
@@ -334,27 +334,27 @@ class TrashActivity : Activity() {
             setOnClickListener { confirmUnsnooze(pkg, chId, uid, name, chName, r) }
         }
         row.addView(text("$name · $chName", c.onSurface, Typo.body, true))
-        row.addView(text("包名：$pkg" + (if (uid != 0) " · 分身（user $uid）" else "") + " · 渠道：$chId",
+        row.addView(text(Str.s(R.string.trash_053, pkg) + (if (uid != 0) Str.s(R.string.trash_054, uid) else "") + Str.s(R.string.trash_055, chId),
             c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(3), 0, 0) })
         row.addView(text(
-            "延时到：${Hidden.fmtTime(r.until)}" + (if (r.hits > 0) " · 已自动延时 ${r.hits} 次" else ""),
+            Str.s(R.string.trash_056, Hidden.fmtTime(r.until)) + (if (r.hits > 0) Str.s(R.string.trash_057, r.hits) else ""),
             c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(2), 0, 0) })
         return row
     }
 
     private fun confirmUnsnooze(pkg: String, chId: String, uid: Int, appName: String, chName: String, r: SnoozeRule) {
-        confirmDialog("取消延时？",
-            "渠道：$appName · $chName\n包名：$pkg\n" +
-                (if (uid != 0) "空间：分身（user $uid）\n" else "") +
-                "渠道：$chId\n延时到：${Hidden.fmtTime(r.until)}\n\n" +
-                "取消后删除这条规则，之后这个渠道的新通知正常显示；\n" +
-                "已被延时的通知会立刻放回（个别放不回就等它自然到期）。",
-            "取消延时", c) {
+        confirmDialog(Str.s(R.string.trash_058),
+            Str.s(R.string.trash_059, appName, chName, pkg) +
+                (if (uid != 0) Str.s(R.string.trash_060, uid) else "") +
+                Str.s(R.string.trash_061, chId, Hidden.fmtTime(r.until)) +
+                Str.s(R.string.trash_062) +
+                Str.s(R.string.trash_063),
+            Str.s(R.string.trash_064), c) {
             var back = 0
             r.keys.forEach { k -> if (ListenerService.unsnoozeKey(k)) back++ }
             Snoozed.remove(this, pkg, chId, uid)
             content.postDelayed({ if (!isFinishing) refresh() }, 600)
-            toast("已取消延时" + if (back > 0) "，$back 条通知已放回" else "")
+            toast(Str.s(R.string.trash_065) + if (back > 0) Str.s(R.string.trash_066, back) else "")
             refresh()
         }
     }
@@ -363,12 +363,12 @@ class TrashActivity : Activity() {
 
     private fun rulesFooter(hidden: Int, snoozed: Int) {
         val box = card(c, c.surfaceContainerLow, 20, 0)
-        box.addView(actionRow("导出规则", "屏蔽 $hidden 条 · 延时 $snoozed 条，保存为 JSON") { exportRules() })
+        box.addView(actionRow(Str.s(R.string.trash_067), Str.s(R.string.trash_068, hidden, snoozed)) { exportRules() })
         box.addView(divider())
-        box.addView(actionRow("导入规则", "从 JSON 合并进来，已存在的不覆盖") { importRules() })
+        box.addView(actionRow(Str.s(R.string.trash_069), Str.s(R.string.trash_070)) { importRules() })
         if (hidden + snoozed > 0) {
             box.addView(divider())
-            box.addView(actionRow("清空全部规则", "已屏蔽 $hidden 条 · 已延时 $snoozed 条") { askClearAllRules() })
+            box.addView(actionRow(Str.s(R.string.trash_071), Str.s(R.string.trash_072, hidden, snoozed)) { askClearAllRules() })
         }
         content.addView(box, lp().apply { topMargin = dp(14) })
     }
@@ -376,17 +376,17 @@ class TrashActivity : Activity() {
     private fun askClearAllRules() {
         val h = Hidden.all(this).size
         val s = Snoozed.all(this).size
-        confirmDialog("清空全部规则？",
-            "将删除 $h 条屏蔽规则和 $s 条延时规则。\n" +
-                "· 屏蔽规则删除后，这些渠道的新通知会重新出现；\n" +
-                "· 延时规则删除后，该渠道的新通知正常显示，正在延时的通知会尝试放回。\n" +
-                "已经关闭的旧通知无法找回。",
-            "继续", c) {
-            confirmDialog("再次确认", "确认清空全部规则？此操作不可恢复。", "全部清空", c) {
+        confirmDialog(Str.s(R.string.trash_073),
+            Str.s(R.string.trash_074, h, s) +
+                Str.s(R.string.trash_075) +
+                Str.s(R.string.trash_076) +
+                Str.s(R.string.trash_077),
+            Str.s(R.string.trash_078), c) {
+            confirmDialog(Str.s(R.string.trash_079), Str.s(R.string.trash_080), Str.s(R.string.trash_081), c) {
                 Hidden.removeAll(this)
                 var back = 0
                 Snoozed.clearAll(this).forEach { r -> r.keys.forEach { k -> if (ListenerService.unsnoozeKey(k)) back++ } }
-                toast("已清空全部规则" + if (back > 0) "，$back 条通知已放回" else "")
+                toast(Str.s(R.string.trash_082) + if (back > 0) Str.s(R.string.trash_083, back) else "")
                 refresh()
             }
         }
@@ -394,7 +394,7 @@ class TrashActivity : Activity() {
 
     private fun exportRules() {
         val n = Hidden.all(this).size + Snoozed.all(this).size
-        if (n == 0) { toast("没有规则可导出"); return }
+        if (n == 0) { toast(Str.s(R.string.trash_084)); return }
         try {
             val i = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
@@ -403,7 +403,7 @@ class TrashActivity : Activity() {
             }
             startActivityForResult(i, REQ_EXPORT)
         } catch (t: Throwable) {
-            toast("打不开文件选择器：${t.message ?: t}")
+            toast(Str.s(R.string.trash_085, t.message ?: t))
         }
     }
 
@@ -416,7 +416,7 @@ class TrashActivity : Activity() {
             }
             startActivityForResult(i, REQ_IMPORT)
         } catch (t: Throwable) {
-            toast("打不开文件选择器：${t.message ?: t}")
+            toast(Str.s(R.string.trash_086, t.message ?: t))
         }
     }
 
@@ -434,11 +434,11 @@ class TrashActivity : Activity() {
                         val text = RuleBackup.export(app)
                         contentResolver.openOutputStream(uri)?.use { os ->
                             os.write(text.toByteArray(Charsets.UTF_8))
-                        } ?: throw IllegalStateException("无法写入该位置")
+                        } ?: throw IllegalStateException(Str.s(R.string.trash_088))
                     } catch (t: Throwable) { err = t.message ?: t.toString() }
                     runOnUiThread {
-                        if (err == null) { toast("规则已导出"); Diag.d(this, "rules export ok") }
-                        else toast("导出失败：$err")
+                        if (err == null) { toast(Str.s(R.string.trash_089)); Diag.d(this, "rules export ok") }
+                        else toast(Str.s(R.string.trash_090, err))
                     }
                 }.start()
             }
@@ -458,24 +458,24 @@ class TrashActivity : Activity() {
                                 val n = ins.read(arr)
                                 if (n <= 0) break
                                 total += n
-                                if (total > 1024 * 1024) throw IllegalStateException("文件过大（>1MB）")
+                                if (total > 1024 * 1024) throw IllegalStateException(Str.s(R.string.trash_091))
                                 buf.write(arr, 0, n)
                             }
                             buf.toString("UTF-8")
-                        } ?: throw IllegalStateException("无法读取该文件")
+                        } ?: throw IllegalStateException(Str.s(R.string.trash_092))
                         scan = RuleBackup.scan(text!!)
                     } catch (t: Throwable) { err = t.message ?: t.toString() }
                     runOnUiThread {
-                        if (text == null) { toast("导入失败：$err"); return@runOnUiThread }
+                        if (text == null) { toast(Str.s(R.string.trash_093, err)); return@runOnUiThread }
                         val sc = scan
                         if (sc != null && sc.risky.isNotEmpty()) {
                             val list = sc.risky.take(8).joinToString("\n") { "· $it" } +
-                                (if (sc.risky.size > 8) "\n… 还有 ${sc.risky.size - 8} 条" else "")
-                            confirmDialog("导入含敏感规则？",
-                                "共 ${sc.hidden} 条屏蔽规则、${sc.snooze} 条延时规则。\n\n" +
-                                    "其中 ${sc.risky.size} 条涉及系统包或安全相关渠道：\n$list\n\n" +
-                                    "这些渠道可能影响安全提示、调试状态或系统功能。解析文件不会改动任何设置，点「导入」才会写入。",
-                                "导入", c) { doImport(text!!) }
+                                (if (sc.risky.size > 8) Str.s(R.string.trash_094, sc.risky.size - 8) else "")
+                            confirmDialog(Str.s(R.string.trash_095),
+                                Str.s(R.string.trash_096, sc.hidden, sc.snooze) +
+                                    Str.s(R.string.trash_097, sc.risky.size, list) +
+                                    Str.s(R.string.trash_098),
+                                Str.s(R.string.trash_099), c) { doImport(text!!) }
                         } else {
                             doImport(text!!)
                         }
@@ -494,9 +494,9 @@ class TrashActivity : Activity() {
             try { res = RuleBackup.import(app, text) } catch (t: Throwable) { err = t.message ?: t.toString() }
             runOnUiThread {
                 val r = res
-                if (r == null) { toast("导入失败：$err"); return@runOnUiThread }
-                toast("已导入：屏蔽 ${r.hidden} 条 · 延时 ${r.snooze} 条" +
-                    (if (r.skipped > 0) "（跳过 ${r.skipped} 条）" else ""))
+                if (r == null) { toast(Str.s(R.string.trash_100, err)); return@runOnUiThread }
+                toast(Str.s(R.string.trash_101, r.hidden, r.snooze) +
+                    (if (r.skipped > 0) Str.s(R.string.trash_102, r.skipped) else ""))
                 refresh()
             }
         }.start()
@@ -534,10 +534,10 @@ class TrashActivity : Activity() {
     private fun rel(ts: Long, now: Long): String {
         val d = (now - ts).coerceAtLeast(0L)
         return when {
-            d < 60_000L -> "刚刚"
-            d < 3_600_000L -> "${d / 60_000} 分钟前"
-            d < 86_400_000L -> "${d / 3_600_000} 小时前"
-            else -> "${d / 86_400_000} 天前"
+            d < 60_000L -> Str.s(R.string.trash_103)
+            d < 3_600_000L -> Str.s(R.string.trash_104, d / 60_000)
+            d < 86_400_000L -> Str.s(R.string.trash_105, d / 3_600_000)
+            else -> Str.s(R.string.trash_106, d / 86_400_000)
         }
     }
 

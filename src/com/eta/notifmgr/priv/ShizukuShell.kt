@@ -2,6 +2,8 @@ package com.eta.notifmgr.priv
 
 import android.content.pm.PackageManager
 import com.eta.notifmgr.Mode
+import com.eta.notifmgr.R
+import com.eta.notifmgr.Str
 import moe.shizuku.server.IShizukuService
 import rikka.shizuku.Shizuku
 import rikka.shizuku.ShizukuBinderWrapper
@@ -23,8 +25,8 @@ object ShizukuShell : PrivShell {
     } catch (t: Throwable) { false }
 
     override fun exec(cmd: String, timeoutMs: Long): ExecResult {
-        if (!alive()) return ExecResult(-1, "", "Shizuku 服务未运行（先装 Shizuku 并用 ADB/root 启动）")
-        if (!granted()) return ExecResult(-1, "", "尚未授予 Shizuku 权限")
+        if (!alive()) return ExecResult(-1, "", Str.s(R.string.shellshizuku_001))
+        if (!granted()) return ExecResult(-1, "", Str.s(R.string.shellshizuku_002))
         val out = ByteArrayOutputStream()
         var err = ""
         var code = -1
@@ -32,7 +34,7 @@ object ShizukuShell : PrivShell {
         val t = Thread {
             try {
                 val binder = Shizuku.getBinder()
-                if (binder == null) { err = "Shizuku binder 不可用"; return@Thread }
+                if (binder == null) { err = Str.s(R.string.shellshizuku_003); return@Thread }
                 val svc = IShizukuService.Stub.asInterface(ShizukuBinderWrapper(binder))
                 val rp = svc.newProcess(arrayOf("sh", "-c", cmd), null, null)
                 procRef.set(rp)
@@ -50,7 +52,7 @@ object ShizukuShell : PrivShell {
         t.start()
         try { t.join(timeoutMs) } catch (_: InterruptedException) {}
         if (t.isAlive) {
-            err = "shizuku ${timeoutMs / 1000} 秒无响应"
+            err = Str.s(R.string.shellshizuku_004, timeoutMs / 1000)
             code = -1
             // 远端进程销毁（会顶掉读流阻塞的线程）；线程本身再 interrupt 一下
             try {

@@ -115,7 +115,7 @@ object AppMeta {
 
     /** 带「分身」后缀的应用名（userId != 0 时）；分身应用的包名与主应用相同，只能靠 userId 区分 */
     fun labelFor(pm: PackageManager, pkg: String, userId: Int): String =
-        label(pm, pkg) + if (userId != 0) " · 分身" else ""
+        label(pm, pkg) + if (userId != 0) Str.s(R.string.chan_001) else ""
 
     fun version(pm: PackageManager, pkg: String): String =
         try { pm.getPackageInfo(pkg, 0).versionName ?: "" } catch (t: Throwable) { "" }

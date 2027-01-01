@@ -65,7 +65,7 @@ class HistoryActivity : Activity() {
                 // 正在展开看内容 → 不重建列表，只提示有新记录
                 if (newBar.visibility != View.VISIBLE) {
                     newBar.visibility = View.VISIBLE
-                    newBar.text = "有新记录 · 点这里刷新"
+                    newBar.text = Str.s(R.string.history_001)
                 }
             } else {
                 refresh()
@@ -105,9 +105,9 @@ class HistoryActivity : Activity() {
             }
         ) { header ->
             // 顶栏：标题 26f（与其它 tab 页一致）+ 右侧三个图标按钮（放回 / 回收站 / 清空）
-            header.addView(topBar(c, "消息", onBack = null,
+            header.addView(topBar(c, Str.s(R.string.history_002), onBack = null,
                 icons = listOf(
-                    TopIcon(R.drawable.ic_menu_hamburger, "菜单") { v -> showMenu(v) }
+                    TopIcon(R.drawable.ic_menu_hamburger, Str.s(R.string.history_003)) { v -> showMenu(v) }
                 ),
                 titleSize = Typo.display), lp())
 
@@ -128,7 +128,7 @@ class HistoryActivity : Activity() {
 
             // 搜索框：匹配应用名 / 标题 / 通知内容 / 包名（200 组上限时靠它找）
             query = PageState.queryOf("msg")
-            val search = m3Input("搜索应用 / 标题 / 内容", c)
+            val search = m3Input(Str.s(R.string.history_004), c)
             if (query.isNotEmpty()) search.setText(query)
             search.addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
@@ -145,7 +145,7 @@ class HistoryActivity : Activity() {
             query = query.trim()
 
             // 有新记录提示条（展开查看时暂停自动刷新，点了才重建）
-            newBar = text("有新记录 · 点这里刷新", c.onPrimary, Typo.label, true).apply {
+            newBar = text(Str.s(R.string.history_005), c.onPrimary, Typo.label, true).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(10), dp(7), dp(10), dp(7))
                 background = rounded(this@HistoryActivity, c.primary, 12)
@@ -213,7 +213,7 @@ class HistoryActivity : Activity() {
 
     private fun buildFilter() {
         filterRow.removeAllViews()
-        val labels = listOf("全部", "10 分钟内", "今天", "昨天")
+        val labels = listOf(Str.s(R.string.history_006), Str.s(R.string.history_007), Str.s(R.string.history_008), Str.s(R.string.history_009))
         labels.forEachIndexed { i, label ->
             filterRow.addView(chip(label, filter == i) {
                 filter = i
@@ -265,13 +265,13 @@ class HistoryActivity : Activity() {
         footer = null
         curList = list
         rendered = 0
-        tvSub.text = "共 ${all.size} 条记录 · 仅存本机 · 48 小时后自动移入回收站"
+        tvSub.text = Str.s(R.string.history_010, all.size)
 
         if (list.isEmpty()) {
             content.addView(text(
-                if (all.isEmpty()) "还没有通知记录。\n收到过的通知会保存在这里（仅本机，最多 ${History.MAX_GROUPS} 条记录）。"
-                else if (query.isNotEmpty()) "没有匹配「$query」的通知记录。\n换个关键词，或清空搜索。"
-                else "这个时间范围内没有通知记录。\n换个时间范围试试。",
+                if (all.isEmpty()) Str.s(R.string.history_011, History.MAX_GROUPS)
+                else if (query.isNotEmpty()) Str.s(R.string.history_012, query)
+                else Str.s(R.string.history_013),
                 c.onSurfaceVariant, Typo.bodySmall).apply { setPadding(0, dp(8), 0, 0) })
             scroll.post { scroll.scrollTo(0, 0) }
             return
@@ -305,7 +305,7 @@ class HistoryActivity : Activity() {
         footer?.let { f ->
             if (rendered < curList.size) {
                 f.visibility = View.VISIBLE
-                f.text = "上滑加载更多（已显示 $rendered / ${curList.size}）"
+                f.text = Str.s(R.string.history_014, rendered, curList.size)
             } else {
                 f.visibility = View.GONE
             }
@@ -361,7 +361,7 @@ class HistoryActivity : Activity() {
                 if (open) expanded.remove(key) else expanded.add(key)
                 forceRefresh()
             }
-            contentDescription = "$app ${g.title}，${g.count} 条"
+            contentDescription = Str.s(R.string.history_015, app, g.title, g.count)
         }
 
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
@@ -370,7 +370,7 @@ class HistoryActivity : Activity() {
         val line1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         line1.addView(text(app, c.onSurfaceVariant, Typo.label), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (!g.channel.isNullOrEmpty() && Hidden.contains(this, g.pkg, g.channel, g.userId)) {
-            line1.addView(text("已屏蔽", c.tertiary, Typo.micro, true).apply {
+            line1.addView(text(Str.s(R.string.history_016), c.tertiary, Typo.micro, true).apply {
                 setPadding(dp(6), dp(1), dp(6), dp(1))
                 background = rounded(this@HistoryActivity, tint(c.tertiary, 0.14f), 8)
             }, LinearLayout.LayoutParams(
@@ -379,7 +379,7 @@ class HistoryActivity : Activity() {
         }
         line1.addView(text(relTime(g.lastTs, now), c.onSurfaceVariant, Typo.label))
         col.addView(line1)
-        col.addView(text(g.title.ifEmpty { "（无标题）" }, c.onSurface, Typo.body, true)
+        col.addView(text(g.title.ifEmpty { Str.s(R.string.history_017) }, c.onSurface, Typo.body, true)
             .apply { setPadding(0, dp(2), 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         if (!open && g.latestText.isNotEmpty()) {
             col.addView(text(g.latestText, c.onSurfaceVariant, Typo.caption).apply {
@@ -416,9 +416,9 @@ class HistoryActivity : Activity() {
                 }
                 row.addView(text(hhmm(e.ts), c.onSurfaceVariant, Typo.micro)
                     .apply { setPadding(0, dp(2), 0, 0); minWidth = dp(40) })
-                row.addView(text(e.text.ifEmpty { "（无内容）" }, c.onSurface, Typo.caption),
+                row.addView(text(e.text.ifEmpty { Str.s(R.string.history_018) }, c.onSurface, Typo.caption),
                     lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
-                if (i == 0) row.addView(text("最新", c.primary, Typo.micro, true).apply {
+                if (i == 0) row.addView(text(Str.s(R.string.history_019), c.primary, Typo.micro, true).apply {
                     setPadding(dp(6), dp(1), dp(6), dp(1))
                     background = rounded(this@HistoryActivity, tint(c.primary, 0.14f), 8)
                 }, LinearLayout.LayoutParams(
@@ -426,7 +426,7 @@ class HistoryActivity : Activity() {
                 card.addView(row, lp())
             }
             // 底部：打开应用
-            val openBtn = text("打开 $app ›", c.primary, Typo.caption, true).apply {
+            val openBtn = text(Str.s(R.string.history_020, app), c.primary, Typo.caption, true).apply {
                 setPadding(dp(12), dp(7), dp(12), dp(7))
                 background = RippleDrawable(ColorStateList.valueOf(tint(c.primary, 0.14f)),
                     rounded(this@HistoryActivity, tint(c.primary, 0.10f), 14,
@@ -489,14 +489,14 @@ class HistoryActivity : Activity() {
             layoutParams = FrameLayout.LayoutParams(actionsW, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)
         }
         val matched = allowMatched(g)
-        row.addView(actBtn(if (matched != null) "取消放行" else "放行", R.drawable.ic_act_allow, c.primary) {
+        row.addView(actBtn(if (matched != null) Str.s(R.string.history_021) else Str.s(R.string.history_022), R.drawable.ic_act_allow, c.primary) {
             if (matched != null) {
                 Capture.removeAllow(this, matched)
-                toast("已取消放行：$matched")
+                toast(Str.s(R.string.history_023, matched))
             } else {
                 val k = allowKeyFor(g)
                 Capture.addAllow(this, k)
-                toast("已放行：$k（接管通知时不会收进本应用）")
+                toast(Str.s(R.string.history_024, k))
             }
             collapseSwipe(animate = false)
             forceRefresh()
@@ -508,12 +508,12 @@ class HistoryActivity : Activity() {
         if (hasCh) {
             val ch = g.channel!!
             val hiddenNow = Hidden.contains(this, g.pkg, ch, g.userId)
-            row.addView(actBtn(if (hiddenNow) "取消屏蔽" else "屏蔽", R.drawable.ic_act_block, c.tertiary) {
+            row.addView(actBtn(if (hiddenNow) Str.s(R.string.history_025) else Str.s(R.string.history_026), R.drawable.ic_act_block, c.tertiary) {
                 collapseSwipe(animate = false)
                 if (hiddenNow) {
                     Hidden.remove(this, g.pkg, ch, g.userId)
                     Diag.d(this, "act unhide ${g.pkg}|$ch${if (g.userId != 0) "|u${g.userId}" else ""}")
-                    toast("已取消屏蔽：之后的这类通知会重新显示")
+                    toast(Str.s(R.string.history_027))
                     forceRefresh()
                 } else {
                     askHideType(g, ch)
@@ -524,17 +524,17 @@ class HistoryActivity : Activity() {
             })
         }
 
-        row.addView(actBtn("删除", R.drawable.ic_menu_trash, c.error) {
-            val title = g.title.ifEmpty { g.latestText }.ifEmpty { "（无标题）" }
+        row.addView(actBtn(Str.s(R.string.history_028), R.drawable.ic_menu_trash, c.error) {
+            val title = g.title.ifEmpty { g.latestText }.ifEmpty { Str.s(R.string.history_029) }
             if (History.remove(this, key)) {
                 if (g.fkey.isNotEmpty() && g.relTs == 0L) {
                     try { ListenerService.cancelKey(g.fkey) } catch (_: Throwable) { }
                 }
-                toast("已删除「$title」· 可在回收站找回")
+                toast(Str.s(R.string.history_030, title))
                 swipeOpenKey = null
                 expanded.remove(key)
                 forceRefresh()
-            } else toast("这条已经不在列表里了")
+            } else toast(Str.s(R.string.history_031))
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
             marginStart = gap / 2; marginEnd = gap
             topMargin = dp(2); bottomMargin = dp(2)
@@ -626,16 +626,16 @@ class HistoryActivity : Activity() {
         val risky = g.pkg in SYSTEM_PKGS || RISKY_CH.any { ch.contains(it, ignoreCase = true) }
         val cnt = History.all(this).count { it.pkg == g.pkg && it.channel == ch && it.userId == g.userId }
         confirmDialog(
-            "屏蔽这个渠道？",
-            "应用：$app\n渠道：$chName（$ch）\n\n" +
-                "· 以后这个渠道的通知到达时自动关闭，不再写入通知记录\n" +
-                "· 当前这个渠道的 $cnt 条记录移入回收站（可恢复），通知栏里还在显示的也会一起关闭\n" +
-                "· 不改系统的通知渠道设置；规则可在「回收站 → 屏蔽规则」里取消" +
-                (if (risky) "\n\n⚠ 这是系统包或安全相关渠道，屏蔽可能影响系统提示" else ""),
-            "屏蔽", c) {
+            Str.s(R.string.history_032),
+            Str.s(R.string.history_033, app, chName, ch) +
+                Str.s(R.string.history_034) +
+                Str.s(R.string.history_035, cnt) +
+                Str.s(R.string.history_036) +
+                (if (risky) Str.s(R.string.history_037) else ""),
+            Str.s(R.string.history_038), c) {
             val moved = hideTypeNow(this, g.pkg, ch, g.userId, chName, g.entries.firstOrNull()?.imp ?: -1)
             swipeOpenKey = null
-            toast("已屏蔽「$chName」· $moved 条记录移入回收站")
+            toast(Str.s(R.string.history_039, chName, moved))
             forceRefresh()
         }
     }
@@ -674,14 +674,14 @@ class HistoryActivity : Activity() {
 
     private fun openApp(pkg: String, app: String, userId: Int = 0) {
         val i = packageManager.getLaunchIntentForPackage(pkg)
-        if (i == null) { toast("「$app」没有可以启动的界面"); return }
+        if (i == null) { toast(Str.s(R.string.history_040, app)); return }
         if (userId != 0) {
             // 分身应用在另一个用户空间（如 128）：应用自身不能跨用户启动，走 Root / Shizuku 的 am
             val comp = i.component ?: return
             Thread {
                 val r = com.eta.notifmgr.priv.Privilege.of(applicationContext)
                     .exec("am start --user $userId -n ${comp.packageName}/${comp.className}", 6000)
-                if (!r.ok) runOnUiThread { toast("打不开分身「$app」：${(r.err.ifEmpty { r.out }).take(60)}") }
+                if (!r.ok) runOnUiThread { toast(Str.s(R.string.history_041, app, (r.err.ifEmpty { r.out }).take(60))) }
             }.start()
             return
         }
@@ -689,7 +689,7 @@ class HistoryActivity : Activity() {
         try {
             startActivity(i)
         } catch (t: Throwable) {
-            toast("打不开「$app」：${t.message ?: t.javaClass.simpleName}")
+            toast(Str.s(R.string.history_042, app, t.message ?: t.javaClass.simpleName))
         }
     }
 
@@ -701,11 +701,11 @@ class HistoryActivity : Activity() {
     private fun relTime(ts: Long, now: Long): String {
         val d = now - ts
         return when {
-            d < 60_000L -> "刚刚"
-            d < 3_600_000L -> "${d / 60_000} 分钟前"
-            d < 86_400_000L && isToday(ts, now) -> "${d / 3_600_000} 小时前"
-            isYesterday(ts, now) -> "昨天"
-            d < 86_400_000L -> "${d / 3_600_000} 小时前"
+            d < 60_000L -> Str.s(R.string.history_043)
+            d < 3_600_000L -> Str.s(R.string.history_044, d / 60_000)
+            d < 86_400_000L && isToday(ts, now) -> Str.s(R.string.history_045, d / 3_600_000)
+            isYesterday(ts, now) -> Str.s(R.string.history_046)
+            d < 86_400_000L -> Str.s(R.string.history_047, d / 3_600_000)
             else -> SimpleDateFormat("MM-dd", Locale.getDefault()).format(Date(ts))
         }
     }

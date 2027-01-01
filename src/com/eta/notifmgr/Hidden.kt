@@ -170,5 +170,5 @@ object Hidden {
     }
 
     fun fmtTime(t: Long): String =
-        if (t <= 0) "未知" else SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(t))
+        if (t <= 0) Str.s(R.string.hidden_001) else SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(t))
 }

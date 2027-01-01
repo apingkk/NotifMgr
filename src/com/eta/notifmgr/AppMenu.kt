@@ -39,21 +39,21 @@ fun Activity.appMenu(
     val capOn = Capture.enabled(this)
 
     val notify = listOf(
-        MenuEntry(R.drawable.ic_menu_trash, "回收站") {
+        MenuEntry(R.drawable.ic_menu_trash, Str.s(R.string.menu_001)) {
             startActivity(Intent(this, TrashActivity::class.java))
         },
-        MenuEntry(R.drawable.ic_menu_restore, "把收起的通知放回通知栏") { releaseHeldAll(onRefresh) },
-        MenuEntry(R.drawable.ic_menu_clear, "只清空通知栏") { askClearRecorded(c, onRefresh) },
-        MenuEntry(R.drawable.ic_menu_clear, "清空通知栏和全部记录") { askClearAll(c, onRefresh) },
+        MenuEntry(R.drawable.ic_menu_restore, Str.s(R.string.menu_002)) { releaseHeldAll(onRefresh) },
+        MenuEntry(R.drawable.ic_menu_clear, Str.s(R.string.menu_003)) { askClearRecorded(c, onRefresh) },
+        MenuEntry(R.drawable.ic_menu_clear, Str.s(R.string.menu_004)) { askClearAll(c, onRefresh) },
     )
     val capture = listOf(
-        MenuEntry(R.drawable.ic_menu_bell, "接管通知", switch = capOn) {
+        MenuEntry(R.drawable.ic_menu_bell, Str.s(R.string.menu_005), switch = capOn) {
             val on = !Capture.enabled(this)
             Capture.setEnabled(this, on)
-            tst(if (on) "已开启接管：通知栏只显示一条汇总通知" else "已关闭接管")
+            tst(if (on) Str.s(R.string.menu_006) else Str.s(R.string.menu_007))
             onRefresh()
         },
-        MenuEntry(R.drawable.ic_menu_tune, "已放行的应用和渠道") {
+        MenuEntry(R.drawable.ic_menu_tune, Str.s(R.string.menu_008)) {
             // 白名单已并入「应用」页：直接跳到「已放行」筛选（应用卡片右侧开关就是放行）
             startActivity(Intent(this, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_FILTER, "allowed")
@@ -63,43 +63,43 @@ fun Activity.appMenu(
         },
     )
     val common = listOf(
-        MenuEntry(R.drawable.ic_menu_add, "测试通知") { postTest() },
-        MenuEntry(R.drawable.ic_menu_refresh, "重读渠道") { reloadChannels(onRefresh) },
-        MenuEntry(R.drawable.ic_menu_run, "正在运行") {
+        MenuEntry(R.drawable.ic_menu_add, Str.s(R.string.menu_009)) { postTest() },
+        MenuEntry(R.drawable.ic_menu_refresh, Str.s(R.string.menu_010)) { reloadChannels(onRefresh) },
+        MenuEntry(R.drawable.ic_menu_run, Str.s(R.string.menu_011)) {
             startActivity(Intent(this, RunningActivity::class.java))
         },
     )
     val connect = listOf(
-        MenuEntry(R.drawable.ic_menu_bell, "通知使用权") {
+        MenuEntry(R.drawable.ic_menu_bell, Str.s(R.string.menu_012)) {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         },
-        MenuEntry(R.drawable.ic_menu_link, "重连通知监听服务") {
+        MenuEntry(R.drawable.ic_menu_link, Str.s(R.string.menu_013)) {
             val ok = Foreground.rebind(this, force = true)
-            tst(if (ok) "正在重新连接通知监听服务…" else "重连失败：请到系统「通知使用权」里关一次再开")
+            tst(if (ok) Str.s(R.string.menu_014) else Str.s(R.string.menu_015))
             onRefresh()
         },
-        MenuEntry(R.drawable.ic_menu_battery, "电池优化") { requestIgnoreBatteryOpt() },
-        MenuEntry(R.drawable.ic_menu_help, "权限引导") {
+        MenuEntry(R.drawable.ic_menu_battery, Str.s(R.string.menu_016)) { requestIgnoreBatteryOpt() },
+        MenuEntry(R.drawable.ic_menu_help, Str.s(R.string.menu_017)) {
             startActivity(Intent(this, OnboardActivity::class.java))
         },
     )
     val other = listOf(
-        MenuEntry(R.drawable.ic_menu_search, "按包名查看") {
-            inputDialog("输入包名", "如 com.tencent.mm", c) { pk ->
+        MenuEntry(R.drawable.ic_menu_search, Str.s(R.string.menu_018)) {
+            inputDialog(Str.s(R.string.menu_019), Str.s(R.string.menu_020), c) { pk ->
                 startActivity(Intent(this, ChannelsActivity::class.java).putExtra("pkg", pk))
             }
         },
-        MenuEntry(R.drawable.ic_menu_help, "使用说明") { showHelp(c) },
-        MenuEntry(R.drawable.ic_menu_info, "关于") {
+        MenuEntry(R.drawable.ic_menu_help, Str.s(R.string.menu_021)) { showHelp(c) },
+        MenuEntry(R.drawable.ic_menu_info, Str.s(R.string.menu_022)) {
             startActivity(Intent(this, AboutActivity::class.java))
         },
     )
 
     val sections: List<Pair<String, List<MenuEntry>>> = when (page) {
         MenuPage.MSG -> listOf(
-            "通知" to notify, "接管" to capture, "连接" to connect, "常用" to common, "其它" to other)
+            Str.s(R.string.menu_023) to notify, Str.s(R.string.menu_024) to capture, Str.s(R.string.menu_025) to connect, Str.s(R.string.menu_026) to common, Str.s(R.string.menu_027) to other)
         MenuPage.APPS -> listOf(
-            "常用" to common, "接管" to capture, "通知" to notify, "连接" to connect, "其它" to other)
+            Str.s(R.string.menu_028) to common, Str.s(R.string.menu_029) to capture, Str.s(R.string.menu_030) to notify, Str.s(R.string.menu_031) to connect, Str.s(R.string.menu_032) to other)
     }
     val entries = sections.flatMap { (title, items) ->
         items.mapIndexed { i, e -> if (i == 0) e.copy(group = title) else e }
@@ -116,7 +116,7 @@ private fun Activity.tst(s: String) {
 /** 把还收起的常驻通知放回通知栏：snooze(key, 1) → 原通知立刻回来；一次最多 30 条 */
 fun Activity.releaseHeldAll(refresh: () -> Unit = {}) {
     val pend = History.pendingRelease(this, includeOngoing = true)
-    if (pend.isEmpty()) { tst("没有已收起的通知"); return }
+    if (pend.isEmpty()) { tst(Str.s(R.string.menu_033)); return }
     var ok = 0
     pend.take(30).forEach { g ->
         if (ListenerService.releaseHeld(g.fkey)) {
@@ -125,10 +125,10 @@ fun Activity.releaseHeldAll(refresh: () -> Unit = {}) {
         }
     }
     if (ok > 0) {
-        val more = if (pend.size > 30) "（还有 ${pend.size - 30} 条，可再次点击放回）" else ""
-        tst("已将 $ok 条通知放回通知栏$more")
+        val more = if (pend.size > 30) Str.s(R.string.menu_034, pend.size - 30) else ""
+        tst(Str.s(R.string.menu_035, ok, more))
     } else {
-        tst("无法放回：通知监听服务未连接")
+        tst(Str.s(R.string.menu_036))
     }
     refresh()
 }
@@ -136,21 +136,21 @@ fun Activity.releaseHeldAll(refresh: () -> Unit = {}) {
 /** 清空通知栏和全部记录：记录全部移入回收站（可恢复），并清空通知栏 */
 fun Activity.askClearAll(c: M3, refresh: () -> Unit = {}) {
     val n = History.all(this).sumOf { it.count }
-    if (n == 0) { tst("通知记录是空的"); return }
-    confirmDialog("清空通知栏和全部记录？",
-        "会把 $n 条通知记录移入回收站，并清空通知栏。\n" +
-            "· 普通通知直接关闭；常驻通知会收起，24 小时后自动放回。\n" +
-            "· 屏蔽规则、延时规则和放行设置不受影响。\n" +
-            "· 移入回收站的记录可在回收站恢复（保留 ${History.trashDays(this)} 天）。",
-        "清空", c) {
+    if (n == 0) { tst(Str.s(R.string.menu_037)); return }
+    confirmDialog(Str.s(R.string.menu_038),
+        Str.s(R.string.menu_039, n) +
+            Str.s(R.string.menu_040) +
+            Str.s(R.string.menu_041) +
+            Str.s(R.string.menu_042, History.trashDays(this)),
+        Str.s(R.string.menu_043), c) {
         val (moved, cancelled, held) = clearAllNow(this)
         refresh()
         val tail = when {
-            held > 0 -> "；通知栏关闭 $cancelled 条、收起 $held 条常驻"
-            cancelled > 0 -> "；通知栏关闭 $cancelled 条"
+            held > 0 -> Str.s(R.string.menu_044, cancelled, held)
+            cancelled > 0 -> Str.s(R.string.menu_045, cancelled)
             else -> ""
         }
-        tst("已把 $moved 条移入回收站$tail")
+        tst(Str.s(R.string.menu_046, moved, tail))
     }
 }
 
@@ -175,20 +175,20 @@ fun clearAllNow(c: Context): Triple<Int, Int, Int> {
 /** 只清空通知栏（本应用内存里的实时列表，不碰历史文件）：先确认，并说明不会动记录与规则 */
 fun Activity.askClearRecorded(c: M3, refresh: () -> Unit = {}) {
     val n = ListenerService.items().size
-    if (n == 0) { tst("通知栏里没有通知"); return }
-    confirmDialog("只清空通知栏？",
-        "会关闭通知栏里当前的 $n 条通知；通知记录、屏蔽 / 延时规则和放行设置不受影响。\n" +
-            "· 普通通知直接关闭。\n" +
-            "· 常驻通知会收起，24 小时后自动放回；也可在菜单中手动放回。",
-        "清空", c) {
+    if (n == 0) { tst(Str.s(R.string.menu_047)); return }
+    confirmDialog(Str.s(R.string.menu_048),
+        Str.s(R.string.menu_049, n) +
+            Str.s(R.string.menu_050) +
+            Str.s(R.string.menu_051),
+        Str.s(R.string.menu_052), c) {
         val (cancelled, held, failed) = clearShadeAndReset(this)
         refresh()
         val tail = when {
-            held > 0 -> "，另有 $held 条常驻已收起"
-            failed > 0 -> "，$failed 条失败"
+            held > 0 -> Str.s(R.string.menu_053, held)
+            failed > 0 -> Str.s(R.string.menu_054, failed)
             else -> ""
         }
-        tst("已清除 $cancelled 条通知$tail")
+        tst(Str.s(R.string.menu_055, cancelled, tail))
     }
 }
 
@@ -196,15 +196,15 @@ fun Activity.askClearRecorded(c: M3, refresh: () -> Unit = {}) {
 private var chansReloading = false
 
 fun Activity.reloadChannels(refresh: () -> Unit = {}) {
-    if (chansReloading) { tst("正在读取…"); return }
+    if (chansReloading) { tst(Str.s(R.string.menu_056)); return }
     chansReloading = true
-    tst("正在重新读取渠道…")
+    tst(Str.s(R.string.menu_057))
     val app = applicationContext
     Thread {
         try { ChanStore.all(app, true) } catch (_: Throwable) { }
         runOnUiThread {
             chansReloading = false
-            tst(if (ChanStore.suError.isEmpty()) "已重新读取渠道" else "读取通知渠道失败：${ChanStore.suError.take(80)}")
+            tst(if (ChanStore.suError.isEmpty()) Str.s(R.string.menu_058) else Str.s(R.string.menu_059, ChanStore.suError.take(80)))
             refresh()
         }
     }.start()
@@ -215,14 +215,14 @@ fun Activity.requestIgnoreBatteryOpt() {
     try {
         val pm = getSystemService(Activity.POWER_SERVICE) as PowerManager
         if (pm.isIgnoringBatteryOptimizations(packageName)) {
-            tst("本应用已在电池优化白名单里"); return
+            tst(Str.s(R.string.menu_060)); return
         }
         startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
             .setData(Uri.parse("package:$packageName")))
     } catch (t: Throwable) {
         try {
             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        } catch (_: Throwable) { tst("打不开电池优化设置：$t") }
+        } catch (_: Throwable) { tst(Str.s(R.string.menu_061, t)) }
     }
 }
 
@@ -252,18 +252,18 @@ fun handleTestPermissionResult(act: Activity, requestCode: Int, grantResults: In
     pendingTest = false
     val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
     Diag.d(act, "POST_NOTIFICATIONS granted=$ok")
-    if (ok) doPostTest(act) else Toast.makeText(act, "没有通知权限，发不了测试通知", Toast.LENGTH_SHORT).show()
+    if (ok) doPostTest(act) else Toast.makeText(act, Str.s(R.string.menu_062), Toast.LENGTH_SHORT).show()
     return true
 }
 
 private fun doPostTest(act: Activity) {
     val nm = act.getSystemService(Activity.NOTIFICATION_SERVICE) as NotificationManager
     val ch = "test"
-    nm.createNotificationChannel(NotificationChannel(ch, "测试", NotificationManager.IMPORTANCE_HIGH))
+    nm.createNotificationChannel(NotificationChannel(ch, Str.s(R.string.menu_063), NotificationManager.IMPORTANCE_HIGH))
     val n = Notification.Builder(act, ch)
         .setSmallIcon(android.R.drawable.stat_notify_chat)
-        .setContentTitle("测试通知 ${++testCount}")
-        .setContentText("来自通知管理器自己")
+        .setContentTitle(Str.s(R.string.menu_064, ++testCount))
+        .setContentText(Str.s(R.string.menu_065))
         .setAutoCancel(true)
         .build()
     nm.notify(1000 + testCount, n)
@@ -274,48 +274,19 @@ private fun doPostTest(act: Activity) {
 
 /** 使用说明：重点解释「过夜后监听器未连接」的原因和处置 */
 fun Activity.showHelp(c: M3) {
-    val helpText = """
-为什么过夜后会显示「通知监听服务未连接」？
-
-• 手机厂商的省电策略（部分机型叫「应用清理 / 睡眠清理 / 智能省电」）会在深夜把后台进程杀掉。
-  进程被杀后，系统的通知监听服务不会自动重新绑定，于是隔天打开应用看到的就是「未连接」，
-  期间的通知也没有被记录。
-• 本应用会在打开时 / 通知使用权已开但未连接时自动重连（Root / Shizuku 下是让系统重新走一遍
-  绑定流程，一般几秒内就会显示「通知监听服务已连接」）；也可以点状态行或 ☰ →「重连通知监听服务」。
-  普通模式只能自己去系统「通知使用权」里把开关关一次再打开。
-
-想彻底减少被清理（推荐做一下）：
-
-1. 系统设置 → 应用 → 应用启动管理 → 通知管理器 → 关闭「自动管理」→
-   打开「允许自启动 / 允许关联启动 / 允许后台活动」（各家叫法不同）。
-2. 最近任务里长按/下拉本应用的卡片 → 加锁（部分系统）。
-3. 电池 → 更多电池设置 → 把本应用设为「不限制 / 允许后台高耗电」；
-   或点 ☰ →「电池优化」把本应用加进去。
-4. 通知使用权开关保持开启。
-5. 设置 → 权限与后台 → 「后台常驻（前台服务）」保持开启（本应用会在通知栏常驻一条）。
-
-三种动作分别做什么（渠道页长按 / 通知对话框里都能选到）：
-
-• 关闭：只关闭当前这一条通知，常驻通知可能无法关闭。
-• 延时：这个渠道的通知暂缓显示，之后该渠道新到的通知也会自动延后，到期自动恢复。
-• 屏蔽：本机规则，之后这个渠道的通知会自动关闭；规则可在「回收站 → 屏蔽规则」取消，
-  已经关闭的通知无法找回。
-
-说明：系统没有给本应用后台豁免时，被厂商清理是正常的；能做的是常驻前台服务保活、被杀后自动重连，
-以及在「权限引导」里把该开的权限都开齐。
-""".trimIndent()
+    val helpText = Str.s(R.string.menu_066).trimIndent()
     val d = android.app.Dialog(this)
     val box = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(24), dp(22), dp(24), dp(12))
         background = glassBg(c, 28)
     }
-    box.addView(text("使用说明", c.onSurface, Typo.title, true))
+    box.addView(text(Str.s(R.string.menu_067), c.onSurface, Typo.title, true))
     val body = text(helpText, c.onSurfaceVariant, Typo.caption).apply { setLineSpacing(0f, 1.25f) }
     box.addView(ScrollView(this).apply { addView(body) },
         lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(12) })
     val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
-    row.addView(button("知道了", Btn.TEXT, c) { d.dismiss() })
+    row.addView(button(Str.s(R.string.menu_068), Btn.TEXT, c) { d.dismiss() })
     box.addView(row, lp().apply { topMargin = dp(6) })
     d.setContentView(box)
     d.window?.let { w ->

@@ -23,9 +23,9 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
  * 入口在 渠道页顶栏「运行」+ 设置 → 常用操作（见 RunningActivity.EXTRA_PKG）。
  */
 enum class Tab(val key: String, val label: String, val icon: Int, val cls: Class<out Activity>) {
-    MSG("msg", "消息", R.drawable.ic_menu_history, HistoryActivity::class.java),
-    APP("app", "应用", R.drawable.ic_menu_bell, MainActivity::class.java),
-    SET("set", "设置", R.drawable.ic_menu_tune, SettingsActivity::class.java)
+    MSG("msg", Str.s(R.string.nav_001), R.drawable.ic_menu_history, HistoryActivity::class.java),
+    APP("app", Str.s(R.string.nav_002), R.drawable.ic_menu_bell, MainActivity::class.java),
+    SET("set", Str.s(R.string.nav_003), R.drawable.ic_menu_tune, SettingsActivity::class.java)
 }
 
 @Suppress("DEPRECATION")
@@ -221,7 +221,7 @@ fun Context.pageHeader(c: M3, title: String, actions: List<Pair<String, () -> Un
     actions.forEach { (label, act) ->
         if (label == "⟳") {
             // 刷新改成图标按钮（40dp 视觉 / 48dp 触达、透明底、点击涟漪）
-            row.addView(roundIconBtn(c, R.drawable.ic_menu_refresh, "刷新") { act() })
+            row.addView(roundIconBtn(c, R.drawable.ic_menu_refresh, Str.s(R.string.nav_004)) { act() })
         } else {
             row.addView(text(label, c.primary, Typo.bodySmall, true).apply {
                 setPadding(dp(14), dp(8), dp(14), dp(8))

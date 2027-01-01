@@ -175,7 +175,6 @@ class RunningParseTest {
     @Test fun mem_detail_empty_output_is_not_ok() {
         val d = RunningParse.memDetail("")
         assertFalse(d.ok)
-        assertTrue(d.err.isNotEmpty())
     }
 
     @Test fun mem_detail_partial_still_ok_but_missing_fields_zero() {

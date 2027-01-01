@@ -54,7 +54,7 @@ class SettingsActivity : Activity() {
     private val permListener = Shizuku.OnRequestPermissionResultListener { _, grant ->
         runOnUiThread {
             Toast.makeText(this, if (grant == android.content.pm.PackageManager.PERMISSION_GRANTED)
-                "已授予 Shizuku 权限" else "Shizuku 权限被拒绝", Toast.LENGTH_SHORT).show()
+                Str.s(R.string.settings_001) else Str.s(R.string.settings_002), Toast.LENGTH_SHORT).show()
             runSelfCheck()
             forceRefresh()
         }
@@ -66,7 +66,7 @@ class SettingsActivity : Activity() {
         themeKey0 = Theme.key(this)
         val rootF = FrameLayout(this).apply { setBackgroundColor(c.surface) }
         // 顶栏：浮在内容之上，上滑时跟导航栏一起收起
-        val header = pageHeader(c, "设置", listOf("⟳" to { runSelfCheck() })).apply {
+        val header = pageHeader(c, Str.s(R.string.settings_003), listOf("⟳" to { runSelfCheck() })).apply {
             setBackgroundColor(c.surface)
             statusBarPadding()
         }
@@ -144,15 +144,15 @@ class SettingsActivity : Activity() {
         sectionStatus()
         // 权限方式 + 接管通知合并成一组（接管不再单独占一组）；屏蔽 / 延时规则统一在「回收站」页
         val allowN = Capture.allow(this).size
-        val modeTxt = if (cur == null) "未选择模式" else "${cur.short} 模式"
-        group("权限与后台", "perm",
+        val modeTxt = if (cur == null) Str.s(R.string.settings_004) else Str.s(R.string.settings_005, cur.short)
+        group(Str.s(R.string.settings_006), "perm",
             "$modeTxt · " +
-                (if (Capture.enabled(this)) "接管已开启" else "接管已关闭") +
-                " · 放行 $allowN 项") { sectionPerm(cur) }
-        group("常用操作", "ops") { sectionOps(cur) }
-        group("外观", "look") { sectionAppearance() }
-        group("关于", "about") { sectionAbout() }
-        group("工作原理与限制", "howto") { sectionHowto() }
+                (if (Capture.enabled(this)) Str.s(R.string.settings_007) else Str.s(R.string.settings_008)) +
+                Str.s(R.string.settings_009, allowN)) { sectionPerm(cur) }
+        group(Str.s(R.string.settings_010), "ops") { sectionOps(cur) }
+        group(Str.s(R.string.settings_011), "look") { sectionAppearance() }
+        group(Str.s(R.string.settings_012), "about") { sectionAbout() }
+        group(Str.s(R.string.settings_013), "howto") { sectionHowto() }
     }
 
     // ---------------- 顶部：当前状态 ----------------
@@ -176,14 +176,14 @@ class SettingsActivity : Activity() {
             background = rounded(this@SettingsActivity, levelColor, 5)
             layoutParams = LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(10) }
         })
-        titleRow.addView(text(if (r == null) "检查中…" else r.title, c.onSurface, Typo.title, true),
+        titleRow.addView(text(if (r == null) Str.s(R.string.settings_014) else r.title, c.onSurface, Typo.title, true),
             lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (r != null) {
             titleRow.addView(tag(
                 when (r.level) {
-                    SelfCheck.OK -> "正常"
-                    SelfCheck.WARN -> "部分可用"
-                    else -> "需处理"
+                    SelfCheck.OK -> Str.s(R.string.settings_015)
+                    SelfCheck.WARN -> Str.s(R.string.settings_016)
+                    else -> Str.s(R.string.settings_017)
                 },
                 levelColor, c.isDark
             ))
@@ -192,21 +192,25 @@ class SettingsActivity : Activity() {
 
         if (r != null) {
             // 指标网格（3 列 × 2 行，紧凑）：标签小字 + 值加粗；数据变了才做入场动画，刷新不闪
+            // 每格 = 标题 / 值 / 点击后跳回收站的分栏（-1 = 不可点）。跳转用结构化的 jump，不靠标题文案判断。
+            data class Tile(val label: String, val value: String, val jump: Int = -1)
             val tiles = listOf(
-                "权限模式" to (r.mode?.let { "${it.short} 模式" } ?: "未选择"),
-                "通知监听服务" to (if (r.connected) "已连接" else "未连接"),
-                "接收类型" to (r.types?.let { if ((it and 15) == 15) "全部" else "$it" } ?: "未读取"),
-                "应用 / 渠道" to (if (r.apps > 0) "应用 ${r.apps}\n渠道 ${r.channels}" else "—"),
-                "屏蔽规则" to "${r.hidden} 条",
-                "延时规则" to "${r.snooze} 条"
+                Tile(Str.s(R.string.settings_018), r.mode?.let { Str.s(R.string.settings_019, it.short) } ?: Str.s(R.string.settings_020)),
+                Tile(Str.s(R.string.settings_021), if (r.connected) Str.s(R.string.settings_022) else Str.s(R.string.settings_023)),
+                Tile(Str.s(R.string.settings_024), r.types?.let { if ((it and 15) == 15) Str.s(R.string.settings_025) else "$it" } ?: Str.s(R.string.settings_026)),
+                Tile(Str.s(R.string.settings_027), if (r.apps > 0) Str.s(R.string.settings_028, r.apps, r.channels) else "—"),
+                Tile(Str.s(R.string.settings_029), Str.s(R.string.settings_030, r.hidden), 1),
+                Tile(Str.s(R.string.settings_031), Str.s(R.string.settings_032, r.snooze), 2)
             )
-            val tileKey = tiles.joinToString("|") { it.second } + "|" + c.isDark
+            val tileKey = tiles.joinToString("|") { it.value } + "|" + c.isDark
             val animate = tileKey != lastTileKey
             lastTileKey = tileKey
             var idx = 0
             tiles.chunked(3).forEach { rowTiles ->
                 val rowLl = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                rowTiles.forEachIndexed { i, (label, value) ->
+                rowTiles.forEachIndexed { i, tileInfo ->
+                    val label = tileInfo.label
+                    val value = tileInfo.value
                     val tile = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(10), dp(7), dp(10), dp(7))
@@ -215,8 +219,8 @@ class SettingsActivity : Activity() {
                     }
                     tile.addView(text(label, c.onSurfaceVariant, Typo.micro))
                     tile.addView(text(value, c.onSurface, Typo.bodySmall, true).apply { setPadding(0, dp(1), 0, 0) })
-                    // 「已屏蔽 / 已延时」点一下直达回收站对应分栏（规则统一收在回收站里）
-                    val jump = when (label) { "屏蔽规则" -> 1; "延时规则" -> 2; else -> -1 }
+                    // 「屏蔽规则 / 延时规则」点一下直达回收站对应分栏（规则统一收在回收站里）
+                    val jump = tileInfo.jump
                     if (jump >= 0) {
                         tile.isClickable = true
                         tile.background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)),
@@ -244,7 +248,7 @@ class SettingsActivity : Activity() {
         }
 
         // 自检详情（默认折叠）
-        box.addView(text(if (selfCheckOpen) "收起自检详情 ▴" else "查看自检详情 ▾",
+        box.addView(text(if (selfCheckOpen) Str.s(R.string.settings_035) else Str.s(R.string.settings_036),
             c.primary, Typo.caption, true).apply {
             setPadding(0, dp(12), 0, 0)
             isClickable = true
@@ -275,7 +279,7 @@ class SettingsActivity : Activity() {
                 if (it.hint.isNotEmpty()) {
                     val hint = text(it.hint, if (it.level == SelfCheck.OK) c.onSurfaceVariant else color, Typo.label)
                         .apply { setPadding(dp(20), dp(3), 0, 0) }
-                    if (it.name == "通知使用权" && it.level != SelfCheck.OK) {
+                    if (it.key == SelfCheck.KEY_GRANTED && it.level != SelfCheck.OK) {
                         hint.setOnClickListener {
                             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                         }
@@ -291,7 +295,7 @@ class SettingsActivity : Activity() {
         if (r != null && (r.mode == Mode.ROOT || r.mode == Mode.SHIZUKU) && !r.modeOk &&
             (r.hidden > 0 || r.snooze > 0)) {
             content.addView(text(
-                "规则仍保留在本机，但当前读不到系统渠道和总开关（权限模式失效）。",
+                Str.s(R.string.settings_038),
                 c.onSurfaceVariant, Typo.label).apply { setPadding(dp(6), dp(8), dp(6), 0) })
         }
     }
@@ -329,10 +333,10 @@ class SettingsActivity : Activity() {
 
     private fun sectionOps(cur: Mode?) {
         val box = card(c, c.surfaceContainerLow, 20, 0)
-        box.addView(actionRow("重新读取通知渠道", "当前模式：${cur?.title ?: "未选择"}") {
-            if (chansBusy) { toast("正在读取…"); return@actionRow }
+        box.addView(actionRow(Str.s(R.string.settings_039), Str.s(R.string.settings_040, cur?.title ?: Str.s(R.string.settings_020))) {
+            if (chansBusy) { toast(Str.s(R.string.settings_041)); return@actionRow }
             chansBusy = true
-            toast("正在重新读取渠道…")
+            toast(Str.s(R.string.settings_042))
             val app = applicationContext
             Thread {
                 ChanStore.invalidate()
@@ -340,18 +344,18 @@ class SettingsActivity : Activity() {
                 val err = ChanStore.suError
                 runOnUiThread {
                     chansBusy = false
-                    toast(if (err.isEmpty()) "已读取，共 ${m.size} 个应用（含分身空间）" else "读取失败：${err.take(100)}")
+                    toast(if (err.isEmpty()) Str.s(R.string.settings_043, m.size) else Str.s(R.string.settings_044, err.take(100)))
                     runSelfCheck()
                     forceRefresh()
                 }
             }.start()
         })
         box.addView(divider())
-        box.addView(actionRow("正在运行的应用", "进程 · 服务 · 内存（需要 Root 或 Shizuku）") {
+        box.addView(actionRow(Str.s(R.string.settings_045), Str.s(R.string.settings_046)) {
             startActivity(Intent(this, RunningActivity::class.java))
         })
         box.addView(divider())
-        box.addView(actionRow("导出诊断日志", "不含通知正文") { exportLog() })
+        box.addView(actionRow(Str.s(R.string.settings_047), Str.s(R.string.settings_048)) { exportLog() })
         content.addView(box, lp().apply { topMargin = dp(8) })
     }
 
@@ -364,7 +368,7 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(10))
         }
-        top.addView(text("权限模式", c.onSurfaceVariant, Typo.label, true).apply { setPadding(dp(4), 0, 0, dp(8)) })
+        top.addView(text(Str.s(R.string.settings_049), c.onSurfaceVariant, Typo.label, true).apply { setPadding(dp(4), 0, 0, dp(8)) })
         val seg = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
@@ -391,22 +395,22 @@ class SettingsActivity : Activity() {
 
         // 一行结论（失败才用红字）——状态文字来自后台自检结果，主线程不跑 su
         val st = report?.modeText ?: ""
-        val ok = cur == Mode.NORMAL || st.startsWith("可用") || st.isEmpty()
+        val ok = cur == Mode.NORMAL || report?.modeOk == true || st.isEmpty()
         val line = when (cur) {
-            Mode.NORMAL -> "普通模式：只能查看并关闭通知、按渠道延时"
-            Mode.ROOT -> if (ok) "Root 已授权，可读取通知总开关和渠道。" else st.ifEmpty { "正在检查…" }
-            Mode.SHIZUKU -> if (ok) "Shizuku 已授权，可读取通知总开关和渠道。" else st.ifEmpty { "正在检查…" }
-            null -> "还没选择权限模式"
+            Mode.NORMAL -> Str.s(R.string.settings_051)
+            Mode.ROOT -> if (ok) Str.s(R.string.settings_052) else st.ifEmpty { Str.s(R.string.settings_053) }
+            Mode.SHIZUKU -> if (ok) Str.s(R.string.settings_054) else st.ifEmpty { Str.s(R.string.settings_055) }
+            null -> Str.s(R.string.settings_056)
         }
         val tvSt = text(line, if (ok) c.onSurfaceVariant else c.error, Typo.label)
             .apply { setPadding(dp(4), dp(8), dp(4), 0) }
         if (cur == Mode.SHIZUKU && Sh.shizukuAlive() && !Sh.shizukuGranted()) {
             tvSt.setOnClickListener { Sh.requestShizukuPermission() }
-            tvSt.text = "未授权：点这里向 Shizuku 申请权限"
+            tvSt.text = Str.s(R.string.settings_057)
         }
         top.addView(tvSt)
 
-        top.addView(text(if (permHelpOpen) "收起权限说明 ▴" else "查看权限说明 ▾",
+        top.addView(text(if (permHelpOpen) Str.s(R.string.settings_058) else Str.s(R.string.settings_059),
             c.primary, Typo.caption, true).apply {
             setPadding(dp(4), dp(8), dp(4), 0)
             isClickable = true
@@ -414,15 +418,15 @@ class SettingsActivity : Activity() {
         })
         if (permHelpOpen) {
             top.addView(text(
-                "三种权限模式的差别\n" +
-                    "· 普通：只使用通知使用权，能查看并关闭通知、按渠道延时和屏蔽；读不到通知总开关和渠道全集。\n" +
-                    "· Shizuku：需安装并启动 Shizuku 并授权，可读取总开关、全部渠道、运行中应用。\n" +
-                    "· Root：同 Shizuku，走 su。\n\n" +
-                    "接收类型（Android 13+ 的通知类型过滤）\n" +
-                    "位含义：对话=1、提醒=2、静默=4、常驻=8；3 = 对话+提醒，15 = 全部。\n" +
-                    "本应用声明 15；若系统实际是 3，静默通知与常驻（前台服务）通知可能收不到。\n" +
-                    "系统策略文件是 /data/system/notification_policy.xml。\n" +
-                    "可用 Root 改其中的 types 后重启，但不同 ROM 可能有校验或被系统重新生成，修改后请回来重新自检。",
+                Str.s(R.string.settings_060) +
+                    Str.s(R.string.settings_061) +
+                    Str.s(R.string.settings_062) +
+                    Str.s(R.string.settings_063) +
+                    Str.s(R.string.settings_064) +
+                    Str.s(R.string.settings_065) +
+                    Str.s(R.string.settings_066) +
+                    Str.s(R.string.settings_067) +
+                    Str.s(R.string.settings_068),
                 c.onSurfaceVariant, Typo.label).apply {
                 setLineSpacing(0f, 1.15f)
                 setPadding(dp(4), dp(6), dp(4), 0)
@@ -438,8 +442,8 @@ class SettingsActivity : Activity() {
         }
 
         // ---- 后台常驻开关 ----
-        box.addView(switchRow("后台常驻（前台服务）",
-            "在通知栏保留一条常驻通知，避免服务被系统清理；从最近任务中移除后会自动恢复",
+        box.addView(switchRow(Str.s(R.string.settings_069),
+            Str.s(R.string.settings_070),
             Keep.alive(this)) {
             Keep.setAlive(this, !Keep.alive(this))
             if (Keep.alive(this)) KeepService.start(this) else KeepService.stop(this)
@@ -451,19 +455,19 @@ class SettingsActivity : Activity() {
         val capOn = Capture.enabled(this)
         val allow = Capture.allow(this)
         box.addView(switchRow(
-            "接管通知",
-            if (capOn) "对所有未放行的应用和渠道生效。新通知会收进本应用并写入通知记录；通知栏只显示一条汇总通知。"
-            else "关闭后，通知正常显示在通知栏，只写入通知记录。",
+            Str.s(R.string.settings_071),
+            if (capOn) Str.s(R.string.settings_072)
+            else Str.s(R.string.settings_073),
             capOn
         ) {
             Capture.setEnabled(this, !capOn)
             forceRefresh()
-            toast(if (!capOn) "已开启接管：通知栏只显示一条汇总通知" else "已关闭接管")
+            toast(if (!capOn) Str.s(R.string.settings_074) else Str.s(R.string.settings_075))
         })
         box.addView(text(
-            "开启后，新通知会收进本应用并记入通知记录；通知栏只保留一条汇总通知。已放行的应用和渠道不受影响。",
+            Str.s(R.string.settings_076),
             c.onSurfaceVariant, Typo.label).apply { setPadding(dp(18), 0, dp(18), dp(4)) })
-        box.addView(text(if (captureHelpOpen) "收起接管说明 ▴" else "接管怎么工作 ▾",
+        box.addView(text(if (captureHelpOpen) Str.s(R.string.settings_077) else Str.s(R.string.settings_078),
             c.primary, Typo.caption, true).apply {
             setPadding(dp(18), dp(6), dp(18), dp(8))
             isClickable = true
@@ -471,21 +475,21 @@ class SettingsActivity : Activity() {
         })
         if (captureHelpOpen) {
             box.addView(text(
-                "· 开启时，通知栏里已有的通知也会收进本应用（已放行的除外）\n" +
-                    "· 常驻通知（如播放器、VPN）也会收起，24 小时后自动放回；想一直显示可将该应用放行\n" +
-                    "· 进入通知记录不会自动放回；要放回请选择菜单「把收起的通知放回通知栏」\n" +
-                    "· 不操作也没关系：24 小时后系统会自动放回\n" +
-                    "· 本应用发出的通知不会被接管\n" +
-                    "· 收起只会移除通知栏里的通知；声音、振动和横幅提醒已经发生",
+                Str.s(R.string.settings_079) +
+                    Str.s(R.string.settings_080) +
+                    Str.s(R.string.settings_081) +
+                    Str.s(R.string.settings_082) +
+                    Str.s(R.string.settings_083) +
+                    Str.s(R.string.settings_084),
                 c.onSurfaceVariant, Typo.label).apply {
                 setLineSpacing(0f, 1.15f)
                 setPadding(dp(18), 0, dp(18), dp(10))
             })
         }
         box.addView(divider())
-        box.addView(actionRow("已放行的应用和渠道",
-            if (allow.isEmpty()) "尚未放行任何应用或渠道（全部接管）。在应用页关闭接管开关即可放行。"
-            else "已放行 ${allow.size} 项 · 前往应用页的「已放行」里管理") {
+        box.addView(actionRow(Str.s(R.string.settings_085),
+            if (allow.isEmpty()) Str.s(R.string.settings_086)
+            else Str.s(R.string.settings_087, allow.size)) {
             val i = Intent(this@SettingsActivity, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_FILTER, "allowed")
                 .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
@@ -497,14 +501,14 @@ class SettingsActivity : Activity() {
         // ---- 常驻通知记录开关（v2.1.0） ----
         val recOng = History.recordOngoing(this)
         box.addView(switchRow(
-            "记录常驻通知",
-            if (recOng) "记录：播放器、VPN、前台服务等常驻通知也写入通知记录（同一渠道合并为一条）"
-            else "不记录：播放器、VPN、前台服务等常驻通知不写入通知记录，仍正常显示在通知栏。",
+            Str.s(R.string.settings_088),
+            if (recOng) Str.s(R.string.settings_089)
+            else Str.s(R.string.settings_090),
             recOng
         ) {
             History.setRecordOngoing(this, !recOng)
             forceRefresh()
-            toast(if (!recOng) "以后常驻通知也会写入通知记录（同一渠道合并为一条）" else "常驻通知不再写入通知记录")
+            toast(if (!recOng) Str.s(R.string.settings_091) else Str.s(R.string.settings_092))
         })
         content.addView(box, lp().apply { topMargin = dp(8) })
     }
@@ -519,7 +523,7 @@ class SettingsActivity : Activity() {
             setOnClickListener { startActivity(Intent(this@SettingsActivity, ThemeActivity::class.java)) }
         }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(text("主题设置", c.onSurface, Typo.body, true))
+        col.addView(text(Str.s(R.string.settings_093), c.onSurface, Typo.body, true))
         col.addView(text(Theme.summary(this), c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(3), 0, 0) })
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(text("›", c.onSurfaceVariant, 18f).apply { setPadding(dp(8), 0, 0, 0) })
@@ -532,21 +536,21 @@ class SettingsActivity : Activity() {
         val box = card(c, c.surfaceContainerLow, 20, 0)
         // 检查更新（手动）
         val last = Update.lastCheckAt(this)
-        val sub = "当前版本 ${Update.currentVersion(this)}" +
-            (if (last > 0) " · 上次检查 ${Hidden.fmtTime(last)}" else " · 还没检查过")
-        box.addView(actionRow(if (updateBusy) "正在检查更新…" else "检查更新", sub) { checkUpdateNow() })
+        val sub = Str.s(R.string.settings_094, Update.currentVersion(this)) +
+            (if (last > 0) Str.s(R.string.settings_095, Hidden.fmtTime(last)) else Str.s(R.string.settings_096))
+        box.addView(actionRow(if (updateBusy) Str.s(R.string.settings_097) else Str.s(R.string.settings_098), sub) { checkUpdateNow() })
         box.addView(divider())
         // 自动检查开关
         box.addView(switchRow(
-            "自动检查更新",
-            "每天最多一次；只访问 GitHub API，不上传本机数据",
+            Str.s(R.string.settings_099),
+            Str.s(R.string.settings_100),
             Update.autoCheck(this)
         ) {
             Update.setAutoCheck(this, !Update.autoCheck(this))
             forceRefresh()
         })
         box.addView(divider())
-        box.addView(actionRow("关于", "版本、许可、源码") { startActivity(Intent(this, AboutActivity::class.java)) })
+        box.addView(actionRow(Str.s(R.string.settings_101), Str.s(R.string.settings_102)) { startActivity(Intent(this, AboutActivity::class.java)) })
         content.addView(box, lp().apply { topMargin = dp(8) })
     }
 
@@ -581,14 +585,14 @@ class SettingsActivity : Activity() {
                 updateBusy = false
                 forceRefresh()
                 when {
-                    !r.ok -> toast("检查失败：${r.err.take(80)}")
+                    !r.ok -> toast(Str.s(R.string.settings_103, r.err.take(80)))
                     r.info != null && r.hasNew -> showUpdateDialog(r.info!!, c, auto = false)
                     r.info != null && Update.compare(r.info!!.version, Update.currentVersion(this)) > 0 -> {
                         // 比当前新但是被「跳过此版本」了 → 明确告诉用户
-                        toast("最新版 ${r.info!!.tag} 已被你跳过；去下载可手动装")
+                        toast(Str.s(R.string.settings_104, r.info!!.tag))
                         showUpdateDialog(r.info!!, c, auto = false)
                     }
-                    else -> toast("已是最新版本 v${Update.currentVersion(this)}")
+                    else -> toast(Str.s(R.string.settings_105, Update.currentVersion(this)))
                 }
             }
         }.start()
@@ -599,22 +603,22 @@ class SettingsActivity : Activity() {
     private fun sectionHowto() {
         val box = card(c, c.surfaceContainerLow, 20, 16)
         box.addView(text(
-            "本应用不修改渠道开关、重要度、锁屏和铃声设置。\n" +
-                "只做三件事：关闭当前通知、按渠道延时、保存本机屏蔽规则。",
+            Str.s(R.string.settings_106) +
+                Str.s(R.string.settings_107),
             c.onSurface, Typo.caption))
         box.addView(text(
-            "1. 关闭当前通知：系统可能拒绝，例如常驻或前台服务通知。\n" +
-                "2. 延时通知：该渠道之后的新通知也会自动延时，到期自动恢复。\n" +
-                "3. 屏蔽规则：之后同渠道的通知到达时自动关闭。\n" +
-                "4. 屏蔽 / 延时规则存在本机（SharedPreferences），重启后仍在；在「回收站 → 屏蔽规则 / 延时规则」里查看、恢复和导出备份。\n" +
-                "5. 修改渠道设置请到系统「应用通知设置」。",
+            Str.s(R.string.settings_108) +
+                Str.s(R.string.settings_109) +
+                Str.s(R.string.settings_110) +
+                Str.s(R.string.settings_111) +
+                Str.s(R.string.settings_112),
             c.onSurfaceVariant, Typo.label).apply {
             setLineSpacing(0f, 1.2f)
             setPadding(0, dp(8), 0, 0)
         })
         box.addView(text(
-            "已经关闭的历史通知通常无法找回；屏蔽规则可以取消，但不会重新显示旧通知。\n" +
-                "Root 失效后规则仍可能保留，但读不到系统渠道和总开关。",
+            Str.s(R.string.settings_113) +
+                Str.s(R.string.settings_114),
             Tags.AMBER, Typo.label).apply { setPadding(0, dp(10), 0, 0) })
         content.addView(box, lp().apply { topMargin = dp(8) })
     }
@@ -649,7 +653,7 @@ class SettingsActivity : Activity() {
     private fun select(m: Mode) {
         if (modeBusy) return
         modeBusy = true
-        toast("正在切换权限模式…")
+        toast(Str.s(R.string.settings_115))
         val app = applicationContext
         Thread {
             val err = Sh.trySetMode(app, m)   // 会跑 su / 查 Shizuku，不能放主线程
@@ -665,9 +669,9 @@ class SettingsActivity : Activity() {
 
     /** 导出日志：后台线程拼文本 + 写文件，完成后弹对话框（分享 / 复制路径） */
     private fun exportLog() {
-        if (exportBusy) { toast("正在整理日志…"); return }
+        if (exportBusy) { toast(Str.s(R.string.settings_116)); return }
         exportBusy = true
-        toast("正在整理日志…")
+        toast(Str.s(R.string.settings_117))
         val app = applicationContext
         Thread {
             var file: java.io.File? = null
@@ -685,7 +689,7 @@ class SettingsActivity : Activity() {
             }
             runOnUiThread {
                 exportBusy = false
-                if (file == null) { toast("导出失败：${err?.take(120) ?: "未知错误"}"); return@runOnUiThread }
+                if (file == null) { toast(Str.s(R.string.settings_118, err?.take(120) ?: Str.s(R.string.misc_003))); return@runOnUiThread }
                 showExportDialog(file, len)
             }
         }.start()
@@ -698,22 +702,22 @@ class SettingsActivity : Activity() {
             setPadding(dp(24), dp(24), dp(24), dp(12))
             background = glassBg(c, 28)
         }
-        box.addView(text("日志已导出", c.onSurface, Typo.title, true))
+        box.addView(text(Str.s(R.string.settings_119), c.onSurface, Typo.title, true))
         val kb = (bytes + 1023) / 1024
         box.addView(text(
-            "文件：${f.absolutePath}\n大小：$kb KB（$bytes 字节）\n\n" +
-                "包含：设备与系统版本、应用版本、权限模式、状态自检、屏蔽 / 延时规则摘要、设置、" +
-                "listener.log、diag.log、logcat 片段。\n不含通知标题和正文。",
+            Str.s(R.string.settings_120, f.absolutePath, kb, bytes) +
+                Str.s(R.string.settings_121) +
+                Str.s(R.string.settings_122),
             c.onSurfaceVariant, Typo.caption).apply { setLineSpacing(0f, 1.2f); setPadding(0, dp(12), 0, 0) })
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
-        row.addView(button("复制路径", Btn.TEXT, c) {
+        row.addView(button(Str.s(R.string.settings_123), Btn.TEXT, c) {
             try {
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("log path", f.absolutePath))
-                toast("路径已复制")
-            } catch (t: Throwable) { toast("复制失败：$t") }
+                toast(Str.s(R.string.settings_124))
+            } catch (t: Throwable) { toast(Str.s(R.string.settings_125, t)) }
         })
-        row.addView(button("分享", Btn.FILLED, c) {
+        row.addView(button(Str.s(R.string.settings_126), Btn.FILLED, c) {
             d.dismiss()
             shareLog(f)
         })
@@ -728,14 +732,14 @@ class SettingsActivity : Activity() {
             val i = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "通知管理日志 ${f.name}")
-                putExtra(Intent.EXTRA_TEXT, "通知管理（NotifMgr）导出的诊断日志，不含通知正文。")
+                putExtra(Intent.EXTRA_SUBJECT, Str.s(R.string.settings_127, f.name))
+                putExtra(Intent.EXTRA_TEXT, Str.s(R.string.settings_128))
                 clipData = ClipData.newUri(contentResolver, "log", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(i, "分享日志"))
+            startActivity(Intent.createChooser(i, Str.s(R.string.settings_129)))
         } catch (t: Throwable) {
-            toast("分享失败：${t.message ?: t.toString()}")
+            toast(Str.s(R.string.settings_130, t.message ?: t.toString()))
         }
     }
 

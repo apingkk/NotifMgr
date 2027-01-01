@@ -65,7 +65,7 @@ class ChannelsActivity : Activity() {
         root.addView(topBar(c, label, onBack = { finish() },
             actions = listOf(
                 // 该应用的进程 / 服务（RunningActivity 是二级页，入口在这里和设置 → 常用操作）
-                "运行" to {
+                Str.s(R.string.channels_001) to {
                     startActivity(Intent(this, RunningActivity::class.java)
                         .putExtra(RunningActivity.EXTRA_PKG, pkg))
                 },
@@ -167,7 +167,7 @@ class ChannelsActivity : Activity() {
         head.addView(appIcon(pm, pkg, 44))
         val hcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         hcol.addView(text(label, c.onSurface, 19f, true))
-        hcol.addView(text(if (ver.isEmpty()) pkg else "版本 $ver", c.onSurfaceVariant, Typo.caption)
+        hcol.addView(text(if (ver.isEmpty()) pkg else Str.s(R.string.channels_002, ver), c.onSurfaceVariant, Typo.caption)
             .apply { setPadding(0, dp(1), 0, 0) })
         head.addView(hcol, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
         head.addView(text("ⓘ", c.onSurfaceVariant, 21f).apply {
@@ -181,23 +181,23 @@ class ChannelsActivity : Activity() {
         // 允许通知 卡片（点整块去系统设置）
         val allowCard = card(c, c.surfaceContainerHigh, 20, 16, onClick = { openAppNotificationSettings() })
         val ar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        ar.addView(text("允许通知", if (allow == false) c.onSurfaceVariant else c.onSurface, Typo.bodyLarge, true),
+        ar.addView(text(Str.s(R.string.channels_003), if (allow == false) c.onSurfaceVariant else c.onSurface, Typo.bodyLarge, true),
             lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         ar.addView(m3Switch(allow != false, c))
         allowCard.addView(ar)
         content.addView(allowCard, lp().apply { topMargin = dp(14) })
 
         val hint = when (allow) {
-            null -> "未读取到通知总开关（需要 Root）。点上面卡片可在系统设置里查看。"
-            false -> "这个应用的通知总开关是关的。"
-            else -> "总开关状态来自 Root 读取；改开关请到系统设置。"
+            null -> Str.s(R.string.channels_004)
+            false -> Str.s(R.string.channels_005)
+            else -> Str.s(R.string.channels_006)
         }
         content.addView(text(hint, c.onSurfaceVariant, Typo.caption).apply { setPadding(dp(4), dp(8), dp(4), 0) })
 
         // 渠道级放行（不接管 = 白名单 包名|渠道ID）：已放行的渠道列出来，可取消
         if (chanAllow.isNotEmpty()) {
             val ac = card(c, c.surfaceContainerLow, 20, 0)
-            ac.addView(text("已放行 ${chanAllow.size} 个渠道（不接管）", c.onSurfaceVariant, Typo.label, true)
+            ac.addView(text(Str.s(R.string.channels_007, chanAllow.size), c.onSurfaceVariant, Typo.label, true)
                 .apply { setPadding(dp(18), dp(12), dp(18), dp(4)) })
             chanAllow.forEachIndexed { i, key ->
                 val chId = RuleKey.split(key)?.second ?: return@forEachIndexed
@@ -216,7 +216,7 @@ class ChannelsActivity : Activity() {
                 c1.addView(text(chName, c.onSurface, Typo.bodySmall, true))
                 c1.addView(text(chId, c.onSurfaceVariant, Typo.micro).apply { setPadding(0, dp(2), 0, 0) })
                 r.addView(c1, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                r.addView(text("取消放行", c.error, Typo.label, true).apply {
+                r.addView(text(Str.s(R.string.channels_008), c.error, Typo.label, true).apply {
                     setPadding(dp(10), dp(6), dp(10), dp(6))
                     isClickable = true
                     background = RippleDrawable(ColorStateList.valueOf(tint(c.error, 0.12f)),
@@ -224,7 +224,7 @@ class ChannelsActivity : Activity() {
                     setOnClickListener {
                         Capture.removeAllow(this@ChannelsActivity, key)
                         Diag.d(this@ChannelsActivity, "allow - $key")
-                        toast("已取消放行此渠道：$chName")
+                        toast(Str.s(R.string.channels_009, chName))
                         forceRefresh()
                     }
                 })
@@ -233,11 +233,11 @@ class ChannelsActivity : Activity() {
             content.addView(ac, lp().apply { topMargin = dp(12) })
         }
 
-        content.addView(text("通知渠道", c.onSurfaceVariant, Typo.bodySmall, true).apply { setPadding(dp(4), dp(22), 0, dp(8)) })
+        content.addView(text(Str.s(R.string.channels_010), c.onSurfaceVariant, Typo.bodySmall, true).apply { setPadding(dp(4), dp(22), 0, dp(8)) })
 
         val noCh = items.filter { it.channel.isNullOrEmpty() }
         if (chs.isEmpty() && noCh.isEmpty()) {
-            content.addView(text("没有可显示的渠道。\n（没有 Root 时只能显示已经收到过通知的渠道）", c.onSurfaceVariant, Typo.bodySmall))
+            content.addView(text(Str.s(R.string.channels_011), c.onSurfaceVariant, Typo.bodySmall))
             return
         }
 
@@ -246,11 +246,11 @@ class ChannelsActivity : Activity() {
             content.addView(channelCard(ch, notifs, hiddenSet, isChannel = true), lp().apply { bottomMargin = dp(10) })
         }
         if (noCh.isNotEmpty()) {
-            val ch = Chan(id = "", name = "无渠道通知", imp = noCh[0].imp)
+            val ch = Chan(id = "", name = Str.s(R.string.channels_012), imp = noCh[0].imp)
             content.addView(channelCard(ch, noCh, hiddenSet, isChannel = false), lp().apply { bottomMargin = dp(10) })
         }
 
-        content.addView(text("点按渠道查看当前通知；长按可打开系统设置、放行、屏蔽或延时。",
+        content.addView(text(Str.s(R.string.channels_013),
             c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(6), dp(4), 0) })
     }
 
@@ -273,21 +273,21 @@ class ChannelsActivity : Activity() {
             head.isLongClickable = true
         }
         val dim = ch.deleted || ch.imp == 0
-        val name = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id.ifEmpty { "无渠道通知" }
+        val name = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id.ifEmpty { Str.s(R.string.channels_014) }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(text(name, if (dim) c.onSurfaceVariant else c.onSurface, 17f, true))
         col.addView(text(descOf(ch.imp, ch.deleted), c.onSurfaceVariant, Typo.caption).apply { setPadding(0, dp(3), dp(0), 0) })
         head.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         if (notifs.isNotEmpty()) {
-            head.addView(tag("${notifs.size} 条", c.primary, c.isDark),
+            head.addView(tag(Str.s(R.string.channels_015, notifs.size), c.primary, c.isDark),
                 lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
         }
         if (isChannel && snoozeNow.containsKey(RuleKey.of(pkg, ch.id, userId))) {
-            head.addView(tag("已延时", Tags.BLUE, c.isDark),
+            head.addView(tag(Str.s(R.string.channels_016), Tags.BLUE, c.isDark),
                 lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
         }
-        if (hidden) head.addView(tag("已屏蔽", Tags.GRAY, c.isDark),
+        if (hidden) head.addView(tag(Str.s(R.string.channels_017), Tags.GRAY, c.isDark),
             lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(2) })
         head.addView(text(if (isOpen) "⌄" else "›", c.onSurfaceVariant, 18f).apply { setPadding(dp(8), 0, dp(4), 0) })
         cd.addView(head)
@@ -310,10 +310,10 @@ class ChannelsActivity : Activity() {
                     setOnClickListener { notifActions(n, c) { forceRefresh() } }
                 }
                 val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                r.addView(text(if (n.title.isEmpty()) "(无标题)" else n.title, c.onSurface, Typo.body, true),
+                r.addView(text(if (n.title.isEmpty()) Str.s(R.string.channels_018) else n.title, c.onSurface, Typo.body, true),
                     lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 if (n.ongoing) {
-                    r.addView(tag("常驻", Tags.GRAY, c.isDark),
+                    r.addView(tag(Str.s(R.string.channels_019), Tags.GRAY, c.isDark),
                         lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                             .apply { marginEnd = dp(6) })
                 }
@@ -335,7 +335,7 @@ class ChannelsActivity : Activity() {
             return
         }
         if (notifs.isEmpty()) {
-            toast("这个渠道下当前没有通知")
+            toast(Str.s(R.string.channels_020))
             return
         }
         expanded.add(key)
@@ -344,18 +344,18 @@ class ChannelsActivity : Activity() {
 
     /** 和系统「渠道」副标题一致：横幅, 锁屏, 铃声 / 锁屏, 铃声 / 静默通知 */
     private fun descOf(imp: Int, deleted: Boolean): String = when {
-        deleted || imp == 0 -> "已关闭"
-        imp >= 4 -> "横幅, 锁屏, 铃声"
-        imp == 3 -> "锁屏, 铃声"
-        else -> "静默通知"
+        deleted || imp == 0 -> Str.s(R.string.channels_021)
+        imp >= 4 -> Str.s(R.string.channels_022)
+        imp == 3 -> Str.s(R.string.channels_023)
+        else -> Str.s(R.string.channels_024)
     }
 
     private fun openAppNotificationSettings() {
-        if (userId != 0) { toast("分身的通知设置没有可直达的系统页面，请到系统设置里查看"); return }
+        if (userId != 0) { toast(Str.s(R.string.channels_025)); return }
         try {
             startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, pkg))
-        } catch (t: Throwable) { toast("打不开设置: $t") }
+        } catch (t: Throwable) { toast(Str.s(R.string.channels_026, t)) }
     }
 
     /**
@@ -371,44 +371,44 @@ class ChannelsActivity : Activity() {
         val name = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id
 
         val opts = ArrayList<String>()
-        opts += "打开系统渠道设置"
-        opts += if (allowed) "取消放行此渠道" else "放行此渠道（不接管）"
-        opts += if (hiddenNow) "取消屏蔽此渠道" else "屏蔽此渠道"
-        opts += "延时 1 小时"
-        opts += "延时 1 天"
-        opts += "延时 30 天"
-        opts += "永久延时"
-        if (snooze != null) opts += "取消延时"
+        opts += Str.s(R.string.channels_027)
+        opts += if (allowed) Str.s(R.string.channels_028) else Str.s(R.string.channels_029)
+        opts += if (hiddenNow) Str.s(R.string.channels_030) else Str.s(R.string.channels_031)
+        opts += Str.s(R.string.channels_032)
+        opts += Str.s(R.string.channels_033)
+        opts += Str.s(R.string.channels_034)
+        opts += Str.s(R.string.channels_035)
+        if (snooze != null) opts += Str.s(R.string.channels_036)
         val snIdx = if (snooze != null) opts.size - 1 else -1
 
         val state = ArrayList<String>()
-        if (allowed) state += "已放行（不接管）" else if (pkgAllowed) state += "整个应用已放行"
-        if (hiddenNow) state += "已屏蔽（自动关闭）"
-        if (snooze != null) state += "延时中，到 ${Hidden.fmtTime(snooze.until)} 恢复"
+        if (allowed) state += Str.s(R.string.channels_037) else if (pkgAllowed) state += Str.s(R.string.channels_038)
+        if (hiddenNow) state += Str.s(R.string.channels_039)
+        if (snooze != null) state += Str.s(R.string.channels_040, Hidden.fmtTime(snooze.until))
         val desc = if (state.isEmpty())
-            "放行 = 不接管、照常留在通知栏；屏蔽 = 该渠道之后的通知自动关闭；延时 = 该渠道延时，到期自动恢复"
-        else "当前：" + state.joinToString(" · ")
+            Str.s(R.string.channels_041)
+        else Str.s(R.string.channels_042) + state.joinToString(" · ")
 
         optionsDialog(name, opts, c, desc) { which ->
             when (which) {
                 0 -> if (userId == 0) openChannelSetting(ch.id)
-                     else toast("分身的渠道没有可跳转的系统页面，请到系统设置里查看")
+                     else toast(Str.s(R.string.channels_043))
                 1 -> toggleChannelAllow(ch)
                 2 -> {
                     if (hiddenNow) {
                         Hidden.remove(this, pkg, ch.id, userId)
                         Diag.d(this, "act unhide ${Hidden.keyOf(pkg, ch.id, userId)}")
-                        toast("已取消屏蔽：之后的这类通知会重新显示")
+                        toast(Str.s(R.string.channels_044))
                         forceRefresh()
                     } else askHideChannel(ch)
                 }
-                3 -> doSnoozeChannel(ch, MS_1H, "1 小时")
-                4 -> doSnoozeChannel(ch, MS_1D, "1 天")
-                5 -> doSnoozeChannel(ch, MS_30D, "30 天")
-                6 -> doSnoozeChannel(ch, PERMANENT_MS, "永久（手动取消）")
+                3 -> doSnoozeChannel(ch, MS_1H, Str.s(R.string.channels_045))
+                4 -> doSnoozeChannel(ch, MS_1D, Str.s(R.string.channels_046))
+                5 -> doSnoozeChannel(ch, MS_30D, Str.s(R.string.channels_047))
+                6 -> doSnoozeChannel(ch, PERMANENT_MS, Str.s(R.string.channels_048))
                 snIdx -> {
                     val back = cancelSnoozeTypeNow(this, pkg, ch.id, userId)
-                    toast("已取消这个渠道的延时" + if (back > 0) "，$back 条通知已放回" else "（没有正在延时的通知）")
+                    toast(Str.s(R.string.channels_049) + if (back > 0) Str.s(R.string.channels_050, back) else Str.s(R.string.channels_051))
                     forceRefresh()
                 }
             }
@@ -422,30 +422,30 @@ class ChannelsActivity : Activity() {
         val cnt = History.all(this).count { it.pkg == pkg && it.channel == ch.id && it.userId == userId }
         val doHide = {
             val moved = hideTypeNow(this, pkg, ch.id, userId, chName, ch.imp)
-            toast("已屏蔽「$chName」" + if (moved > 0) " · $moved 条记录移入回收站" else "")
+            toast(Str.s(R.string.channels_052, chName) + if (moved > 0) Str.s(R.string.channels_053, moved) else "")
             forceRefresh()
         }
         if (risky) {
-            confirmDialog("屏蔽系统渠道的通知？",
-                "目标：$pkg / ${ch.id}\n\n" +
-                    "这是系统包或安全相关渠道，屏蔽可能影响安全提示、调试状态或系统功能。\n" +
-                    "只做两件事：关闭当前同渠道通知 + 以后该渠道到达时自动关闭；不改系统渠道设置。\n" +
-                    "规则可在「回收站 → 屏蔽规则」里取消；已经关闭的通知无法找回。",
-                "仍要屏蔽", c) { doHide() }
+            confirmDialog(Str.s(R.string.channels_054),
+                Str.s(R.string.channels_055, pkg, ch.id) +
+                    Str.s(R.string.channels_056) +
+                    Str.s(R.string.channels_057) +
+                    Str.s(R.string.channels_058),
+                Str.s(R.string.channels_059), c) { doHide() }
         } else if (cnt > 0) {
-            confirmDialog("屏蔽这个渠道？",
-                "渠道：$chName（${ch.id}）\n\n" +
-                    "· 以后这个渠道的通知到达时自动关闭，不再写入通知记录\n" +
-                    "· 当前这个渠道的 $cnt 条记录移入回收站（可恢复）\n" +
-                    "· 不改系统的通知渠道设置；规则可在「回收站 → 屏蔽规则」里取消",
-                "屏蔽", c) { doHide() }
+            confirmDialog(Str.s(R.string.channels_060),
+                Str.s(R.string.channels_061, chName, ch.id) +
+                    Str.s(R.string.channels_062) +
+                    Str.s(R.string.channels_063, cnt) +
+                    Str.s(R.string.channels_064),
+                Str.s(R.string.channels_065), c) { doHide() }
         } else doHide()
     }
 
     private fun doSnoozeChannel(ch: Chan, ms: Long, label: String) {
         val chName = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id
         val n = snoozeTypeNow(this, pkg, ch.id, chName, ms, userId)
-        toast("已延时「$chName」：$label" + if (n > 0) "（$n 条）" else "")
+        toast(Str.s(R.string.channels_066, chName, label) + if (n > 0) Str.s(R.string.channels_067, n) else "")
         forceRefresh()
     }
 
@@ -455,12 +455,12 @@ class ChannelsActivity : Activity() {
         if (allowAll.contains(key)) {
             Capture.removeAllow(this, key)
             Diag.d(this, "allow - $key")
-            toast("已取消放行此渠道：$name")
+            toast(Str.s(R.string.channels_068, name))
         } else {
             Capture.addAllow(this, key)
             val n = Capture.releaseHeldNow(this, pkg, userId, ch.id)
             Diag.d(this, "allow + $key released=$n")
-            toast(if (n > 0) "已放行此渠道：$name，并放回了 $n 条已收起的通知" else "已放行此渠道：$name（不接管）")
+            toast(if (n > 0) Str.s(R.string.channels_069, name, n) else Str.s(R.string.channels_070, name))
         }
         forceRefresh()
     }
@@ -471,7 +471,7 @@ class ChannelsActivity : Activity() {
             startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
                 .putExtra(Settings.EXTRA_CHANNEL_ID, id))
-        } catch (t: Throwable) { toast("打不开: $t") }
+        } catch (t: Throwable) { toast(Str.s(R.string.channels_071, t)) }
     }
 
     private fun toast(s: String) {

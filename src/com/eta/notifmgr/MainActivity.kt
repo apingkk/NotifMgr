@@ -129,10 +129,10 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(p, dp(14), dp(8), dp(2))
             }
-            head.addView(text("应用", c.onSurface, Typo.display, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            head.addView(text(Str.s(R.string.main_001), c.onSurface, Typo.display, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             // 权限方式在 设置 → 权限方式 里改；刷新用下拉刷新
-            val menuBtn = roundIconBtn(c, R.drawable.ic_menu_hamburger, "菜单") { v -> showMenu(v) }
-            attachIconTip(menuBtn, "菜单", c)
+            val menuBtn = roundIconBtn(c, R.drawable.ic_menu_hamburger, Str.s(R.string.main_002)) { v -> showMenu(v) }
+            attachIconTip(menuBtn, Str.s(R.string.main_003), c)
             head.addView(menuBtn)
             header.addView(head, lp())
 
@@ -144,9 +144,9 @@ class MainActivity : Activity() {
                         val m = Sh.mode(this@MainActivity)
                         if (m == Mode.ROOT || m == Mode.SHIZUKU) {
                             Foreground.rebind(this@MainActivity, force = true)
-                            toast("正在重新连接通知监听服务…")
+                            toast(Str.s(R.string.main_004))
                         } else {
-                            toast("普通模式无法自动重连，请到系统「通知使用权」里把本应用关一次再开")
+                            toast(Str.s(R.string.main_005))
                             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                         }
                     } else {
@@ -160,7 +160,7 @@ class MainActivity : Activity() {
             header.addView(tvStatus, lp())
 
             // 搜索框（按应用名 / 包名过滤）
-            search = m3Input("搜索应用 / 包名", c).apply {
+            search = m3Input(Str.s(R.string.main_006), c).apply {
                 addTextChangedListener(object : android.text.TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
                     override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
@@ -235,7 +235,7 @@ class MainActivity : Activity() {
 
     private fun buildFilter() {
         filterRow.removeAllViews()
-        val scopes = listOf("全部", "用户", "系统", "已放行")
+        val scopes = listOf(Str.s(R.string.main_007), Str.s(R.string.main_008), Str.s(R.string.main_009), Str.s(R.string.main_010))
         scopes.forEachIndexed { i, label ->
             filterRow.addView(chip(label, scope == i) {
                 scope = i
@@ -297,7 +297,7 @@ class MainActivity : Activity() {
                                 .map { it.trim().removePrefix("package:") }.filter { it.isNotEmpty() }
                                 .forEach { pk ->
                                     val lb = LABELS[pk] ?: AppMeta.label(pm, pk).also { LABELS[pk] = it }
-                                    outClone.add(AppBasic(pk, (lb.ifEmpty { pk }) + " · 分身" + if (uid != 128) " ($uid)" else "", false, uid))
+                                    outClone.add(AppBasic(pk, (lb.ifEmpty { pk }) + Str.s(R.string.main_011) + if (uid != 128) " ($uid)" else "", false, uid))
                                 }
                         }
                 }
@@ -361,12 +361,12 @@ class MainActivity : Activity() {
         if (g && !conn) {
             // 监听器掉线（进程被杀 / 系统解绑）时，每秒 tick 里节流地尝试重连
             Foreground.rebind(this, force = false)
-            tvStatus.text = if (Foreground.isRebinding()) "通知监听服务未连接 · 正在重新连接…"
-                else "通知监听服务未连接 · 点此重连（长按打开系统设置）"
+            tvStatus.text = if (Foreground.isRebinding()) Str.s(R.string.main_012)
+                else Str.s(R.string.main_013)
         } else {
             tvStatus.text = when {
-                !g -> "未开启通知使用权 · 点此开启"
-                else -> "通知监听服务已连接 · 点按应用查看通知渠道和当前通知"
+                !g -> Str.s(R.string.main_014)
+                else -> Str.s(R.string.main_015)
             }
         }
         tvStatus.setTextColor(if (g && conn) c.onSurfaceVariant else c.error)
@@ -444,7 +444,7 @@ class MainActivity : Activity() {
         rendered = 0
 
         if (cloneRows.isNotEmpty()) {
-            listBox.addView(text("分身应用（${cloneRows.size}）· 只在分身空间里，和主空间分开放行",
+            listBox.addView(text(Str.s(R.string.main_016, cloneRows.size),
                 c.onSurfaceVariant, Typo.label, true).apply { setPadding(dp(4), dp(2), dp(4), dp(8)) })
             cloneRows.forEach { r -> listBox.addView(appRow(r), lp().apply { bottomMargin = dp(8) }) }
             listBox.addView(View(this).apply {
@@ -459,9 +459,9 @@ class MainActivity : Activity() {
             if (cloneRows.isEmpty()) {
                 listBox.addView(text(
                     when {
-                        !appsLoaded -> "正在读取应用列表…"
-                        scope == 3 -> "还没有放行的应用。\n在应用卡片右侧把「接管」关掉，就是放行（通知照常留在通知栏）。"
-                        else -> "没有匹配的应用。\n换个关键词，或切到「全部」。"
+                        !appsLoaded -> Str.s(R.string.main_017)
+                        scope == 3 -> Str.s(R.string.main_018)
+                        else -> Str.s(R.string.main_019)
                     },
                     c.onSurfaceVariant, Typo.bodySmall).apply { setPadding(0, dp(8), 0, 0) })
             }
@@ -490,7 +490,7 @@ class MainActivity : Activity() {
         rendered = end
         if (rendered < curRows.size) {
             f?.visibility = View.VISIBLE
-            f?.text = "上滑加载更多（已显示 $rendered / ${curRows.size}）"
+            f?.text = Str.s(R.string.main_020, rendered, curRows.size)
         } else {
             f?.visibility = View.GONE
         }
@@ -529,20 +529,20 @@ class MainActivity : Activity() {
         // 标签行（自动换行）：计数标签（>0 才显示）在前，类型 / 状态标签在后
         val chips = FlowLayout(this, dp(6), dp(6)).apply { setPadding(0, dp(7), 0, 0) }
         fun add(label: String, base: Int) { chips.addView(tag(label, base, c.isDark)) }
-        if (list.isNotEmpty()) add("通知 ${list.size}", c.primary)
-        if (chCount > 0) add("渠道 $chCount", Tags.GRAY)
-        if (r.hiddenCount > 0) add("屏蔽 ${r.hiddenCount}", c.error)
-        if (r.snoozeCount > 0) add("延时 ${r.snoozeCount}", Tags.AMBER)
+        if (list.isNotEmpty()) add(Str.s(R.string.main_021, list.size), c.primary)
+        if (chCount > 0) add(Str.s(R.string.main_022, chCount), Tags.GRAY)
+        if (r.hiddenCount > 0) add(Str.s(R.string.main_023, r.hiddenCount), c.error)
+        if (r.snoozeCount > 0) add(Str.s(R.string.main_024, r.snoozeCount), Tags.AMBER)
 
         val byType = list.groupingBy { ListenerService.typeName(it.entries.firstOrNull()?.imp ?: 0) }.eachCount()
-        listOf("横幅" to Tags.GREEN, "响铃" to Tags.BLUE, "静默" to Tags.PURPLE, "其他" to Tags.GRAY).forEach { (n, color) ->
+        listOf(Str.s(R.string.main_025) to Tags.GREEN, Str.s(R.string.main_026) to Tags.BLUE, Str.s(R.string.main_027) to Tags.PURPLE, Str.s(R.string.main_028) to Tags.GRAY).forEach { (n, color) ->
             val k = byType[n] ?: 0
             if (k > 0) add(n, color)
         }
         val allowOn = allowSet.contains(Capture.appKey(pkg, r.userId))
-        if (allowOn) add("已放行", Tags.BLUE)
-        if (info?.first == false) add("总开关已关", Tags.GRAY)
-        if (r.system) add("系统", Tags.GRAY)
+        if (allowOn) add(Str.s(R.string.main_029), Tags.BLUE)
+        if (info?.first == false) add(Str.s(R.string.main_030), Tags.GRAY)
+        if (r.system) add(Str.s(R.string.main_031), Tags.GRAY)
         if (chips.childCount > 0) col.addView(chips)
 
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(14) })
@@ -551,7 +551,7 @@ class MainActivity : Activity() {
         val sw = FrameLayout(this).apply {
             setPadding(dp(6), dp(6), dp(2), dp(6))
             isClickable = true
-            contentDescription = if (allowOn) "已放行 ${r.label}" else "接管中 ${r.label}"
+            contentDescription = if (allowOn) Str.s(R.string.main_032, r.label) else Str.s(R.string.main_033, r.label)
             background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
             setOnClickListener { toggleAllow(r) }
         }
@@ -566,10 +566,10 @@ class MainActivity : Activity() {
     /** TalkBack 整行朗读文案：应用名 + 关键计数（别把一串标签逐字念出来） */
     private fun rowDesc(r: Row, notes: Int, chCount: Int): String = buildString {
         append(r.label)
-        if (notes > 0) append("，通知 $notes")
-        if (chCount > 0) append("，渠道 $chCount")
-        if (r.hiddenCount > 0) append("，屏蔽 ${r.hiddenCount}")
-        if (r.snoozeCount > 0) append("，延时 ${r.snoozeCount}")
+        if (notes > 0) append(Str.s(R.string.main_034, notes))
+        if (chCount > 0) append(Str.s(R.string.main_035, chCount))
+        if (r.hiddenCount > 0) append(Str.s(R.string.main_036, r.hiddenCount))
+        if (r.snoozeCount > 0) append(Str.s(R.string.main_037, r.snoozeCount))
     }
 
     /** 卡片右侧开关：关 = 放行（写白名单并立刻放回已收纳的通知），开 = 重新接管 */
@@ -578,12 +578,12 @@ class MainActivity : Activity() {
         val tag = r.pkg + if (r.userId != 0) "|u${r.userId}" else ""
         if (allowSet.contains(key)) {
             Capture.removeAllow(this, key)
-            toast("已取消放行：${r.label}（重新接管）")
+            toast(Str.s(R.string.main_038, r.label))
             Diag.d(this, "allow - $tag")
         } else {
             Capture.addAllow(this, key)
             val n = Capture.releaseHeldNow(this, r.pkg, r.userId)
-            toast(if (n > 0) "已放行：${r.label}，并放回了 $n 条已收起的通知" else "已放行：${r.label}（不接管）")
+            toast(if (n > 0) Str.s(R.string.main_039, r.label, n) else Str.s(R.string.main_040, r.label))
             Diag.d(this, "allow + $tag released=$n")
         }
         forceRefresh()

@@ -95,14 +95,14 @@ class NotiSheetActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), 0, dp(12), dp(6))
         }
-        head.addView(text("最近通知", c.onSurface, 17f, true))
-        head.addView(text("  ·  $total 条", c.onSurfaceVariant, Typo.label),
+        head.addView(text(Str.s(R.string.sheet_001), c.onSurface, 17f, true))
+        head.addView(text(Str.s(R.string.sheet_002, total), c.onSurfaceVariant, Typo.label),
             lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // 右上角：清空通知栏和全部记录
-        val clearBtn = roundIconBtn(c, R.drawable.ic_menu_clear, "清空通知栏和全部记录") { askClearAll() }
-        attachIconTip(clearBtn, "清空通知栏和全部记录", c)
+        val clearBtn = roundIconBtn(c, R.drawable.ic_menu_clear, Str.s(R.string.sheet_003)) { askClearAll() }
+        attachIconTip(clearBtn, Str.s(R.string.sheet_004), c)
         head.addView(clearBtn, LinearLayout.LayoutParams(dp(40), dp(40)))
-        head.addView(text("查看全部 ›", c.primary, Typo.caption, true).apply {
+        head.addView(text(Str.s(R.string.sheet_005), c.primary, Typo.caption, true).apply {
             setPadding(dp(10), dp(6), dp(8), dp(6))
             isClickable = true
             setOnClickListener {
@@ -127,7 +127,7 @@ class NotiSheetActivity : Activity() {
         val now = System.currentTimeMillis()
         val show = list.take(MAX)
         if (show.isEmpty()) {
-            cards.addView(text("还没有收到通知。\n收到过的通知会出现在这里。", c.onSurfaceVariant, Typo.caption)
+            cards.addView(text(Str.s(R.string.sheet_006), c.onSurfaceVariant, Typo.caption)
                 .apply { setPadding(dp(12), dp(10), dp(12), dp(14)) })
         } else {
             show.forEach { g ->
@@ -168,21 +168,21 @@ class NotiSheetActivity : Activity() {
     private fun askClearAll() {
         val n = History.all(this).sumOf { it.count }
         val shadeN = ListenerService.items().size
-        if (n == 0 && shadeN == 0) { toast("没有可清空的通知"); return }
-        confirmDialog("清空通知栏和全部记录？",
-            "会把 $n 条通知记录移入回收站，并清空通知栏里当前的 $shadeN 条。\n" +
-                "· 普通通知直接关闭；常驻通知会收起，24 小时后自动放回。\n" +
-                "· 屏蔽规则、延时规则和放行设置不受影响。\n" +
-                "· 移入回收站的记录可在回收站恢复（保留 ${History.trashDays(this)} 天）。",
-            "清空", c) {
+        if (n == 0 && shadeN == 0) { toast(Str.s(R.string.sheet_007)); return }
+        confirmDialog(Str.s(R.string.sheet_008),
+            Str.s(R.string.sheet_009, n, shadeN) +
+                Str.s(R.string.sheet_010) +
+                Str.s(R.string.sheet_011) +
+                Str.s(R.string.sheet_012, History.trashDays(this)),
+            Str.s(R.string.sheet_013), c) {
             val (moved, cancelled, held) = clearAllNow(this)
             try { Capture.update(this) } catch (_: Throwable) { }
             val tail = when {
-                held > 0 -> "，通知栏关闭 $cancelled 条、收起 $held 条常驻"
-                cancelled > 0 -> "，通知栏关闭 $cancelled 条"
+                held > 0 -> Str.s(R.string.sheet_014, cancelled, held)
+                cancelled > 0 -> Str.s(R.string.sheet_015, cancelled)
                 else -> ""
             }
-            toast("已把 $moved 条移入回收站$tail")
+            toast(Str.s(R.string.sheet_016, moved, tail))
             if (History.all(this).isEmpty() && ListenerService.items().isEmpty()) finish()
             else build(animateIn = false)
         }
@@ -191,15 +191,15 @@ class NotiSheetActivity : Activity() {
     /** 单条左滑删除：记录进回收站 + 把系统里那条也撤掉（避免 24h 后自己弹回来） */
     private fun deleteOne(g: HistGroup) {
         val app = AppMeta.labelFor(packageManager, g.pkg, g.userId)
-        val title = g.title.ifEmpty { g.latestText }.ifEmpty { "（无标题）" }
+        val title = g.title.ifEmpty { g.latestText }.ifEmpty { Str.s(R.string.sheet_017) }
         if (History.remove(this, g.key())) {
             if (g.fkey.isNotEmpty()) {
                 try { ListenerService.cancelKey(g.fkey) } catch (_: Throwable) { }
             }
             try { Capture.update(this) } catch (_: Throwable) { }
-            toast("已移除「$title」· 可在回收站找回")
+            toast(Str.s(R.string.sheet_018, title))
             build(animateIn = false)
-        } else toast("这条已经不在列表里了")
+        } else toast(Str.s(R.string.sheet_019))
     }
 
     /** 把卡片包成可左滑的：底下露出一个「删除」按钮（和消息页同一套手势） */
@@ -211,7 +211,7 @@ class NotiSheetActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = FrameLayout.LayoutParams(swipeW, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)
         }
-        val del = text("删除", c.error, Typo.label, true).apply {
+        val del = text(Str.s(R.string.sheet_020), c.error, Typo.label, true).apply {
             gravity = Gravity.CENTER
             setPadding(dp(4), 0, dp(4), 0)
             background = RippleDrawable(ColorStateList.valueOf(tint(c.error, 0.14f)),
@@ -324,7 +324,7 @@ class NotiSheetActivity : Activity() {
         line1.addView(text(app, c.onSurfaceVariant, Typo.label), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         line1.addView(text(relTime(g.lastTs, now), c.onSurfaceVariant, Typo.label))
         col.addView(line1)
-        col.addView(text(g.title.ifEmpty { "（无标题）" }, c.onSurface, Typo.body, true)
+        col.addView(text(g.title.ifEmpty { Str.s(R.string.sheet_021) }, c.onSurface, Typo.body, true)
             .apply { setPadding(0, dp(2), 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         if (g.latestText.isNotEmpty()) {
             col.addView(text(g.latestText, c.onSurfaceVariant, Typo.caption).apply {
@@ -347,30 +347,30 @@ class NotiSheetActivity : Activity() {
 
     private fun openApp(pkg: String, app: String, userId: Int = 0) {
         val i = packageManager.getLaunchIntentForPackage(pkg)
-        if (i == null) { toast("「$app」没有可以启动的界面"); return }
+        if (i == null) { toast(Str.s(R.string.sheet_022, app)); return }
         if (userId != 0) {
             val comp = i.component ?: return
             Thread {
                 val r = com.eta.notifmgr.priv.Privilege.of(applicationContext)
                     .exec("am start --user $userId -n ${comp.packageName}/${comp.className}", 6000)
-                if (!r.ok) runOnUiThread { toast("打不开分身「$app」") }
+                if (!r.ok) runOnUiThread { toast(Str.s(R.string.sheet_023, app)) }
             }.start()
             finish()
             return
         }
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try { startActivity(i) } catch (t: Throwable) { toast("打不开「$app」") }
+        try { startActivity(i) } catch (t: Throwable) { toast(Str.s(R.string.sheet_024, app)) }
         finish()
     }
 
     private fun relTime(ts: Long, now: Long): String {
         val d = now - ts
         return when {
-            d < 60_000L -> "刚刚"
-            d < 3_600_000L -> "${d / 60_000} 分钟前"
-            d < 86_400_000L && dayKey(ts) == dayKey(now) -> "${d / 3_600_000} 小时前"
-            dayKey(ts) == dayKey(now - 86_400_000L) -> "昨天"
-            d < 86_400_000L -> "${d / 3_600_000} 小时前"
+            d < 60_000L -> Str.s(R.string.sheet_025)
+            d < 3_600_000L -> Str.s(R.string.sheet_026, d / 60_000)
+            d < 86_400_000L && dayKey(ts) == dayKey(now) -> Str.s(R.string.sheet_027, d / 3_600_000)
+            dayKey(ts) == dayKey(now - 86_400_000L) -> Str.s(R.string.sheet_028)
+            d < 86_400_000L -> Str.s(R.string.sheet_029, d / 3_600_000)
             else -> SimpleDateFormat("MM-dd", Locale.getDefault()).format(Date(ts))
         }
     }

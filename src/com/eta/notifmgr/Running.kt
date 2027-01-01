@@ -42,13 +42,13 @@ object Running {
 
     fun loadMemDetail(c: Context): RunningParse.MemDetail {
         if (Sh.mode(c) == null || Sh.mode(c) == Mode.NORMAL) {
-            return RunningParse.MemDetail().also { it.err = "需要 Root 或 Shizuku 权限" }
+            return RunningParse.MemDetail().also { it.err = Str.s(R.string.run_001) }
         }
         val cmd = "dumpsys meminfo | /system/bin/grep -E '^(Total RAM| Free RAM| +GPU| Used RAM| Lost RAM| +ZRAM):'"
         val res = Privilege.of(c).exec(cmd, 20000)
         // 同上：grep 没命中某些进程时退出码非 0，但输出可用 → 只看输出
         if (res.out.isEmpty()) {
-            return RunningParse.MemDetail().also { it.err = "读取失败：${res.err.ifEmpty { "没有输出" }}" }
+            return RunningParse.MemDetail().also { it.err = Str.s(R.string.run_002, res.err.ifEmpty { Str.s(R.string.misc_001) }) }
         }
         return RunningParse.memDetail(res.out)
     }
@@ -61,7 +61,7 @@ object Running {
     const val K_SYS = 5
     const val K_CCH = 6
     const val K_OTHER = 7
-    val KIND_NAMES = arrayOf("前台运行", "可见", "可感知", "服务", "常驻", "系统", "缓存", "其他")
+    val KIND_NAMES = arrayOf(Str.s(R.string.run_003), Str.s(R.string.run_004), Str.s(R.string.run_005), Str.s(R.string.run_006), Str.s(R.string.run_007), Str.s(R.string.run_008), Str.s(R.string.run_009), Str.s(R.string.run_010))
 
 
     private const val SCRIPT = """echo '@@LRU'
@@ -118,7 +118,7 @@ echo '@@PSS'
         }
         if (Sh.mode(c) == null || Sh.mode(c) == Mode.NORMAL) {
             s.ok = false
-            s.err = "当前是「普通（通知使用权）」模式。\n读取运行中的应用需要 Root 或 Shizuku 权限：\n设置 → 权限模式，切到 Root 或 Shizuku。"
+            s.err = Str.s(R.string.run_011)
             return s
         }
         val res = Privilege.of(c).exec(SCRIPT, 12000)
@@ -127,7 +127,7 @@ echo '@@PSS'
         // （实测 Honor 上 su exit=2 且 @@LRU 正常）。所以这里只看有没有输出，退出码只用于报错文案。
         if (out.isEmpty()) {
             s.ok = false
-            s.err = "读取失败：${res.err.ifEmpty { "没有输出（su/Shizuku 不可用？）" }}"
+            s.err = Str.s(R.string.run_012, res.err.ifEmpty { Str.s(R.string.misc_002) })
             return s
         }
 

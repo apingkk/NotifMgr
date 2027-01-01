@@ -69,8 +69,8 @@ class KeepService : Service() {
     private fun idle(): Notification {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
-            val ch = NotificationChannel(CHANNEL_IDLE, "后台常驻", NotificationManager.IMPORTANCE_MIN)
-            ch.description = "保持通知监听服务在线用的低优先级通知"
+            val ch = NotificationChannel(CHANNEL_IDLE, Str.s(R.string.keep_001), NotificationManager.IMPORTANCE_MIN)
+            ch.description = Str.s(R.string.keep_002)
             ch.setShowBadge(false)
             ch.setSound(null, null)
             ch.enableVibration(false)
@@ -78,8 +78,8 @@ class KeepService : Service() {
         }
         return Notification.Builder(this, CHANNEL_IDLE)
             .setSmallIcon(android.R.drawable.ic_notification_clear_all)
-            .setContentTitle("通知管理器正在运行")
-            .setContentText("保持通知监听在线 · 点开查看")
+            .setContentTitle(Str.s(R.string.keep_003))
+            .setContentText(Str.s(R.string.keep_004))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)

@@ -94,7 +94,7 @@ object RuleBackup {
     fun scan(text: String): Scan {
         val root = JSONObject(text)
         if (root.optString("kind") != KIND && !root.has("hidden") && !root.has("snooze")) {
-            throw IllegalArgumentException("不是通知管理的规则备份（缺 kind 字段）")
+            throw IllegalArgumentException(Str.s(R.string.rules_001))
         }
         val hArr = root.optJSONArray("hidden") ?: JSONArray()
         val sArr = root.optJSONArray("snooze") ?: JSONArray()
@@ -102,12 +102,12 @@ object RuleBackup {
         for (i in 0 until hArr.length()) {
             val o = hArr.optJSONObject(i) ?: continue
             val pkg = o.optString("packageName", ""); val ch = o.optString("channelId", "")
-            if (isRisky(pkg, ch)) risky.add("屏蔽 · $pkg / $ch")
+            if (isRisky(pkg, ch)) risky.add(Str.s(R.string.rules_002, pkg, ch))
         }
         for (i in 0 until sArr.length()) {
             val o = sArr.optJSONObject(i) ?: continue
             val pkg = o.optString("packageName", ""); val ch = o.optString("channelId", "")
-            if (isRisky(pkg, ch)) risky.add("延时 · $pkg / $ch")
+            if (isRisky(pkg, ch)) risky.add(Str.s(R.string.rules_003, pkg, ch))
         }
         return Scan(hArr.length(), sArr.length(), risky)
     }
@@ -116,7 +116,7 @@ object RuleBackup {
     fun import(c: Context, text: String): Result {
         val root = JSONObject(text)
         if (root.optString("kind") != KIND && !root.has("hidden") && !root.has("snooze")) {
-            throw IllegalArgumentException("不是通知管理的规则备份（缺 kind 字段）")
+            throw IllegalArgumentException(Str.s(R.string.rules_004))
         }
         var hid = 0
         var sno = 0

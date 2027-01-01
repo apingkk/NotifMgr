@@ -40,7 +40,7 @@ class OnboardActivity : Activity() {
             v.setPadding(0, ins.systemWindowInsetTop, 0, ins.systemWindowInsetBottom)
             ins
         }
-        root.addView(topBar(c, "权限引导", onBack = { finish() }), lp())
+        root.addView(topBar(c, Str.s(R.string.onboard_001), onBack = { finish() }), lp())
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(4), dp(16), dp(28))
@@ -73,7 +73,7 @@ class OnboardActivity : Activity() {
             Perms.summary(perms.map { it.ok }),
             if (allDone) c.primary else c.onSurface, 18f, true))
         head.addView(text(
-            "完成以下 ${perms.size} 项后，应用才能稳定接收通知并保持后台运行。\n返回本页会自动重新检测。",
+            Str.s(R.string.onboard_002, perms.size),
             c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(6), 0, 0) })
         content.addView(head, lp().apply { bottomMargin = dp(10) })
 
@@ -84,8 +84,8 @@ class OnboardActivity : Activity() {
         // 底部：后台常驻开关 + 接管通知
         val box = card(c, c.surfaceContainerLow, 20, 0)
         box.addView(switchRow(
-            "后台常驻（前台服务）",
-            "在通知栏保留一条常驻通知，避免服务被系统清理；从最近任务中移除后会自动恢复",
+            Str.s(R.string.onboard_003),
+            Str.s(R.string.onboard_004),
             Keep.alive(this)
         ) {
             Keep.setAlive(this, !Keep.alive(this))
@@ -93,9 +93,9 @@ class OnboardActivity : Activity() {
             refresh()
         })
         box.addView(divider())
-        box.addView(actionRow("接管通知",
-            if (Capture.enabled(this)) "已开启 · 把通知收进本应用"
-            else "已关闭 · 开启后通知会收进本应用（可在设置里改）") {
+        box.addView(actionRow(Str.s(R.string.onboard_005),
+            if (Capture.enabled(this)) Str.s(R.string.onboard_006)
+            else Str.s(R.string.onboard_007)) {
             Capture.setEnabled(this, !Capture.enabled(this))
             KeepService.refresh(this)
             refresh()
@@ -125,9 +125,9 @@ class OnboardActivity : Activity() {
             lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         titleRow.addView(text(
             when (st.ok) {
-                true -> "已开启"
-                false -> "未开启"
-                null -> "需手动确认"
+                true -> Str.s(R.string.onboard_008)
+                false -> Str.s(R.string.onboard_009)
+                null -> Str.s(R.string.onboard_010)
             }, when (st.ok) {
                 true -> c.primary
                 false -> c.error

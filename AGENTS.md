@@ -403,6 +403,28 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 列表里的服务数可能把同组多个实例算在一起（按 `ServiceRecord` 计数）；`Running.A.procs`/`svcs` 是聚合后的。
 - 待办想法：把「强制停止 / 杀进程」的结果 toast 改成带失败明细；运行页加「暂停自动刷新」开关（目前无定时器，不需要）。
 
+## 多语言（i18n，2026-01-01 起）
+
+界面文案已全部抽到 Android 字符串资源，中文 / 英文两套：
+
+- `res/values/strings.xml` = **英文**（默认语言，其他语言回退到它）
+- `res/values-zh/strings.xml` = **中文**（简体；`values-zh` 对任意 zh-* 生效）
+- 两边 key 必须完全对齐（各 875 条：`app_name` + 870 条抽取 + 4 条 `misc_*`）。
+
+取文案一律走 `Str.s(R.string.xxx, args...)`（`Str.kt`；`NotifApp.onCreate` 里 `Str.init(this)` 拿 applicationContext）。
+- **不要**在代码里写中文字面量（除了 `@Deprecated` 注解这类非 UI 文字）；新文案先加 string 资源，再用 `Str.s`。
+- 占位符用 `%1$s` / `%2$s`…（统一 `%s`，数字也走 `%s`，别用 `%d`）；`Str.s(id, a, b)` 的参数个数要和占位符对齐。
+- 文案里有「」引号 / 全角标点；英文用 ASCII 引号 `"`（XML 里写成 `\"`）、撇号 `'` 写成 `\'`。
+- 不要在代码中对**文案文字**做比较（`== Str.s(...)` / `startsWith(Str.s(...))` 这类）：要用结构化字段
+  （如 `SelfCheck.CheckItem.key`、`Sh.usable(c)`、`SettingsActivity` 里的 `Tile.jump`）。单测同理：
+  断言 `level` / 分支枚举 / `R.string.*` id / `SelfCheck.typeParts(n)`，不要断言中文句子。
+- 纯 JVM 单测里 `Str.app` 为 null，`Str.s` 返回空串（所以测试不能靠文字）。
+- Key 命名：`<文件前缀>_<序号>`（如 `settings_042`、`trash_017`；前缀表见 `tools/` 下的抽取脚本思路，
+  也可以用 `<file>_<n>` 的规则手工补）；同一句话在不同文件出现会各有一条 key（不跨文件复用）。
+- Android 13+ 按应用语言：`res/xml/locales_config.xml` + manifest `android:localeConfig`；
+  真机验证可用 `cmd locale set-app-locales com.eta.notifmgr --user 0 --locales en-US`，清掉用不带 `--locales` 的同命令。
+- 已知未做：英文复数没上 `<plurals>`（`1 items` 这类偶尔会不地道），后续可把最显眼的计数串改成 plurals。
+
 ## 文案规范（用户规则，改文案前先看）
 
 改任何用户可见文字（页面标题 / 按钮 / 开关 / 弹窗 / Toast / 空态 / 错误提示 / 通知栏文案，以及 README、docs）
@@ -416,6 +438,8 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - `Perms.summary(List<Boolean?>)` 是权限引导顶部状态的唯一判定入口：`ok == null`（需手动确认）
   **不算已完成**，只有全部 `true` 才允许说「全部开启」。单测 `PermsSummaryTest` 守着这条。
 - 改完文案后：用规范 §1.3 的旧词清单在 `src/`、`README.md`、`docs/` 全仓搜一遍，漏的补上。
+- 改文案要同时改两套资源：`res/values-zh/strings.xml`（中文）和 `res/values/strings.xml`（英文）；
+  改完 `./gradlew testDebugUnitTest assembleDebug`（资源解析和 key 对齐会被编译期发现）。
 
 ## 更新 README 截图（先脱敏）
 

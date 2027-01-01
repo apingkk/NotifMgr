@@ -1,6 +1,8 @@
 package com.eta.notifmgr.priv
 
 import com.eta.notifmgr.Mode
+import com.eta.notifmgr.R
+import com.eta.notifmgr.Str
 import java.io.ByteArrayOutputStream
 
 /**
@@ -31,7 +33,7 @@ object RootShell : PrivShell {
         t.start()
         try { t.join(timeoutMs) } catch (_: InterruptedException) {}
         if (t.isAlive) {
-            err = "su ${timeoutMs / 1000} 秒无响应（可能弹窗等待授权 / 被拒绝）"
+            err = Str.s(R.string.shellroot_001, timeoutMs / 1000)
             code = -1
             try { p[0]?.inputStream?.close() } catch (_: Throwable) {}
             try { p[0]?.errorStream?.close() } catch (_: Throwable) {}

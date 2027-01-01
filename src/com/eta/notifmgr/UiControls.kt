@@ -303,7 +303,7 @@ fun Context.topBar(
         bar.addView(this.text("←", c.onSurface, Typo.symbol).apply {
             setPadding(dp(14), dp(10), dp(14), dp(10))
             isClickable = true
-            contentDescription = "返回"
+            contentDescription = Str.s(R.string.uictl_001)
             background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
             setOnClickListener { onBack() }
         })
@@ -320,8 +320,8 @@ fun Context.topBar(
     }
     actions.forEach { (label, act) ->
         if (label == "⟳") {
-            val v = roundIconBtn(c, R.drawable.ic_menu_refresh, "刷新") { act() }
-            attachIconTip(v, "刷新", c)
+            val v = roundIconBtn(c, R.drawable.ic_menu_refresh, Str.s(R.string.uictl_002)) { act() }
+            attachIconTip(v, Str.s(R.string.uictl_003), c)
             bar.addView(v)
         } else {
             bar.addView(this.text(label, c.primary, Typo.bodySmall, true).apply {

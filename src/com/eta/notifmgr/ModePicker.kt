@@ -18,9 +18,9 @@ fun Activity.pickMode(settingsActivity: Boolean = false, onDone: (() -> Unit)? =
         "$mark${m.title}"
     }
     optionsDialog(
-        if (settingsActivity) "权限模式" else "选择权限模式",
+        if (settingsActivity) Str.s(R.string.modepick_001) else Str.s(R.string.modepick_002),
         opts, c,
-        if (settingsActivity) "" else "以后可在「设置 → 权限模式」里切换"
+        if (settingsActivity) "" else Str.s(R.string.modepick_003)
     ) { which ->
         val m = modes[which]
         val app = applicationContext

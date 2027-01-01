@@ -64,7 +64,7 @@ class ThemeActivity : Activity() {
 
     private fun refresh() {
         content.removeAllViews()
-        content.addView(header("主题设置"))
+        content.addView(header(Str.s(R.string.themepage_001)))
 
         // ---------- 浅色 / 深色 预览卡 ----------
         val previewRow = LinearLayout(this).apply {
@@ -72,10 +72,10 @@ class ThemeActivity : Activity() {
             setPadding(0, dp(14), 0, dp(6))
         }
         val dark = Theme.dark(this)
-        previewRow.addView(previewCard("浅色", false, !dark) {
+        previewRow.addView(previewCard(Str.s(R.string.themepage_002), false, !dark) {
             Theme.setDarkMode(this, Theme.MODE_LIGHT); applyThemeNow()
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
-        previewRow.addView(previewCard("深色", true, dark) {
+        previewRow.addView(previewCard(Str.s(R.string.themepage_003), true, dark) {
             Theme.setDarkMode(this, Theme.MODE_DARK); applyThemeNow()
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8) })
         content.addView(previewRow)
@@ -89,8 +89,8 @@ class ThemeActivity : Activity() {
 
         // 跟随系统（深浅）
         box.addView(switchRow(
-            "跟随系统",
-            if (followDark) "深浅随系统自动切换" else "当前已锁定为「${if (dark) "深色" else "浅色"}」",
+            Str.s(R.string.themepage_004),
+            if (followDark) Str.s(R.string.themepage_005) else Str.s(R.string.themepage_006, if (dark) Str.s(R.string.theme_010) else Str.s(R.string.theme_009)),
             followDark
         ) {
             if (followDark) {
@@ -105,9 +105,9 @@ class ThemeActivity : Activity() {
 
         // 启用 Monet 颜色（跟随系统配色）
         box.addView(switchRow(
-            "启用 Monet 颜色",
-            if (canMonet) "Android 12+ 从系统壁纸取主色（只换主色调，底色不变）；关掉后用下面的强调色"
-            else "这台设备没有系统动态色（需要 Android 12+）",
+            Str.s(R.string.themepage_007),
+            if (canMonet) Str.s(R.string.themepage_008)
+            else Str.s(R.string.themepage_009),
             monet, enabled = canMonet
         ) {
             Theme.setFollowSystem(this, !Theme.followSystem(this))
@@ -117,12 +117,12 @@ class ThemeActivity : Activity() {
 
         // 强调色（6 套预设）
         box.addView(valueRow(
-            "强调色",
-            if (monet) "跟随系统" else "${Theme.preset(this).label}色",
+            Str.s(R.string.themepage_010),
+            if (monet) Str.s(R.string.themepage_011) else Str.s(R.string.themepage_012, Theme.preset(this).label),
             enabled = true
         ) {
             val ps = ThemePreset.values()
-            optionsDialog("强调色", ps.map { it.label + "色" }, c) { which ->
+            optionsDialog(Str.s(R.string.themepage_013), ps.map { it.label + Str.s(R.string.themepage_014) }, c) { which ->
                 Theme.setPreset(this, ps[which])
                 Theme.setFollowSystem(this, false)
                 applyThemeNow()
@@ -132,8 +132,8 @@ class ThemeActivity : Activity() {
 
         // 纯黑背景（仅深色可用）
         box.addView(switchRow(
-            "纯黑背景",
-            if (dark) "深色模式下用纯黑底色" else "只在深色模式下生效",
+            Str.s(R.string.themepage_015),
+            if (dark) Str.s(R.string.themepage_016) else Str.s(R.string.themepage_017),
             pureBlack, enabled = dark
         ) {
             Theme.setPureBlack(this, !Theme.pureBlack(this))
@@ -142,7 +142,7 @@ class ThemeActivity : Activity() {
         content.addView(box, lp().apply { topMargin = dp(10) })
 
         content.addView(text(
-            "改了立即生效：当前页原地重画，其它页面返回时自动换色。Monet 需要 Android 12+。",
+            Str.s(R.string.themepage_018),
             c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(10), dp(4), 0) })
     }
 

@@ -160,7 +160,7 @@ object RunningParse {
             }
         }
         d.ok = d.totalKb > 0 && d.usedKb > 0
-        if (!d.ok) d.err = "没解析到内存数据（ROM 的 dumpsys meminfo 格式可能不同）"
+        if (!d.ok) d.err = Str.s(R.string.runparse_001)
         return d
     }
 }

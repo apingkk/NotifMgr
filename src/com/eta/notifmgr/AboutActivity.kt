@@ -30,7 +30,7 @@ class AboutActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(c.surface)
         }
-        root.addView(topBar(c, "关于", onBack = { finish() }, titleSize = Typo.display).statusBarPadding(), lp())
+        root.addView(topBar(c, Str.s(R.string.about_001), onBack = { finish() }, titleSize = Typo.display).statusBarPadding(), lp())
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -47,7 +47,7 @@ class AboutActivity : Activity() {
         content.addView(icon, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { topMargin = dp(20) })
 
-        content.addView(text("通知管理", c.onSurface, Typo.display, true).apply { setPadding(0, dp(14), 0, 0) },
+        content.addView(text(Str.s(R.string.about_002), c.onSurface, Typo.display, true).apply { setPadding(0, dp(14), 0, 0) },
             lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val verName = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Throwable) { "" }
@@ -88,23 +88,23 @@ class AboutActivity : Activity() {
             }
         }
 
-        box.addView(row("版本", "$verName（构建 $verCode）"))
+        box.addView(row(Str.s(R.string.about_003), Str.s(R.string.about_004, verName, verCode)))
         box.addView(divider())
-        box.addView(row("简介", "查看通知 · 管理渠道 · 运行中应用",
-            "关闭、延时、本机屏蔽；支持普通、Shizuku、Root 三种权限模式"))
+        box.addView(row(Str.s(R.string.about_005), Str.s(R.string.about_006),
+            Str.s(R.string.about_007)))
         box.addView(divider())
-        box.addView(row("实现", "Kotlin · 原生 Android 界面",
-            "手写 Material 3 色板；Gradle 9.9.4 + AGP 9.5.3，SDK 36，最低 Android 8.0"))
+        box.addView(row(Str.s(R.string.about_008), Str.s(R.string.about_009),
+            Str.s(R.string.about_010)))
         box.addView(divider())
-        box.addView(row("依赖", "Shizuku 13.1.5 · AndroidX Core · SwipeRefreshLayout",
-            "不收集数据；仅检查更新时访问 GitHub API"))
+        box.addView(row(Str.s(R.string.about_011), "Shizuku 13.1.5 · AndroidX Core · SwipeRefreshLayout",
+            Str.s(R.string.about_012)))
         box.addView(divider())
-        box.addView(row("权限", "通知使用权 · 应用列表 · 网络 · 可选 Root",
-            "通知使用权：关闭通知；应用列表：显示名称图标；网络：只用于检查更新；Root / Shizuku：读总开关与渠道"))
+        box.addView(row(Str.s(R.string.about_013), Str.s(R.string.about_014),
+            Str.s(R.string.about_015)))
         box.addView(divider())
-        box.addView(row("许可", "GPL-3.0", "衍生作品需同样开源"))
+        box.addView(row(Str.s(R.string.about_016), "GPL-3.0", Str.s(R.string.about_017)))
         box.addView(divider())
-        box.addView(row("源码", "github.com/Apingkk/NotifMgr", "反馈与 PR 都欢迎", onClick = {
+        box.addView(row(Str.s(R.string.about_018), "github.com/Apingkk/NotifMgr", Str.s(R.string.about_019), onClick = {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Apingkk/NotifMgr")))
             } catch (_: Throwable) { }
@@ -114,7 +114,7 @@ class AboutActivity : Activity() {
         cardBox.addView(box, lp())
         content.addView(cardBox, lp().apply { topMargin = dp(24) })
 
-        content.addView(text("© 2026 通知管理", c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(18), 0, 0) },
+        content.addView(text(Str.s(R.string.about_020), c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(18), 0, 0) },
             lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         root.addView(ScrollView(this).apply { addView(content) },

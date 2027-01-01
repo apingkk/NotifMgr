@@ -301,8 +301,8 @@ object Capture {
 
     private fun ensureChannel(c: Context) {
         if (Build.VERSION.SDK_INT >= 26) {
-            val ch = NotificationChannel(CHANNEL, "已接管的通知", NotificationManager.IMPORTANCE_LOW)
-            ch.description = "把通知栏里的通知收进本应用后，用这条常驻通知汇总"
+            val ch = NotificationChannel(CHANNEL, Str.s(R.string.capture_001), NotificationManager.IMPORTANCE_LOW)
+            ch.description = Str.s(R.string.capture_002)
             ch.setShowBadge(false)
             ch.setSound(null, null)
             ch.enableVibration(false)
@@ -371,7 +371,7 @@ object Capture {
         val list = History.all(c)
         // 计数被「清除全部」归零后，列表里还有记录时按列表条数显示，免得标题写「暂无新通知」却列着 App
         val total = capturedCount(c).let { if (it > 0) it else list.sumOf { g -> g.count } }
-        val title = if (total > 0) "已收 $total 条通知" else "接管中 · 暂无新通知"
+        val title = if (total > 0) Str.s(R.string.capture_003, total) else Str.s(R.string.capture_004)
         val labels = list.take(5).map { AppMeta.label(c.packageManager, it.pkg) }
 
         val b = Notification.Builder(c, CHANNEL)
@@ -385,7 +385,7 @@ object Capture {
         // 通知上的「清除全部」动作按钮（广播给自己的 receiver，不打开界面）
         b.addAction(Notification.Action.Builder(
             Icon.createWithResource(c, android.R.drawable.ic_menu_delete),
-            "清除全部", clearAllIntent(c)).build())
+            Str.s(R.string.capture_005), clearAllIntent(c)).build())
 
         // 自定义视图：每行「应用图标 + 应用名 + 文本」，最多 3 条（MessagingStyle 会画成会话头像，
         // 和本应用的小图标叠在一起，所以改成 RemoteViews 自己画）
@@ -395,8 +395,8 @@ object Capture {
             b.setCustomBigContentView(bigView(c, title, list))
             b.setContentText(labels.joinToString(" · "))
         } else {
-            b.setContentText("点开查看通知")
-            b.setStyle(Notification.InboxStyle().setBigContentTitle(title).addLine("暂无新通知"))
+            b.setContentText(Str.s(R.string.capture_006))
+            b.setStyle(Notification.InboxStyle().setBigContentTitle(title).addLine(Str.s(R.string.capture_007)))
         }
         return b.build()
     }
@@ -405,7 +405,7 @@ object Capture {
     private fun smallView(c: Context, title: String, labels: List<String>): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.noti_agg_small)
         v.setTextViewText(R.id.na_title, title)
-        v.setTextViewText(R.id.na_sub, labels.joinToString(" · ").ifEmpty { "点开查看通知" })
+        v.setTextViewText(R.id.na_sub, labels.joinToString(" · ").ifEmpty { Str.s(R.string.capture_008) })
         return v
     }
 
@@ -425,7 +425,7 @@ object Capture {
                 v.setTextViewText(nameIds[i], AppMeta.labelFor(c.packageManager, g.pkg, g.userId))
                 appIconBitmap(c, g.pkg)?.let { v.setImageViewBitmap(iconIds[i], it) }
                 val t = listOf(g.title, g.latestText).filter { it.isNotEmpty() }.joinToString(" ")
-                    .ifEmpty { "（无内容）" }
+                    .ifEmpty { Str.s(R.string.capture_009) }
                 v.setTextViewText(textIds[i], t)
             } else {
                 v.setViewVisibility(rowIds[i], View.GONE)

@@ -76,12 +76,12 @@ object Update {
             }
             val code = conn.responseCode
             if (code != 200) {
-                return Result(false, err = "GitHub 返回 HTTP $code")
+                return Result(false, err = Str.s(R.string.update_001, code))
             }
             val text = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val o = JSONObject(text)
             val tag = o.optString("tag_name", "")
-            if (tag.isEmpty()) return Result(false, err = "返回里没有 tag_name")
+            if (tag.isEmpty()) return Result(false, err = Str.s(R.string.update_002))
             val ver = tag.removePrefix("v").removePrefix("V")
             var apkUrl: String? = null
             o.optJSONArray("assets")?.let { arr ->
@@ -144,10 +144,10 @@ fun Activity.showUpdateDialog(info: Update.Info, c: M3, auto: Boolean) {
         setPadding(dp(24), dp(24), dp(24), dp(12))
         background = glassBg(c, 28)
     }
-    box.addView(text("发现新版本 ${info.tag}", c.onSurface, Typo.title, true))
-    box.addView(text("当前版本 ${Update.currentVersion(this)} → 最新版本 ${info.version}", c.onSurfaceVariant, Typo.caption)
+    box.addView(text(Str.s(R.string.update_003, info.tag), c.onSurface, Typo.title, true))
+    box.addView(text(Str.s(R.string.update_004, Update.currentVersion(this), info.version), c.onSurfaceVariant, Typo.caption)
         .apply { setPadding(0, dp(6), 0, 0) })
-    val notes = Update.cleanNotes(info.notes).take(1200).ifEmpty { "（这个 release 没写更新说明）" }
+    val notes = Update.cleanNotes(info.notes).take(1200).ifEmpty { Str.s(R.string.update_005) }
     val sv = android.widget.ScrollView(this).apply {
         addView(text(notes, c.onSurfaceVariant, Typo.caption).apply {
             setLineSpacing(0f, 1.2f)
@@ -161,28 +161,28 @@ fun Activity.showUpdateDialog(info: Update.Info, c: M3, auto: Boolean) {
         gravity = android.view.Gravity.END
         setPadding(0, dp(8), 0, 0)
     }
-    row.addView(text("跳过此版本", c.onSurfaceVariant, Typo.caption).apply {
+    row.addView(text(Str.s(R.string.update_006), c.onSurfaceVariant, Typo.caption).apply {
         setPadding(dp(12), dp(10), dp(12), dp(10))
         isClickable = true
         setOnClickListener {
             Update.skip(this@showUpdateDialog, info.tag)
             d.dismiss()
-            Toast.makeText(this@showUpdateDialog, "已跳过 ${info.tag}，下个版本再提示", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this@showUpdateDialog, Str.s(R.string.update_007, info.tag), Toast.LENGTH_SHORT).show()
         }
     })
-    row.addView(text("稍后", c.onSurfaceVariant, Typo.caption).apply {
+    row.addView(text(Str.s(R.string.update_008), c.onSurfaceVariant, Typo.caption).apply {
         setPadding(dp(12), dp(10), dp(12), dp(10))
         isClickable = true
         setOnClickListener { d.dismiss() }
     })
-    row.addView(button("去下载", Btn.FILLED, c) {
+    row.addView(button(Str.s(R.string.update_009), Btn.FILLED, c) {
         d.dismiss()
         openUpdatePage(info)
     })
     box.addView(row)
     box.addView(text(
-        if (auto) "自动检查更新可在 设置 → 关于 里关闭（只访问 GitHub API，不上传任何本机数据）"
-        else "只会打开浏览器下载，应用本身不会替你安装",
+        if (auto) Str.s(R.string.update_010)
+        else Str.s(R.string.update_011),
         c.onSurfaceVariant, Typo.micro).apply { setPadding(0, dp(4), 0, 0) })
     d.setContentView(box)
     dialogWindow(d)
@@ -194,6 +194,6 @@ fun Activity.openUpdatePage(info: Update.Info) {
         startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
             android.net.Uri.parse(info.apkUrl ?: info.pageUrl)))
     } catch (t: Throwable) {
-        Toast.makeText(this, "打不开浏览器：${t.message ?: t}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, Str.s(R.string.update_012, t.message ?: t), Toast.LENGTH_SHORT).show()
     }
 }

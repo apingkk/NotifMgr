@@ -6,12 +6,12 @@ import android.os.Build
 
 /** 内置配色：关闭「跟随系统配色（Monet）」后可以选。seed 用来生成整套 M3 色板。 */
 enum class ThemePreset(val id: String, val label: String, val seed: Int) {
-    PURPLE("purple", "紫", 0xFF6750A4.toInt()),
-    BLUE("blue", "蓝", 0xFF0061A4.toInt()),
-    GREEN("green", "绿", 0xFF146C2E.toInt()),
-    ORANGE("orange", "橙", 0xFF9A4600.toInt()),
-    TEAL("teal", "青", 0xFF006A6A.toInt()),
-    PINK("pink", "粉", 0xFF984061.toInt());
+    PURPLE("purple", Str.s(R.string.theme_001), 0xFF6750A4.toInt()),
+    BLUE("blue", Str.s(R.string.theme_002), 0xFF0061A4.toInt()),
+    GREEN("green", Str.s(R.string.theme_003), 0xFF146C2E.toInt()),
+    ORANGE("orange", Str.s(R.string.theme_004), 0xFF9A4600.toInt()),
+    TEAL("teal", Str.s(R.string.theme_005), 0xFF006A6A.toInt()),
+    PINK("pink", Str.s(R.string.theme_006), 0xFF984061.toInt());
 
     companion object {
         fun byId(id: String?): ThemePreset = values().firstOrNull { it.id == id } ?: PURPLE
@@ -82,13 +82,13 @@ object Theme {
     /** 副标题里用的一句话摘要 */
     fun summary(c: Context): String {
         val src = when {
-            monetActive(c) -> "跟随系统配色"
-            else -> "${preset(c).label}色"
+            monetActive(c) -> Str.s(R.string.theme_007)
+            else -> Str.s(R.string.theme_008, preset(c).label)
         }
         val mode = when (darkMode(c)) {
-            MODE_LIGHT -> "浅色"
-            MODE_DARK -> "深色"
-            else -> "深浅跟随系统"
+            MODE_LIGHT -> Str.s(R.string.theme_009)
+            MODE_DARK -> Str.s(R.string.theme_010)
+            else -> Str.s(R.string.theme_011)
         }
         return "$src · $mode"
     }

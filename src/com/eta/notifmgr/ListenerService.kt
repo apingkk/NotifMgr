@@ -56,10 +56,10 @@ class ListenerService : NotificationListenerService() {
 
         /** 渠道重要度 → 类型名（对应系统「通知渠道」里的副标题） */
         fun typeName(imp: Int): String = when {
-            imp >= 4 -> "横幅"
-            imp == 3 -> "响铃"
-            imp == 2 || imp == 1 -> "静默"
-            else -> "其他"
+            imp >= 4 -> Str.s(R.string.listener_001)
+            imp == 3 -> Str.s(R.string.listener_002)
+            imp == 2 || imp == 1 -> Str.s(R.string.listener_003)
+            else -> Str.s(R.string.listener_004)
         }
 
         private fun str(n: Notification, k: String): String = n.extras.getCharSequence(k)?.toString() ?: ""

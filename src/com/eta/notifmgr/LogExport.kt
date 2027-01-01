@@ -53,29 +53,29 @@ object LogExport {
         val nl = "\n"
         val pm = c.packageManager
 
-        sb.append("=== 通知管理 NotifMgr 日志导出 ===$nl")
-        sb.append("导出时间：").append(SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())).append(nl)
+        sb.append(Str.s(R.string.log_001, nl))
+        sb.append(Str.s(R.string.log_002)).append(SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())).append(nl)
         var vn = ""; var vc = 0
         try {
             val pi = pm.getPackageInfo(c.packageName, 0)
             vn = pi.versionName ?: ""; vc = pi.longVersionCode.toInt()
         } catch (_: Throwable) { }
-        sb.append("应用：").append(AppMeta.label(pm, c.packageName)).append(" (").append(c.packageName).append(") v").append(vn)
+        sb.append(Str.s(R.string.log_003)).append(AppMeta.label(pm, c.packageName)).append(" (").append(c.packageName).append(") v").append(vn)
             .append(" (").append(vc).append(")").append(nl)
-        sb.append("设备：").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
+        sb.append(Str.s(R.string.log_004)).append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
             .append(" · Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")")
             .append(" · ").append(Build.SUPPORTED_ABIS.joinToString(",")).append(nl)
-        sb.append("系统：").append(Build.DISPLAY ?: "").append(" · ").append(Build.FINGERPRINT ?: "").append(nl)
+        sb.append(Str.s(R.string.log_005)).append(Build.DISPLAY ?: "").append(" · ").append(Build.FINGERPRINT ?: "").append(nl)
         val dm = c.resources.displayMetrics
-        sb.append("屏幕：").append(dm.widthPixels).append('x').append(dm.heightPixels)
+        sb.append(Str.s(R.string.log_006)).append(dm.widthPixels).append('x').append(dm.heightPixels)
             .append(" · density ").append(dm.densityDpi).append(" · ").append(dm.density).append(nl)
-        sb.append("权限模式：").append(Sh.mode(c)?.title ?: "未选择").append("（").append(Sh.status(c)).append("）").append(nl)
+        sb.append(Str.s(R.string.log_007)).append(Sh.mode(c)?.title ?: Str.s(R.string.log_008)).append("（").append(Sh.status(c)).append("）").append(nl)
         val granted = (Settings.Secure.getString(c.contentResolver, "enabled_notification_listeners") ?: "")
             .contains(c.packageName)
-        sb.append("通知使用权：").append(if (granted) "已开启" else "未开启")
-            .append(" · 监听器：").append(if (ListenerService.connected) "已连接" else "未连接").append(nl)
+        sb.append(Str.s(R.string.log_009)).append(if (granted) Str.s(R.string.log_010) else Str.s(R.string.log_011))
+            .append(Str.s(R.string.log_012)).append(if (ListenerService.connected) Str.s(R.string.log_013) else Str.s(R.string.log_014)).append(nl)
 
-        sb.append(nl).append("--- 状态自检 ---").append(nl)
+        sb.append(nl).append(Str.s(R.string.log_015)).append(nl)
         try {
             SelfCheck.run(c).items.forEach { it ->
                 val mark = when (it.level) {
@@ -86,47 +86,47 @@ object LogExport {
                 sb.append(mark).append(it.name).append("：").append(it.detail)
                     .append(if (it.hint.isEmpty()) "" else "（${it.hint}）").append(nl)
             }
-        } catch (t: Throwable) { sb.append("自检出错：").append(t.toString()).append(nl) }
+        } catch (t: Throwable) { sb.append(Str.s(R.string.log_016)).append(t.toString()).append(nl) }
 
-        sb.append(nl).append("--- 屏蔽规则 ---").append(nl)
+        sb.append(nl).append(Str.s(R.string.log_017)).append(nl)
         val hidden = Hidden.all(c)
-        if (hidden.isEmpty()) sb.append("（无）").append(nl)
+        if (hidden.isEmpty()) sb.append(Str.s(R.string.log_018)).append(nl)
         hidden.sorted().forEach { key ->
             val i = key.indexOf('|')
             val pkg = if (i > 0) key.substring(0, i) else key
             val ch = if (i > 0) key.substring(i + 1) else ""
             val ri = Hidden.info(c, key)
             sb.append(pkg).append('|').append(ch)
-                .append("  渠道=").append(ri?.chanName?.takeIf { it.isNotEmpty() } ?: "-")
-                .append("  创建=").append(Hidden.fmtTime(ri?.createdAt ?: 0L))
-                .append("  命中=").append(ri?.hits ?: 0)
-                .append("  最近=").append(Hidden.fmtTime(ri?.lastHit ?: 0L)).append(nl)
+                .append(Str.s(R.string.log_019)).append(ri?.chanName?.takeIf { it.isNotEmpty() } ?: "-")
+                .append(Str.s(R.string.log_020)).append(Hidden.fmtTime(ri?.createdAt ?: 0L))
+                .append(Str.s(R.string.log_021)).append(ri?.hits ?: 0)
+                .append(Str.s(R.string.log_022)).append(Hidden.fmtTime(ri?.lastHit ?: 0L)).append(nl)
         }
 
-        sb.append(nl).append("--- 延时规则（按渠道） ---").append(nl)
+        sb.append(nl).append(Str.s(R.string.log_023)).append(nl)
         val sn = Snoozed.all(c)
-        if (sn.isEmpty()) sb.append("（无）").append(nl)
+        if (sn.isEmpty()) sb.append(Str.s(R.string.log_024)).append(nl)
         sn.forEach { (key, r) ->
-            sb.append(key).append("  渠道=").append(r.chanName.ifEmpty { "-" })
-                .append("  延时到=").append(Hidden.fmtTime(r.until))
-                .append("  自动延时=").append(r.hits).append(" 次").append(nl)
+            sb.append(key).append(Str.s(R.string.log_025)).append(r.chanName.ifEmpty { "-" })
+                .append(Str.s(R.string.log_026)).append(Hidden.fmtTime(r.until))
+                .append(Str.s(R.string.log_027)).append(r.hits).append(Str.s(R.string.log_028)).append(nl)
         }
 
-        sb.append(nl).append("--- 设置 ---").append(nl)
+        sb.append(nl).append(Str.s(R.string.log_029)).append(nl)
         try {
             val cfg = c.getSharedPreferences("cfg", Context.MODE_PRIVATE).all
-            if (cfg.isEmpty()) sb.append("（空）").append(nl)
+            if (cfg.isEmpty()) sb.append(Str.s(R.string.log_030)).append(nl)
             cfg.forEach { (k, v) -> sb.append(k).append('=').append(v).append(nl) }
         } catch (_: Throwable) { }
 
         // 缓冲区里的日志先落盘，导出的内容才是最新的
         try { LogSink.flushAll(c) } catch (_: Throwable) { }
 
-        sb.append(nl).append("--- listener.log（最后 250 行） ---").append(nl)
-        sb.append(Diag.tail(c, "listener.log", 250).ifEmpty { "（空）" }).append(nl)
+        sb.append(nl).append(Str.s(R.string.log_031)).append(nl)
+        sb.append(Diag.tail(c, "listener.log", 250).ifEmpty { Str.s(R.string.log_032) }).append(nl)
 
-        sb.append(nl).append("--- diag.log（最后 250 行） ---").append(nl)
-        sb.append(Diag.tail(c, "diag.log", 250).ifEmpty { "（空）" }).append(nl)
+        sb.append(nl).append(Str.s(R.string.log_033)).append(nl)
+        sb.append(Diag.tail(c, "diag.log", 250).ifEmpty { Str.s(R.string.log_034) }).append(nl)
 
         sb.append(nl).append("--- logcat ---").append(nl)
         sb.append(logcat(c)).append(nl)
@@ -140,7 +140,7 @@ object LogExport {
             .takeLast(maxLines)
             .joinToString("\n")
             .trim()
-            .ifEmpty { "（空）" }
+            .ifEmpty { Str.s(R.string.log_035) }
 
     private fun logcat(c: Context): String {
         val m = Sh.mode(c)
@@ -153,9 +153,9 @@ object LogExport {
                 8000
             ).out
             val out = StringBuilder()
-            out.append("[NotifMgr tag，最近 200 行]").append("\n")
+            out.append(Str.s(R.string.log_036)).append("\n")
             out.append(clean(a, 200)).append("\n")
-            out.append("[系统通知服务里与本应用相关的日志，最近 120 行]").append("\n")
+            out.append(Str.s(R.string.log_037)).append("\n")
             out.append(clean(b, 120))
             return out.toString()
         }
@@ -165,7 +165,7 @@ object LogExport {
             p.waitFor()
             clean(txt, 120)
         } catch (t: Throwable) {
-            "（读不到 logcat：${t.message}）"
+            Str.s(R.string.log_038, t.message)
         }
     }
 }

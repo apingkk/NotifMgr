@@ -8,9 +8,9 @@ import rikka.shizuku.Shizuku
 
 /** 管理通知用到的特权来源：普通（通知使用权）/ Shizuku / Root */
 enum class Mode(val key: String, val title: String, val short: String, val desc: String) {
-    NORMAL("normal", "普通（通知使用权）", "普通", "只使用通知使用权：能查看并关闭通知、按渠道延时和屏蔽；读不到通知总开关和全部渠道"),
-    SHIZUKU("shizuku", "Shizuku", "Shizuku", "通过 Shizuku（ADB / root 启动的服务）读取通知总开关、全部渠道；需装 Shizuku 并授权"),
-    ROOT("root", "Root", "Root", "通过 su 读取通知总开关、全部渠道；需在 KernelSU / Magisk 里给本应用授权")
+    NORMAL("normal", Str.s(R.string.sh_001), Str.s(R.string.sh_002), Str.s(R.string.sh_003)),
+    SHIZUKU("shizuku", "Shizuku", "Shizuku", Str.s(R.string.sh_004)),
+    ROOT("root", "Root", "Root", Str.s(R.string.sh_005))
 }
 
 /**
@@ -56,15 +56,15 @@ object Sh {
         when (m) {
             Mode.NORMAL -> {}
             Mode.SHIZUKU -> {
-                if (!shizukuAlive()) return "没检测到 Shizuku（要先装 Shizuku 并用 ADB/root 启动服务）"
-                if (!shizukuGranted()) { requestShizukuPermission(); return "已向 Shizuku 申请权限，允许后会自动生效" }
+                if (!shizukuAlive()) return Str.s(R.string.sh_006)
+                if (!shizukuGranted()) { requestShizukuPermission(); return Str.s(R.string.sh_007) }
             }
             Mode.ROOT -> {
                 val r = RootShell.exec("id -u", 3000)
                 if (r.out.trim() != "0") {
                     rootProbeOk = false
                     rootProbeAt = System.currentTimeMillis()
-                    return "su 不可用：${r.err.take(80).ifEmpty { "未授权或弹窗被拒绝" }}"
+                    return Str.s(R.string.sh_008, r.err.take(80).ifEmpty { Str.s(R.string.misc_004) })
                 }
                 rootProbeOk = true
                 rootProbeAt = System.currentTimeMillis()
@@ -89,15 +89,23 @@ object Sh {
         return ok
     }
 
+    /** 当前模式是否真的可用（结构化判断；界面/自检用它，不要去对 status(c) 的文案做 startsWith） */
+    fun usable(c: Context): Boolean = when (mode(c)) {
+        null -> false
+        Mode.NORMAL -> true
+        Mode.ROOT -> rootUsable()
+        Mode.SHIZUKU -> shizukuAlive() && shizukuGranted()
+    }
+
     /** 当前模式是否可用（给设置页显示状态用） */
     fun status(c: Context): String = when (mode(c)) {
-        null -> "未选择"
-        Mode.NORMAL -> "可用（只靠通知使用权）"
-        Mode.ROOT -> if (rootUsable()) "可用（su 正常）" else "不可用：su 被拒绝或未授权"
+        null -> Str.s(R.string.sh_009)
+        Mode.NORMAL -> Str.s(R.string.sh_010)
+        Mode.ROOT -> if (rootUsable()) Str.s(R.string.sh_011) else Str.s(R.string.sh_012)
         Mode.SHIZUKU -> when {
-            !shizukuAlive() -> "不可用：Shizuku 未安装 / 服务未运行"
-            !shizukuGranted() -> "未授权：点这里向 Shizuku 申请权限"
-            else -> "可用（Shizuku 已授权）"
+            !shizukuAlive() -> Str.s(R.string.sh_013)
+            !shizukuGranted() -> Str.s(R.string.sh_014)
+            else -> Str.s(R.string.sh_015)
         }
     }
 }

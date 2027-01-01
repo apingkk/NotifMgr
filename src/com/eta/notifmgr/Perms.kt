@@ -32,9 +32,9 @@ object Perms {
 
     /** 设置页副标题：已开启 / 未开启 · 说明 */
     fun subText(it: Item): String = when (it.ok) {
-        true -> "已开启"
-        false -> "未开启 · ${it.desc}"
-        null -> "需手动确认 · ${it.desc}"
+        true -> Str.s(R.string.perms_001)
+        false -> Str.s(R.string.perms_002, it.desc)
+        null -> Str.s(R.string.perms_003, it.desc)
     }
 
     /**
@@ -43,19 +43,38 @@ object Perms {
      * - `null`（系统查不了、需手动确认）**不算已完成**，不能当就绪；
      * - 进度一律按实际完成数写，不能出现「已完成 3/4」却又说全部就绪。
      */
-    fun summary(oks: List<Boolean?>): String {
+    fun summary(oks: List<Boolean?>): String = summaryOf(oks).text()
+
+    /** 判定结果的分支（纯数据，JVM 单测直接断言它，不依赖文案语言） */
+    enum class SumKind { ALL_ON, AUTO_OK_MANUAL, PROGRESS }
+
+    data class Summary(val kind: SumKind, val total: Int, val done: Int, val todo: Int, val manual: Int) {
+        fun text(): String = when (kind) {
+            SumKind.ALL_ON -> Str.s(R.string.perms_004, total)
+            SumKind.AUTO_OK_MANUAL -> Str.s(R.string.perms_005, manual)
+            SumKind.PROGRESS -> Str.s(R.string.perms_006, todo, done, total)
+        }
+    }
+
+    /**
+     * 引导页顶部状态的判定（唯一入口）：
+     * - 只有所有项都 `true` 才说「全部开启」；
+     * - `null`（系统查不了、需手动确认）**不算已完成**，不能当就绪；
+     * - 进度一律按实际完成数写，不能出现「已完成 3/4」却又说全部就绪。
+     * - 全是 `null`（没有可自动检测的项）时走 PROGRESS，不说「自动检测项已通过」。
+     */
+    fun summaryOf(oks: List<Boolean?>): Summary {
         val n = oks.size
         val done = oks.count { it == true }
         val todo = n - done
         val manual = oks.count { it == null }
         val auto = n - manual            // 能自动检测的项数
-        return when {
-            todo == 0 -> "$n 项权限已全部开启"
-            // 只有「自动检测的项全都通过、剩下的都是需手动确认」时才说这句；
-            // 如果全是需手动确认（auto == 0），没有「已通过」可说，退回进度句。
-            auto > 0 && todo == manual -> "自动检测项已通过，$manual 项需手动确认"
-            else -> "还有 $todo 项待处理（已完成 $done/$n）"
+        val kind = when {
+            todo == 0 -> SumKind.ALL_ON
+            auto > 0 && todo == manual -> SumKind.AUTO_OK_MANUAL
+            else -> SumKind.PROGRESS
         }
+        return Summary(kind, n, done, todo, manual)
     }
 
     // ---------------- 状态检测 ----------------
@@ -80,7 +99,7 @@ object Perms {
 
     fun openListenerSettings(a: Activity) {
         try { a.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-        catch (_: Throwable) { Toast.makeText(a, "无法打开通知使用权设置，请手动进入 系统设置 → 通知使用权。", Toast.LENGTH_SHORT).show() }
+        catch (_: Throwable) { Toast.makeText(a, Str.s(R.string.perms_007), Toast.LENGTH_SHORT).show() }
     }
 
     /** 已授权 → 跳本应用的通知设置页；未授权 → 申请运行时权限 */
@@ -94,7 +113,7 @@ object Perms {
         try {
             a.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, a.packageName))
-        } catch (_: Throwable) { Toast.makeText(a, "无法打开系统设置，请手动进入 系统设置 → 通知。", Toast.LENGTH_SHORT).show() }
+        } catch (_: Throwable) { Toast.makeText(a, Str.s(R.string.perms_008), Toast.LENGTH_SHORT).show() }
     }
 
     fun requestBattery(a: Activity) {
@@ -108,7 +127,7 @@ object Perms {
                 .setData(Uri.parse("package:${a.packageName}")))
         } catch (t: Throwable) {
             try { a.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-            catch (_: Throwable) { Toast.makeText(a, "无法打开电池优化设置，请手动进入 系统设置 → 电池优化。", Toast.LENGTH_SHORT).show() }
+            catch (_: Throwable) { Toast.makeText(a, Str.s(R.string.perms_009), Toast.LENGTH_SHORT).show() }
         }
     }
 
@@ -125,7 +144,7 @@ object Perms {
         for (i in tries) {
             try { a.startActivity(i); return } catch (_: Throwable) { }
         }
-        Toast.makeText(a, "无法打开应用启动管理，请手动进入 系统设置 → 应用 → 应用启动管理。", Toast.LENGTH_SHORT).show()
+        Toast.makeText(a, Str.s(R.string.perms_010), Toast.LENGTH_SHORT).show()
     }
 
     const val REQ_POST = 3001
@@ -135,34 +154,34 @@ object Perms {
     fun items(c: Context): List<Item> = listOf(
         Item(
             key = "listener",
-            title = "通知使用权",
-            desc = "未开启时，应用无法读取通知。",
+            title = Str.s(R.string.perms_011),
+            desc = Str.s(R.string.perms_012),
             ok = listenerGranted(c),
-            actionText = "去开启",
+            actionText = Str.s(R.string.perms_013),
             run = { a -> openListenerSettings(a) }
         ),
         Item(
             key = "post",
-            title = "通知权限（本应用）",
-            desc = "未开启时，应用无法在通知栏显示汇总通知。",
+            title = Str.s(R.string.perms_014),
+            desc = Str.s(R.string.perms_015),
             ok = postGranted(c),
-            actionText = "去授权",
+            actionText = Str.s(R.string.perms_016),
             run = { a -> requestPost(a) }
         ),
         Item(
             key = "battery",
-            title = "电池优化白名单",
-            desc = "未加入时，系统可能限制应用后台运行。",
+            title = Str.s(R.string.perms_017),
+            desc = Str.s(R.string.perms_018),
             ok = ignoringBattery(c),
-            actionText = "加白名单",
+            actionText = Str.s(R.string.perms_019),
             run = { a -> requestBattery(a) }
         ),
         Item(
             key = "startup",
-            title = "自启动 / 后台运行",
-            desc = "在系统的应用启动管理中设为手动管理，并允许自启动和后台活动（Honor 的入口名为「应用启动管理」）。",
+            title = Str.s(R.string.perms_020),
+            desc = Str.s(R.string.perms_021),
             ok = null,
-            actionText = "去设置",
+            actionText = Str.s(R.string.perms_022),
             run = { a -> openStartupManager(a) }
         )
     )

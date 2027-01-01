@@ -12,7 +12,9 @@ data class CheckItem(
     val name: String,
     val level: Int,
     val detail: String,
-    val hint: String = ""
+    val hint: String = "",
+    /** 稳定的机器键（如 "granted"）：判断用，别拿本地化后的 name 去比较 */
+    val key: String = ""
 )
 
 /**
@@ -21,6 +23,9 @@ data class CheckItem(
  * 都是只读操作；Root / Shizuku 模式下会跑两条 shell（dumpsys + abx2xml），放后台线程调用。
  */
 object SelfCheck {
+    /** 通知使用权这项的稳定键（设置页靠它决定点提示去跳系统设置） */
+    const val KEY_GRANTED = "granted"
+
     const val OK = 0
     const val WARN = 1
     const val FAIL = 2
@@ -46,9 +51,9 @@ object SelfCheck {
         /** 状态卡标题 */
         val title: String
             get() = when {
-                failCount > 0 -> "需要处理（$failCount 项）"
-                warnCount > 0 -> "部分可用（$warnCount 项受限）"
-                else -> "运行正常"
+                failCount > 0 -> Str.s(R.string.check_001, failCount)
+                warnCount > 0 -> Str.s(R.string.check_002, warnCount)
+                else -> Str.s(R.string.check_003)
             }
 
         val level: Int
@@ -65,25 +70,25 @@ object SelfCheck {
         val granted = (Settings.Secure.getString(c.contentResolver, "enabled_notification_listeners") ?: "")
             .contains(c.packageName)
         items.add(
-            if (granted) CheckItem("通知使用权", OK, "已开启")
-            else CheckItem("通知使用权", FAIL, "未开启", "点这里去开启")
+            if (granted) CheckItem(Str.s(R.string.check_004), OK, Str.s(R.string.check_005), key = KEY_GRANTED)
+            else CheckItem(Str.s(R.string.check_006), FAIL, Str.s(R.string.check_007), Str.s(R.string.check_008), KEY_GRANTED)
         )
 
         val conn = ListenerService.connected
         items.add(
-            if (conn) CheckItem("通知监听服务", OK, "已连接")
-            else CheckItem("通知监听服务", FAIL, "未连接", "未连接时回首页点状态行重连")
+            if (conn) CheckItem(Str.s(R.string.check_009), OK, Str.s(R.string.check_010))
+            else CheckItem(Str.s(R.string.check_011), FAIL, Str.s(R.string.check_012), Str.s(R.string.check_013))
         )
 
         val mode = Sh.mode(c)
         val st = Sh.status(c)
-        val modeOk = st.startsWith("可用")
+        val modeOk = Sh.usable(c)
         items.add(when {
-            mode == null -> CheckItem("权限模式", FAIL, "还没选择权限模式", "点「权限模式」选一个")
-            mode == Mode.NORMAL -> CheckItem("权限模式", WARN, "普通模式（只使用通知使用权）",
-                "只能查看并关闭通知，读不到渠道全集与运行中应用")
-            modeOk -> CheckItem("权限模式", OK, "${mode.title} · 可用")
-            else -> CheckItem("权限模式", FAIL, st, "在「权限模式」里重新授权")
+            mode == null -> CheckItem(Str.s(R.string.check_015), FAIL, Str.s(R.string.check_016), Str.s(R.string.check_017))
+            mode == Mode.NORMAL -> CheckItem(Str.s(R.string.check_018), WARN, Str.s(R.string.check_019),
+                Str.s(R.string.check_020))
+            modeOk -> CheckItem(Str.s(R.string.check_021), OK, Str.s(R.string.check_022, mode.title))
+            else -> CheckItem(Str.s(R.string.check_023), FAIL, st, Str.s(R.string.check_024))
         })
 
         val all = ChanStore.all(c, true)
@@ -91,10 +96,10 @@ object SelfCheck {
         val err = ChanStore.suError
         val okRead = err.isEmpty() && all.isNotEmpty()
         items.add(when {
-            okRead -> CheckItem("通知渠道", OK, "已读取 ${all.size} 个应用 / $chCount 个渠道")
-            mode == Mode.NORMAL -> CheckItem("通知渠道", WARN, "读不到（普通模式）", "需要 Root 或 Shizuku")
-            else -> CheckItem("通知渠道", FAIL,
-                "没读到：" + err.take(90).ifEmpty { "未知原因" }, "重新读取试试")
+            okRead -> CheckItem(Str.s(R.string.check_025), OK, Str.s(R.string.check_026, all.size, chCount))
+            mode == Mode.NORMAL -> CheckItem(Str.s(R.string.check_027), WARN, Str.s(R.string.check_028), Str.s(R.string.check_029))
+            else -> CheckItem(Str.s(R.string.check_030), FAIL,
+                Str.s(R.string.check_031) + err.take(90).ifEmpty { Str.s(R.string.check_032) }, Str.s(R.string.check_033))
         })
 
         var types: Int? = null
@@ -106,23 +111,23 @@ object SelfCheck {
             val n = Regex("types=\"(\\d+)\"").find(s)?.groupValues?.get(1)?.toIntOrNull()
             types = n
             if (n == null) {
-                items.add(CheckItem("接收类型", WARN,
-                    "读不到 notification_policy.xml 里的本应用记录",
-                    "系统可能还没写入，重新自检看看"))
+                items.add(CheckItem(Str.s(R.string.check_034), WARN,
+                    Str.s(R.string.check_035),
+                    Str.s(R.string.check_036)))
             } else if ((n and 15) == 15) {
-                items.add(CheckItem("接收类型", OK, "$n（${describe(n)}）"))
+                items.add(CheckItem(Str.s(R.string.check_037), OK, "$n（${describe(n)}）"))
             } else {
-                items.add(CheckItem("接收类型", WARN,
-                    "$n（${describe(n)}）", "静默 / 常驻通知可能收不到"))
+                items.add(CheckItem(Str.s(R.string.check_038), WARN,
+                    "$n（${describe(n)}）", Str.s(R.string.check_039)))
             }
         } else {
-            items.add(CheckItem("接收类型", WARN, "需 Root / Shizuku 才能读",
-                "普通模式下读不到 notification_policy.xml"))
+            items.add(CheckItem(Str.s(R.string.check_040), WARN, Str.s(R.string.check_041),
+                Str.s(R.string.check_042)))
         }
 
         val hidden = Hidden.all(c).size
         val snooze = Snoozed.all(c).size
-        items.add(CheckItem("本地规则", OK, "屏蔽规则 $hidden 条 · 延时规则 $snooze 条"))
+        items.add(CheckItem(Str.s(R.string.check_043), OK, Str.s(R.string.check_044, hidden, snooze)))
 
         return Report(
             items = items, granted = granted, connected = conn, mode = mode,
@@ -131,13 +136,19 @@ object SelfCheck {
         )
     }
 
-    /** types 位掩码 → 中文（1=对话 2=提醒 4=静默 8=常驻） */
+    /** types 位掩码 → 各类型名的资源 id（1=对话 2=提醒 4=静默 8=常驻）；纯函数，JVM 单测可断言 */
+    fun typeParts(n: Int): List<Int> {
+        val p = ArrayList<Int>(4)
+        if (n and 1 != 0) p.add(R.string.check_045)
+        if (n and 2 != 0) p.add(R.string.check_046)
+        if (n and 4 != 0) p.add(R.string.check_047)
+        if (n and 8 != 0) p.add(R.string.check_048)
+        return p
+    }
+
+    /** types 位掩码 → 显示文案（1=对话 2=提醒 4=静默 8=常驻） */
     fun describe(n: Int): String {
-        val p = ArrayList<String>()
-        if (n and 1 != 0) p.add("对话")
-        if (n and 2 != 0) p.add("提醒")
-        if (n and 4 != 0) p.add("静默")
-        if (n and 8 != 0) p.add("常驻")
-        return if (p.isEmpty()) "无" else p.joinToString(" + ")
+        val p = typeParts(n)
+        return if (p.isEmpty()) Str.s(R.string.check_049) else p.joinToString(" + ") { Str.s(it) }
     }
 }
