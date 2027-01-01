@@ -176,30 +176,8 @@ class HistoryActivity : Activity() {
         // 公共前台风控：保活、监听器对齐/重绑、自动检查更新（见 Foreground）
         // 启动页是消息页，这些必须在这里也跑一遍，否则一晚上后打开 App 不会自动重连
         Foreground.onResume(this)
-        // 进 App 就把还收纳着的通知释放回通知栏（原通知原样回来，不会丢）
-        releasePending()
-    }
-
-    /**
-     * 把「还收纳着」的通知释放回通知栏：snooze(key, 1) → 原通知立刻回来。
-     * 一次最多释放 30 条，免得一次弹太多。
-     */
-    private fun releasePending(manual: Boolean = false) {
-        val pend = History.pendingRelease(this)
-        if (pend.isEmpty()) { if (manual) toast("没有要释放的通知"); return }
-        var ok = 0
-        pend.take(30).forEach { g ->
-            if (ListenerService.releaseHeld(g.fkey)) {
-                History.markReleased(this, g.key())
-                ok++
-            }
-        }
-        if (ok > 0) {
-            val more = if (pend.size > 30) "（还有 ${pend.size - 30} 条，下次再释放）" else ""
-            toast("已释放 $ok 条通知到通知栏$more")
-        } else if (manual) {
-            toast("释放失败：监听器还没连上")
-        }
+        // 这里不再自动释放已收纳的通知：想放回就点菜单「释放已收纳通知」，
+        // 或把该应用加进白名单（勾选时会自动释放它自己的），不释放的话 24h 后系统也会自动放回。
     }
 
     override fun onPause() {

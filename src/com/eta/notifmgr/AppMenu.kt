@@ -41,6 +41,7 @@ fun Activity.appMenu(
         MenuEntry(R.drawable.ic_menu_trash, "回收站") {
             startActivity(Intent(this, TrashActivity::class.java))
         },
+        MenuEntry(R.drawable.ic_menu_restore, "释放已收纳通知") { releaseHeldAll(onRefresh) },
         MenuEntry(R.drawable.ic_menu_clear, "清除所有通知") { askClearAll(c, onRefresh) },
         MenuEntry(R.drawable.ic_menu_clear, "清除当前通知") { askClearRecorded(c, onRefresh) },
     )
@@ -103,6 +104,26 @@ fun Activity.appMenu(
 
 private fun Activity.tst(s: String) {
     Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+}
+
+/** 把还收纳着的普通通知释放回通知栏：snooze(key, 1) → 原通知立刻回来；一次最多 30 条 */
+fun Activity.releaseHeldAll(refresh: () -> Unit = {}) {
+    val pend = History.pendingRelease(this)
+    if (pend.isEmpty()) { tst("没有要释放的通知"); return }
+    var ok = 0
+    pend.take(30).forEach { g ->
+        if (ListenerService.releaseHeld(g.fkey)) {
+            History.markReleased(this, g.key())
+            ok++
+        }
+    }
+    if (ok > 0) {
+        val more = if (pend.size > 30) "（还有 ${pend.size - 30} 条，下次再释放）" else ""
+        tst("已释放 $ok 条通知到通知栏$more")
+    } else {
+        tst("释放失败：监听器还没连上")
+    }
+    refresh()
 }
 
 /** 清除所有通知：消息列表里的记录全部移入回收站（可恢复），不动系统通知与规则 */
