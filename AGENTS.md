@@ -331,6 +331,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 ## 版本历史（各版本实现要点，从长期记忆归档而来）
 
+- **v1.11.4（61）** 修「能收到但不被收纳」：v1.11.3 的迁移 `releaseHeld` 会把放回的 key 写进 `Capture.releasedKeys`（原意是「用户手动释放的不要再收」），普通通知之后同槽位的新消息也被这条永久豁免挡住（13:21 分身微信 `HANDLE` 了但没 `CAPTURE`）。规则改成：普通通知的放回豁免只对**刚放回那一条**（`wasJustReleased` 10 秒窗口）有效，之后同 key 的新通知 `Capture.untrack` 清掉标记照常接管；常驻通知保留原豁免（放回后一直留在通知栏）。
 - **v1.11.3（60）** 接管改为「普通通知 cancel、常驻才 snooze 收纳」（修同槽位被 snooze 压住 24h 导致收不到新通知）；迁移把旧的 snooze 收纳（含回收站里还压着的）放回；聚合通知标题用历史条数兜底。
 - **v1.10.1（56）** 「接管白名单」跳转应用页的 `EXTRA_FILTER=allowed` 改成只在本次启动生效，不再写回 `app_scope`（否则点一次白名单入口，以后打开应用页都停在「已放行」）。
 - **v1.10.0（55）** 白名单页并入「应用」页：`AllowActivity.kt` + manifest 条目删除；应用卡片右侧加接管开关（关 = 放行，挂「已放行」标签、带 `releaseHeldNow` 释放已收纳）、筛选加「已放行」（`scope=3`）、页首「分身应用」区块（开关写 `pkg|u128`）；渠道级放行（`pkg|ch`）搬到 `ChannelsActivity`（顶部「已放行此渠道」卡片可取消 + 长按类别菜单「放行此渠道 / 取消放行此渠道」）；设置里「接管通知（全局）」组删掉并进「权限与后台」组（接管开关 + 「接管怎么工作 ▾」折叠 + 接管白名单行跳应用页已放行），组副标题「Root 模式 · 接管已开 · 放行 N」；`AppMenu` 与设置的「接管白名单」入口改跳 `MainActivity(EXTRA_FILTER=allowed)`。

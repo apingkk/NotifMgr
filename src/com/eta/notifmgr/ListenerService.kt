@@ -308,11 +308,16 @@ class ListenerService : NotificationListenerService() {
             }
         }
         val item = put(sbn, impOf(sbn, rm))
-        // 刚被我们释放回通知栏的同一条通知（snooze 到期回调）→ 不再重复记一条历史
-        if (item != null && !Capture.wasJustReleased(sbn.key)) History.record(this, item)
+        // 刚被我们释放回通知栏的同一条通知（snooze 到期回调）→ 不再重复记一条历史，也不再立刻收回去
+        val justBack = item != null && Capture.wasJustReleased(sbn.key)
+        if (item != null && !justBack) History.record(this, item)
+        // 普通通知的「放回豁免」只对刚放回那一条有效：之后同槽位（同 key）的新消息视为新通知，
+        // 清掉 released 标记照常接管（否则迁移／放回一次后，该槽位以后永远不进接管）。
+        // 常驻通知（常驻/前台服务）保留豁免——放回后一直留在通知栏，直到用户自己取消放行或重启进程。
+        if (item != null && !justBack && !item.ongoing && Capture.isReleased(sbn.key)) Capture.untrack(sbn.key)
 
         // 接管：记完历史后把通知从通知栏收起（snooze 24h，不是 cancel），用聚合常驻通知代替
-        val capture = item != null && Capture.shouldCapture(this, sbn.packageName, ch, item.ongoing, sbn.key, item.userId)
+        val capture = item != null && !justBack && Capture.shouldCapture(this, sbn.packageName, ch, item.ongoing, sbn.key, item.userId)
         // 之前被收着、现在不收了（白名单放行 / 已手动释放 / 接管关了）→ 解除 held，让它回到当前列表
         if (item != null && !capture && Capture.isHeld(sbn.key)) Capture.clearHeld(sbn.key)
         if (capture) {
