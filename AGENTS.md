@@ -403,6 +403,15 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 列表里的服务数可能把同组多个实例算在一起（按 `ServiceRecord` 计数）；`Running.A.procs`/`svcs` 是聚合后的。
 - 待办想法：把「强制停止 / 杀进程」的结果 toast 改成带失败明细；运行页加「暂停自动刷新」开关（目前无定时器，不需要）。
 
+## 搜索框「×」清除（2026-01-02 起）
+
+`UiControls.kt` 的 `m3Input(hint, c, clearable = true)` → `EditText.attachClearButton(c)`：
+用 compound drawable（`R.drawable.ic_close`）画在框内右侧，**不改布局结构**；`TextWatcher` 里按 `text.isNotEmpty()` 切图标，
+`setOnTouchListener` 命中图标（含左侧 8dp 余量）时 `setText("")`——清空会走调用方自己的 TextWatcher，不用额外接回调。
+- 已开：`MainActivity`（应用页）、`HistoryActivity`（消息页）、`RunningActivity`（正在运行）三个搜索框；`UiDialog.inputDialog` 不开。
+- 注意：这是 `EditText.setOnTouchListener`，不要在同一个输入框上再设 OnTouchListener（会被覆盖）。
+- 图标色取 `c.onSurfaceVariant`（`setCompoundDrawableTintList`），无文字时传 0 资源清掉。
+
 ## 一级页返回手势（2026-01-02 起）
 
 「应用」「设置」两页按返回键 / 返回手势 = 回「消息」页（`BottomNav.backToMsgTab(Tab.APP / Tab.SET)` → `switchTab(Tab.MSG)`），

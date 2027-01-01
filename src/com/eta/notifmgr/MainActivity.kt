@@ -161,7 +161,7 @@ class MainActivity : Activity() {
             header.addView(tvStatus, lp())
 
             // 搜索框（按应用名 / 包名过滤）
-            search = m3Input(Str.s(R.string.main_006), c).apply {
+            search = m3Input(Str.s(R.string.main_006), c, clearable = true).apply {
                 addTextChangedListener(object : android.text.TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
                     override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}

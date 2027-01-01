@@ -161,7 +161,7 @@ class RunningActivity : Activity() {
         renderTips()
 
         // ---- 搜索 + 内存口径切换（RSS / PSS，放在搜索框右边，给过滤标签腾出整行） ----
-        val search = m3Input(Str.s(R.string.running_008), c)
+        val search = m3Input(Str.s(R.string.running_008), c, clearable = true)
         if (query.isNotEmpty()) search.setText(query)
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}

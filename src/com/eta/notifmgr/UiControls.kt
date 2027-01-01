@@ -341,7 +341,7 @@ fun Context.topBar(
     return wrap
 }
 
-fun Context.m3Input(hint: String, c: M3): EditText {
+fun Context.m3Input(hint: String, c: M3, clearable: Boolean = false): EditText {
     val et = EditText(this)
     et.hint = hint
     et.setTextColor(c.onSurface)
@@ -350,5 +350,39 @@ fun Context.m3Input(hint: String, c: M3): EditText {
     et.setSingleLine(true)
     et.setPadding(dp(16), dp(12), dp(16), dp(12))
     et.background = rounded(this, Color.TRANSPARENT, 12, c.outline, 1)
+    if (clearable) et.attachClearButton(c)
     return et
+}
+
+/**
+ * 搜索框右侧的「全部清除」×（用 compound drawable 画在框内，不改布局结构）：
+ * 有文字才显示，点一下清空（清空会走 EditText 自己的 TextWatcher，调用方不用再接回调）。
+ * 触达区比图标本身往左放宽 8dp，省得点不准。
+ */
+@Suppress("ClickableViewAccessibility")
+fun EditText.attachClearButton(c: M3, tintColor: Int = c.onSurfaceVariant) {
+    val et = this
+    et.setCompoundDrawablePadding(context.dp(6))
+    et.setCompoundDrawableTintList(ColorStateList.valueOf(tintColor))
+    fun syncIcon() {
+        val show = et.text?.isNotEmpty() == true
+        et.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, if (show) R.drawable.ic_close else 0, 0)
+    }
+    et.addTextChangedListener(object : android.text.TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+        override fun afterTextChanged(s: android.text.Editable?) = syncIcon()
+    })
+    syncIcon()
+    et.setOnTouchListener { v, e ->
+        val d = (v as EditText).compoundDrawablesRelative[2]
+        if (d == null || v.width == 0) return@setOnTouchListener false
+        val hit = e.x >= v.width - v.paddingRight - d.bounds.width() - context.dp(8)
+        if (!hit) return@setOnTouchListener false
+        when (e.action) {
+            MotionEvent.ACTION_DOWN -> true
+            MotionEvent.ACTION_UP -> { v.setText(""); true }
+            else -> false
+        }
+    }
 }

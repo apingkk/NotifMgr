@@ -128,7 +128,7 @@ class HistoryActivity : Activity() {
 
             // 搜索框：匹配应用名 / 标题 / 通知内容 / 包名（200 组上限时靠它找）
             query = PageState.queryOf("msg")
-            val search = m3Input(Str.s(R.string.history_004), c)
+            val search = m3Input(Str.s(R.string.history_004), c, clearable = true)
             if (query.isNotEmpty()) search.setText(query)
             search.addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
