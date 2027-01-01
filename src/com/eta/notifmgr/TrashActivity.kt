@@ -82,7 +82,7 @@ class TrashActivity : Activity() {
 
         content.removeAllViews()
         content.addView(segment(
-            arrayOf("已删除 ${trash.size}", "已屏蔽 ${hidden.size}", "已延时 ${snoozed.size}"), tab) { tab = it; refresh() })
+            arrayOf("已删除记录 ${trash.size}", "屏蔽规则 ${hidden.size}", "延时规则 ${snoozed.size}"), tab) { tab = it; refresh() })
 
         when (tab) {
             0 -> refreshTrash(trash)
@@ -145,7 +145,7 @@ class TrashActivity : Activity() {
             content.addView(text(
                 "已删除是空的。\n在「消息」里左滑一条通知 → 删除，就会出现在这里（可恢复）。\n" +
                     "超过 48 小时的通知也会自动移入这里，保留 $days 天后自动清除。\n" +
-                    "已屏蔽 / 已延时的类型规则在另外两栏，永不过期，清空回收站也不会动它们。",
+                    "屏蔽 / 延时规则在另外两栏，永不过期，清空回收站也不会动它们。",
                 c.onSurfaceVariant, Typo.bodySmall).apply { setPadding(0, dp(8), 0, 0) })
             return
         }
@@ -162,7 +162,7 @@ class TrashActivity : Activity() {
         val n = History.trash(this).size
         if (n == 0) { toast("回收站没有已删除的记录"); return }
         confirmDialog("清空已删除记录？",
-            "会彻底删掉 $n 条已删除的记录，不能恢复。\n已屏蔽 / 已延时的类型规则不受影响。", "清空", c) {
+            "会彻底删掉 $n 条已删除的记录，不能恢复。\n屏蔽 / 延时规则不受影响。", "清空", c) {
             confirmDialog("再确认一次", "清空已删除记录不可恢复。", "确定清空", c) {
                 History.clearTrash(this)
                 refresh()
@@ -237,10 +237,10 @@ class TrashActivity : Activity() {
     private fun refreshHidden(hidden: Collection<String>, snoozed: Map<String, SnoozeRule>) {
         if (hidden.isEmpty()) {
             content.addView(text(
-                "暂无屏蔽规则。\n在「消息」里左滑一条通知 → 屏蔽，该类型以后到达会自动撤销，规则会列在这里（永不过期）。",
+                "暂无屏蔽规则。\n在「消息」里左滑一条通知 → 屏蔽，该渠道以后到达的通知会自动关闭，规则会列在这里（永不过期）。",
                 c.onSurfaceVariant, Typo.bodySmall).apply { setPadding(0, dp(12), 0, 0) })
         } else {
-            content.addView(text("共 ${hidden.size} 条 · 按 应用 + 类型 生效 · 永不过期 · 点一条可恢复",
+            content.addView(text("共 ${hidden.size} 条 · 按 应用 + 渠道 生效 · 永不过期 · 点一条可取消",
                 c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(8), dp(4), dp(8)) })
             val box = card(c, c.surfaceContainerLow, 20, 0)
             hidden.sortedByDescending { Hidden.info(this, it)?.createdAt ?: 0L }
@@ -253,7 +253,7 @@ class TrashActivity : Activity() {
             content.addView(box, lp().apply { topMargin = dp(4) })
         }
         content.addView(text(
-            "恢复只删规则：之后该类型的新通知正常显示，已撤销的旧通知回不来。\n" +
+            "取消只删规则：之后该渠道的新通知正常显示，已经关闭的旧通知无法找回。\n" +
                 "屏蔽不改系统的通知渠道设置，也不影响回收站里的记录。",
             c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(10), dp(4), 0) })
         rulesFooter(hidden.size, snoozed.size)
@@ -275,7 +275,7 @@ class TrashActivity : Activity() {
         r1.addView(text(name, c.onSurface, Typo.body, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         r1.addView(tag("启用中", Tags.GREEN, c.isDark))
         row.addView(r1)
-        row.addView(text("类型：${chName ?: chId}（$chId）", c.onSurfaceVariant, Typo.label)
+        row.addView(text("渠道：${chName ?: chId}（$chId）", c.onSurfaceVariant, Typo.label)
             .apply { setPadding(0, dp(3), 0, 0) })
         row.addView(text("包名：$pkg" + (if (uid != 0) " · 分身（user $uid）" else ""), c.onSurfaceVariant, Typo.label)
             .apply { setPadding(0, dp(2), 0, 0) })
@@ -290,7 +290,7 @@ class TrashActivity : Activity() {
             (if (uid != 0) "空间：分身（user $uid）\n" else "") +
             "创建：${Hidden.fmtTime(ri?.createdAt ?: 0L)}\n" +
             "最近命中：${Hidden.fmtTime(ri?.lastHit ?: 0L)} · 命中 ${ri?.hits ?: 0} 次\n\n" +
-            "恢复只删除这条规则：之后该渠道的新通知会正常显示。\n已撤销的旧通知无法回来。"
+            "取消只删除这条规则：之后该渠道的新通知会正常显示。已经关闭的旧通知无法找回。"
         confirmDialog("恢复规则：$appName", msg, "恢复规则", c) {
             Hidden.remove(this, pkg, chId, uid)
             toast("已恢复：$appName / $chId")
@@ -303,10 +303,10 @@ class TrashActivity : Activity() {
     private fun refreshSnooze(snoozed: Map<String, SnoozeRule>, hidden: Collection<String>) {
         if (snoozed.isEmpty()) {
             content.addView(text(
-                "暂无延时规则。\n在通知上选「延时通知…」会按通知类型设置延时，到期自动失效。",
+                "暂无延时规则。\n在通知上选「延时这个渠道…」会按渠道设置延时，到期自动失效。",
                 c.onSurfaceVariant, Typo.bodySmall).apply { setPadding(0, dp(12), 0, 0) })
         } else {
-            content.addView(text("共 ${snoozed.size} 条 · 按通知类型生效 · 到期自动恢复 · 点一条可取消",
+            content.addView(text("共 ${snoozed.size} 条 · 按渠道生效 · 到期自动恢复 · 点一条可取消",
                 c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(8), dp(4), dp(8)) })
             val box = card(c, c.surfaceContainerLow, 20, 0)
             snoozed.entries.sortedBy { it.value.until }.forEachIndexed { idx, (key, r) ->
@@ -317,7 +317,7 @@ class TrashActivity : Activity() {
             content.addView(box, lp().apply { topMargin = dp(4) })
         }
         content.addView(text(
-            "取消后删掉这条规则，之后这个类型的新通知正常显示，并把当时延时的通知拉回来。",
+            "取消后删掉这条规则，之后这个渠道的新通知正常显示，并把当时延时的通知放回。",
             c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(10), dp(4), 0) })
         rulesFooter(hidden.size, snoozed.size)
     }
@@ -344,17 +344,17 @@ class TrashActivity : Activity() {
 
     private fun confirmUnsnooze(pkg: String, chId: String, uid: Int, appName: String, chName: String, r: SnoozeRule) {
         confirmDialog("取消延时？",
-            "类型：$appName · $chName\n包名：$pkg\n" +
+            "渠道：$appName · $chName\n包名：$pkg\n" +
                 (if (uid != 0) "空间：分身（user $uid）\n" else "") +
                 "渠道：$chId\n延时到：${Hidden.fmtTime(r.until)}\n\n" +
-                "取消后删除这条规则，之后这个类型的新通知正常显示；\n" +
-                "已被延时的通知会尝试立刻拉回来（个别拉不回就等它自然到期）。",
+                "取消后删除这条规则，之后这个渠道的新通知正常显示；\n" +
+                "已被延时的通知会立刻放回（个别放不回就等它自然到期）。",
             "取消延时", c) {
             var back = 0
             r.keys.forEach { k -> if (ListenerService.unsnoozeKey(k)) back++ }
             Snoozed.remove(this, pkg, chId, uid)
             content.postDelayed({ if (!isFinishing) refresh() }, 600)
-            toast("已取消延时" + if (back > 0) "，$back 条通知已拉回" else "")
+            toast("已取消延时" + if (back > 0) "，$back 条通知已放回" else "")
             refresh()
         }
     }
@@ -379,14 +379,14 @@ class TrashActivity : Activity() {
         confirmDialog("清空全部规则？",
             "将删除 $h 条屏蔽规则和 $s 条延时规则。\n" +
                 "· 屏蔽规则删除后，这些渠道的新通知会重新出现；\n" +
-                "· 延时规则删除后，该类型的新通知正常显示，正在延时的通知会尝试拉回来。\n" +
-                "已撤销的旧通知无法恢复。",
+                "· 延时规则删除后，该渠道的新通知正常显示，正在延时的通知会尝试放回。\n" +
+                "已经关闭的旧通知无法找回。",
             "继续", c) {
-            confirmDialog("再次确认", "确认清空全部规则？此操作不可撤销。", "全部清空", c) {
+            confirmDialog("再次确认", "确认清空全部规则？此操作不可恢复。", "全部清空", c) {
                 Hidden.removeAll(this)
                 var back = 0
                 Snoozed.clearAll(this).forEach { r -> r.keys.forEach { k -> if (ListenerService.unsnoozeKey(k)) back++ } }
-                toast("已清空全部规则" + if (back > 0) "，$back 条通知已拉回" else "")
+                toast("已清空全部规则" + if (back > 0) "，$back 条通知已放回" else "")
                 refresh()
             }
         }

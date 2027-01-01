@@ -102,7 +102,7 @@ object RuleBackup {
         for (i in 0 until hArr.length()) {
             val o = hArr.optJSONObject(i) ?: continue
             val pkg = o.optString("packageName", ""); val ch = o.optString("channelId", "")
-            if (isRisky(pkg, ch)) risky.add("隐藏 · $pkg / $ch")
+            if (isRisky(pkg, ch)) risky.add("屏蔽 · $pkg / $ch")
         }
         for (i in 0 until sArr.length()) {
             val o = sArr.optJSONObject(i) ?: continue

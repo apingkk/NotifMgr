@@ -42,7 +42,7 @@ fun Activity.appMenu(
         MenuEntry(R.drawable.ic_menu_trash, "回收站") {
             startActivity(Intent(this, TrashActivity::class.java))
         },
-        MenuEntry(R.drawable.ic_menu_restore, "释放已收纳通知") { releaseHeldAll(onRefresh) },
+        MenuEntry(R.drawable.ic_menu_restore, "把收起的通知放回通知栏") { releaseHeldAll(onRefresh) },
         MenuEntry(R.drawable.ic_menu_clear, "清除所有通知") { askClearAll(c, onRefresh) },
         MenuEntry(R.drawable.ic_menu_clear, "清除当前通知") { askClearRecorded(c, onRefresh) },
     )
@@ -50,10 +50,10 @@ fun Activity.appMenu(
         MenuEntry(R.drawable.ic_menu_bell, "接管通知", switch = capOn) {
             val on = !Capture.enabled(this)
             Capture.setEnabled(this, on)
-            tst(if (on) "已开启接管：通知栏只留一条聚合通知" else "已关闭接管")
+            tst(if (on) "已开启接管：通知栏只显示一条汇总通知" else "已关闭接管")
             onRefresh()
         },
-        MenuEntry(R.drawable.ic_menu_tune, "接管白名单") {
+        MenuEntry(R.drawable.ic_menu_tune, "已放行的应用和渠道") {
             // 白名单已并入「应用」页：直接跳到「已放行」筛选（应用卡片右侧开关就是放行）
             startActivity(Intent(this, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_FILTER, "allowed")
@@ -73,9 +73,9 @@ fun Activity.appMenu(
         MenuEntry(R.drawable.ic_menu_bell, "通知使用权") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         },
-        MenuEntry(R.drawable.ic_menu_link, "重绑监听器") {
+        MenuEntry(R.drawable.ic_menu_link, "重连通知监听服务") {
             val ok = Foreground.rebind(this, force = true)
-            tst(if (ok) "正在重新连接监听器…" else "请求失败，去系统通知使用权页开关一次")
+            tst(if (ok) "正在重新连接通知监听服务…" else "重连失败：请到系统「通知使用权」里关一次再开")
             onRefresh()
         },
         MenuEntry(R.drawable.ic_menu_battery, "电池优化") { requestIgnoreBatteryOpt() },
@@ -113,10 +113,10 @@ private fun Activity.tst(s: String) {
     Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 }
 
-/** 把还收纳着的常驻通知释放回通知栏：snooze(key, 1) → 原通知立刻回来；一次最多 30 条 */
+/** 把还收起的常驻通知放回通知栏：snooze(key, 1) → 原通知立刻回来；一次最多 30 条 */
 fun Activity.releaseHeldAll(refresh: () -> Unit = {}) {
     val pend = History.pendingRelease(this, includeOngoing = true)
-    if (pend.isEmpty()) { tst("没有要释放的通知"); return }
+    if (pend.isEmpty()) { tst("没有已收起的通知"); return }
     var ok = 0
     pend.take(30).forEach { g ->
         if (ListenerService.releaseHeld(g.fkey)) {
@@ -125,10 +125,10 @@ fun Activity.releaseHeldAll(refresh: () -> Unit = {}) {
         }
     }
     if (ok > 0) {
-        val more = if (pend.size > 30) "（还有 ${pend.size - 30} 条，下次再释放）" else ""
-        tst("已释放 $ok 条通知到通知栏$more")
+        val more = if (pend.size > 30) "（还有 ${pend.size - 30} 条，可再次点击放回）" else ""
+        tst("已将 $ok 条通知放回通知栏$more")
     } else {
-        tst("释放失败：监听器还没连上")
+        tst("无法放回：通知监听服务未连接")
     }
     refresh()
 }
@@ -139,15 +139,15 @@ fun Activity.askClearAll(c: M3, refresh: () -> Unit = {}) {
     if (n == 0) { tst("消息列表是空的"); return }
     confirmDialog("清除所有通知？",
         "会把消息列表里的 $n 条记录全部移入回收站，并清空通知栏。\n\n" +
-            "· 通知栏：普通通知直接撤销；常驻 / 前台服务通知系统不允许撤销，改用收纳（24 小时后自动回来）\n" +
-            "· 不动隐藏 / 延时规则；白名单里的应用保留在状态栏\n" +
+            "· 通知栏：普通通知直接关闭；常驻 / 前台服务通知系统不允许关闭，改为收起（24 小时后自动放回）\n" +
+            "· 不动屏蔽 / 延时规则；已放行的应用保留在通知栏\n" +
             "· 回收站里可以单条恢复，也可以彻底删除或清空，保留 ${History.trashDays(this)} 天",
         "清除", c) {
         val (moved, cancelled, held) = clearAllNow(this)
         refresh()
         val tail = when {
-            held > 0 -> "；通知栏撤销 $cancelled 条、收纳 $held 条常驻"
-            cancelled > 0 -> "；通知栏撤销 $cancelled 条"
+            held > 0 -> "；通知栏关闭 $cancelled 条、收起 $held 条常驻"
+            cancelled > 0 -> "；通知栏关闭 $cancelled 条"
             else -> ""
         }
         tst("已把 $moved 条移入回收站$tail")
@@ -178,14 +178,14 @@ fun Activity.askClearRecorded(c: M3, refresh: () -> Unit = {}) {
     if (n == 0) { tst("列表里没有通知"); return }
     confirmDialog("清除当前通知？",
         "会清空通知栏里现在的 $n 条通知。\n\n" +
-            "· 普通通知：直接撤销\n" +
-            "· 常驻 / 前台服务通知：系统不允许撤销，改用收纳（24 小时后自动回来，进「消息」页不会自动弹回来）\n" +
-            "· 历史记录不动，隐藏 / 延时规则不动；白名单里的应用保留在状态栏",
+            "· 普通通知：直接关闭\n" +
+            "· 常驻 / 前台服务通知：系统不允许关闭，改为收起（24 小时后自动放回，不会自动回到通知记录）\n" +
+            "· 通知记录不动，屏蔽 / 延时规则不动；已放行的应用保留在通知栏",
         "清除", c) {
         val (cancelled, held, failed) = clearShadeAndReset(this)
         refresh()
         val tail = when {
-            held > 0 -> "，另有 $held 条常驻已收纳"
+            held > 0 -> "，另有 $held 条常驻已收起"
             failed > 0 -> "，$failed 条失败"
             else -> ""
         }
@@ -205,7 +205,7 @@ fun Activity.reloadChannels(refresh: () -> Unit = {}) {
         try { ChanStore.all(app, true) } catch (_: Throwable) { }
         runOnUiThread {
             chansReloading = false
-            tst(if (ChanStore.suError.isEmpty()) "已重新读取渠道" else "读取失败：${ChanStore.suError.take(80)}")
+            tst(if (ChanStore.suError.isEmpty()) "已重新读取渠道" else "读取通知渠道失败：${ChanStore.suError.take(80)}")
             refresh()
         }
     }.start()
@@ -276,13 +276,13 @@ private fun doPostTest(act: Activity) {
 /** 使用说明：重点解释「过夜后监听器未连接」的原因和处置 */
 fun Activity.showHelp(c: M3) {
     val helpText = """
-为什么过夜后会显示「监听器未连接」？
+为什么过夜后会显示「通知监听服务未连接」？
 
 • 手机厂商的省电策略（部分机型叫「应用清理 / 睡眠清理 / 智能省电」）会在深夜把后台进程杀掉。
   进程被杀后，系统的通知监听服务不会自动重新绑定，于是隔天打开应用看到的就是「未连接」，
   期间的通知也没有被记录。
 • 本应用会在打开时 / 通知使用权已开但未连接时自动重连（Root / Shizuku 下是让系统重新走一遍
-  绑定流程，一般几秒内就会显示「监听器已连接」）；也可以点状态行或 ☰ →「重绑监听器」。
+  绑定流程，一般几秒内就会显示「通知监听服务已连接」）；也可以点状态行或 ☰ →「重连通知监听服务」。
   普通模式只能自己去系统「通知使用权」里把开关关一次再打开。
 
 想彻底减少被清理（推荐做一下）：
@@ -295,7 +295,7 @@ fun Activity.showHelp(c: M3) {
 4. 通知使用权开关保持开启。
 5. 设置 → 权限与后台 → 「后台常驻（前台服务）」保持开启（本应用会在通知栏常驻一条）。
 
-说明：没有系统级白名单时，被厂商清理是正常的；能做的是常驻前台服务保活、被杀后自动重连，
+说明：系统没有给本应用后台豁免时，被厂商清理是正常的；能做的是常驻前台服务保活、被杀后自动重连，
 以及在「权限引导」里把该开的权限都开齐。
 """.trimIndent()
     val d = android.app.Dialog(this)

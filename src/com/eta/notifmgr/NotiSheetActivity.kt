@@ -172,13 +172,13 @@ class NotiSheetActivity : Activity() {
         confirmDialog("清除全部通知？",
             "会把消息列表里的 $n 条记录移入回收站，并清空通知栏里现在的 $shadeN 条。\n\n" +
                 "· 回收站里可以单条恢复，保留 ${History.trashDays(this)} 天\n" +
-                "· 白名单里的应用保留在状态栏；隐藏 / 延时规则不动",
+                "· 已放行的应用保留在通知栏；屏蔽 / 延时规则不动",
             "清除", c) {
             val (moved, cancelled, held) = clearAllNow(this)
             try { Capture.update(this) } catch (_: Throwable) { }
             val tail = when {
-                held > 0 -> "，通知栏撤销 $cancelled 条、收纳 $held 条常驻"
-                cancelled > 0 -> "，通知栏撤销 $cancelled 条"
+                held > 0 -> "，通知栏关闭 $cancelled 条、收起 $held 条常驻"
+                cancelled > 0 -> "，通知栏关闭 $cancelled 条"
                 else -> ""
             }
             toast("已把 $moved 条移入回收站$tail")

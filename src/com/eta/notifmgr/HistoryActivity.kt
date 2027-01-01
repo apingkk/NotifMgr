@@ -213,7 +213,7 @@ class HistoryActivity : Activity() {
 
     private fun buildFilter() {
         filterRow.removeAllViews()
-        val labels = listOf("全部", "现在", "今天", "昨天")
+        val labels = listOf("全部", "10 分钟内", "今天", "昨天")
         labels.forEachIndexed { i, label ->
             filterRow.addView(chip(label, filter == i) {
                 filter = i
@@ -265,7 +265,7 @@ class HistoryActivity : Activity() {
         footer = null
         curList = list
         rendered = 0
-        tvSub.text = "共 ${all.size} 条 · 仅存本机 · 超 48 小时自动移入回收站"
+        tvSub.text = "共 ${all.size} 条 · 仅存本机 · 48 小时后自动移入回收站"
 
         if (list.isEmpty()) {
             content.addView(text(
@@ -492,11 +492,11 @@ class HistoryActivity : Activity() {
         row.addView(actBtn(if (matched != null) "取消放行" else "放行", R.drawable.ic_act_allow, c.primary) {
             if (matched != null) {
                 Capture.removeAllow(this, matched)
-                toast("已取消白名单：$matched")
+                toast("已取消放行：$matched")
             } else {
                 val k = allowKeyFor(g)
                 Capture.addAllow(this, k)
-                toast("已加白名单：$k（接管通知时放行）")
+                toast("已放行：$k（接管通知时不会收进本应用）")
             }
             collapseSwipe(animate = false)
             forceRefresh()
@@ -626,12 +626,12 @@ class HistoryActivity : Activity() {
         val risky = g.pkg in SYSTEM_PKGS || RISKY_CH.any { ch.contains(it, ignoreCase = true) }
         val cnt = History.all(this).count { it.pkg == g.pkg && it.channel == ch && it.userId == g.userId }
         confirmDialog(
-            "屏蔽该类型通知？",
-            "应用：$app\n类型：$chName（$ch）\n\n" +
-                "· 以后这个类型的通知到达时自动撤销，不再进消息列表\n" +
-                "· 当前这个类型的 $cnt 条记录移入回收站（可恢复），在系统里还没放回的也会一起撤掉\n" +
-                "· 不改系统的通知渠道设置；规则可在「回收站 → 已屏蔽」里恢复" +
-                (if (risky) "\n\n⚠ 这是系统包或安全相关类型，屏蔽可能影响系统提示" else ""),
+            "屏蔽这个渠道？",
+            "应用：$app\n渠道：$chName（$ch）\n\n" +
+                "· 以后这个渠道的通知到达时自动关闭，不再写入通知记录\n" +
+                "· 当前这个渠道的 $cnt 条记录移入回收站（可恢复），通知栏里还在显示的也会一起关闭\n" +
+                "· 不改系统的通知渠道设置；规则可在「回收站 → 屏蔽规则」里取消" +
+                (if (risky) "\n\n⚠ 这是系统包或安全相关渠道，屏蔽可能影响系统提示" else ""),
             "屏蔽", c) {
             val moved = hideTypeNow(this, g.pkg, ch, g.userId, chName, g.entries.firstOrNull()?.imp ?: -1)
             swipeOpenKey = null

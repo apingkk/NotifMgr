@@ -70,7 +70,7 @@ class KeepService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
             val ch = NotificationChannel(CHANNEL_IDLE, "后台常驻", NotificationManager.IMPORTANCE_MIN)
-            ch.description = "保持监听器在线用的低优先级通知"
+            ch.description = "保持通知监听服务在线用的低优先级通知"
             ch.setShowBadge(false)
             ch.setSound(null, null)
             ch.enableVibration(false)

@@ -118,7 +118,7 @@ echo '@@PSS'
         }
         if (Sh.mode(c) == null || Sh.mode(c) == Mode.NORMAL) {
             s.ok = false
-            s.err = "当前是「普通（通知使用权）」模式。\n读取运行中的应用需要 Root 或 Shizuku 权限：\n设置 → 权限方式，切到 Root 或 Shizuku。"
+            s.err = "当前是「普通（通知使用权）」模式。\n读取运行中的应用需要 Root 或 Shizuku 权限：\n设置 → 权限模式，切到 Root 或 Shizuku。"
             return s
         }
         val res = Privilege.of(c).exec(SCRIPT, 12000)

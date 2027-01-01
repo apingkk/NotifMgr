@@ -144,7 +144,7 @@ class MainActivity : Activity() {
                         val m = Sh.mode(this@MainActivity)
                         if (m == Mode.ROOT || m == Mode.SHIZUKU) {
                             Foreground.rebind(this@MainActivity, force = true)
-                            toast("正在重新连接监听器…")
+                            toast("正在重新连接通知监听服务…")
                         } else {
                             toast("普通模式无法自动重连，请到系统「通知使用权」里把本应用关一次再开")
                             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -361,12 +361,12 @@ class MainActivity : Activity() {
         if (g && !conn) {
             // 监听器掉线（进程被杀 / 系统解绑）时，每秒 tick 里节流地尝试重连
             Foreground.rebind(this, force = false)
-            tvStatus.text = if (Foreground.isRebinding()) "监听器未连接 · 正在重新连接…"
-                else "监听器未连接 · 点这里重连（长按打开系统设置）"
+            tvStatus.text = if (Foreground.isRebinding()) "通知监听服务未连接 · 正在重新连接…"
+                else "通知监听服务未连接 · 点此重连（长按打开系统设置）"
         } else {
             tvStatus.text = when {
-                !g -> "未开启通知使用权 · 点这里去开启"
-                else -> "监听器已连接 · 点应用看它的通知渠道和正在用的通知"
+                !g -> "未开启通知使用权 · 点此开启"
+                else -> "通知监听服务已连接 · 点按应用查看通知渠道和当前通知"
             }
         }
         tvStatus.setTextColor(if (g && conn) c.onSurfaceVariant else c.error)
@@ -583,7 +583,7 @@ class MainActivity : Activity() {
         } else {
             Capture.addAllow(this, key)
             val n = Capture.releaseHeldNow(this, r.pkg, r.userId)
-            toast(if (n > 0) "已放行：${r.label}，并释放了 $n 条已收纳的通知" else "已放行：${r.label}（不接管）")
+            toast(if (n > 0) "已放行：${r.label}，并放回了 $n 条已收起的通知" else "已放行：${r.label}（不接管）")
             Diag.d(this, "allow + $tag released=$n")
         }
         forceRefresh()

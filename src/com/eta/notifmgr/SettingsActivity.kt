@@ -144,10 +144,11 @@ class SettingsActivity : Activity() {
         sectionStatus()
         // 权限方式 + 接管通知合并成一组（接管不再单独占一组）；屏蔽 / 延时规则统一在「回收站」页
         val allowN = Capture.allow(this).size
+        val modeTxt = if (cur == null) "未选择模式" else "${cur.short} 模式"
         group("权限与后台", "perm",
-            "${cur?.short ?: "未选"} 模式 · " +
-                (if (Capture.enabled(this)) "接管已开" else "接管未开") +
-                " · 放行 $allowN") { sectionPerm(cur) }
+            "$modeTxt · " +
+                (if (Capture.enabled(this)) "接管已开启" else "接管已关闭") +
+                " · 放行 $allowN 项") { sectionPerm(cur) }
         group("常用操作", "ops") { sectionOps(cur) }
         group("外观", "look") { sectionAppearance() }
         group("关于", "about") { sectionAbout() }
@@ -192,12 +193,12 @@ class SettingsActivity : Activity() {
         if (r != null) {
             // 指标网格（3 列 × 2 行，紧凑）：标签小字 + 值加粗；数据变了才做入场动画，刷新不闪
             val tiles = listOf(
-                "权限方式" to (r.mode?.short ?: "未选") + (if (r.mode != null) " 模式" else ""),
-                "连接状态" to (if (r.connected) "已连接" else "未连接"),
-                "接收类型" to (r.types?.toString() ?: "未读取"),
-                "应用 / 渠道" to (if (r.apps > 0) "${r.apps} / ${r.channels}" else "—"),
-                "已屏蔽" to "${r.hidden}",
-                "已延时" to "${r.snooze}"
+                "权限模式" to (r.mode?.let { "${it.short} 模式" } ?: "未选择"),
+                "通知监听服务" to (if (r.connected) "已连接" else "未连接"),
+                "接收类型" to (r.types?.let { if ((it and 15) == 15) "全部" else "$it" } ?: "未读取"),
+                "应用 / 渠道" to (if (r.apps > 0) "${r.apps} · ${r.channels}" else "—"),
+                "屏蔽规则" to "${r.hidden} 条",
+                "延时规则" to "${r.snooze} 条"
             )
             val tileKey = tiles.joinToString("|") { it.second } + "|" + c.isDark
             val animate = tileKey != lastTileKey
@@ -215,7 +216,7 @@ class SettingsActivity : Activity() {
                     tile.addView(text(label, c.onSurfaceVariant, Typo.micro))
                     tile.addView(text(value, c.onSurface, Typo.bodySmall, true).apply { setPadding(0, dp(1), 0, 0) })
                     // 「已屏蔽 / 已延时」点一下直达回收站对应分栏（规则统一收在回收站里）
-                    val jump = when (label) { "已屏蔽" -> 1; "已延时" -> 2; else -> -1 }
+                    val jump = when (label) { "屏蔽规则" -> 1; "延时规则" -> 2; else -> -1 }
                     if (jump >= 0) {
                         tile.isClickable = true
                         tile.background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)),
@@ -290,7 +291,7 @@ class SettingsActivity : Activity() {
         if (r != null && (r.mode == Mode.ROOT || r.mode == Mode.SHIZUKU) && !r.modeOk &&
             (r.hidden > 0 || r.snooze > 0)) {
             content.addView(text(
-                "规则仍保留在本机，但当前读不到系统渠道和总开关（权限方式失效）。",
+                "规则仍保留在本机，但当前读不到系统渠道和总开关（权限模式失效）。",
                 c.onSurfaceVariant, Typo.label).apply { setPadding(dp(6), dp(8), dp(6), 0) })
         }
     }
@@ -358,12 +359,12 @@ class SettingsActivity : Activity() {
     private fun sectionPerm(cur: Mode?) {
         val box = card(c, c.surfaceContainerLow, 20, 0)
 
-        // ---- 权限方式（分段选择器，之前单独一组，现在并进来） ----
+        // ---- 权限模式（分段选择器，之前单独一组，现在并进来） ----
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(10))
         }
-        top.addView(text("权限方式", c.onSurfaceVariant, Typo.label, true).apply { setPadding(dp(4), 0, 0, dp(8)) })
+        top.addView(text("权限模式", c.onSurfaceVariant, Typo.label, true).apply { setPadding(dp(4), 0, 0, dp(8)) })
         val seg = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
@@ -392,10 +393,10 @@ class SettingsActivity : Activity() {
         val st = report?.modeText ?: ""
         val ok = cur == Mode.NORMAL || st.startsWith("可用") || st.isEmpty()
         val line = when (cur) {
-            Mode.NORMAL -> "普通模式：只能查看、撤销、延时通知"
+            Mode.NORMAL -> "普通模式：只能查看并关闭通知、按渠道延时"
             Mode.ROOT -> if (ok) "Root 已授权，可读取通知总开关和渠道。" else st.ifEmpty { "正在检查…" }
             Mode.SHIZUKU -> if (ok) "Shizuku 已授权，可读取通知总开关和渠道。" else st.ifEmpty { "正在检查…" }
-            null -> "还没选过权限方式"
+            null -> "还没选择权限模式"
         }
         val tvSt = text(line, if (ok) c.onSurfaceVariant else c.error, Typo.label)
             .apply { setPadding(dp(4), dp(8), dp(4), 0) }
@@ -413,8 +414,8 @@ class SettingsActivity : Activity() {
         })
         if (permHelpOpen) {
             top.addView(text(
-                "三种权限方式的差别\n" +
-                    "· 普通：只用通知使用权，能看通知、撤销、延时、隐藏；读不到通知总开关和渠道全集。\n" +
+                "三种权限模式的差别\n" +
+                    "· 普通：只使用通知使用权，能查看并关闭通知、按渠道延时和屏蔽；读不到通知总开关和渠道全集。\n" +
                     "· Shizuku：需安装并启动 Shizuku 并授权，可读取总开关、全部渠道、运行中应用。\n" +
                     "· Root：同 Shizuku，走 su。\n\n" +
                     "接收类型（Android 13+ 的通知类型过滤）\n" +
@@ -438,7 +439,7 @@ class SettingsActivity : Activity() {
 
         // ---- 后台常驻开关 ----
         box.addView(switchRow("后台常驻（前台服务）",
-            "通知栏常驻一条，保持进程不被清；划掉任务卡也会自己回来",
+            "在通知栏保留一条常驻通知，避免服务被系统清理；从最近任务中移除后会自动恢复",
             Keep.alive(this)) {
             Keep.setAlive(this, !Keep.alive(this))
             if (Keep.alive(this)) KeepService.start(this) else KeepService.stop(this)
@@ -450,17 +451,17 @@ class SettingsActivity : Activity() {
         val capOn = Capture.enabled(this)
         val allow = Capture.allow(this)
         box.addView(switchRow(
-            "接管全部通知",
-            if (capOn) "通知到达后立刻收进「消息」，通知栏只留一条聚合常驻通知"
-            else "关闭时：通知正常留在通知栏，只记历史",
+            "接管通知",
+            if (capOn) "对所有未放行的应用和渠道生效。新通知会收进本应用并写入通知记录；通知栏只显示一条汇总通知。"
+            else "关闭后，通知正常显示在通知栏，只写入通知记录。",
             capOn
         ) {
             Capture.setEnabled(this, !capOn)
             forceRefresh()
-            toast(if (!capOn) "已开启接管，通知栏只留一条聚合通知" else "已关闭接管")
+            toast(if (!capOn) "已开启接管：通知栏只显示一条汇总通知" else "已关闭接管")
         })
         box.addView(text(
-            "接管 = 收到 → 记历史 → 从通知栏收起 → 一条聚合常驻通知；白名单（已放行）除外。",
+            "开启后，新通知会收进本应用并记入通知记录；通知栏只保留一条汇总通知。已放行的应用和渠道不受影响。",
             c.onSurfaceVariant, Typo.label).apply { setPadding(dp(18), 0, dp(18), dp(4)) })
         box.addView(text(if (captureHelpOpen) "收起接管说明 ▴" else "接管怎么工作 ▾",
             c.primary, Typo.caption, true).apply {
@@ -470,21 +471,21 @@ class SettingsActivity : Activity() {
         })
         if (captureHelpOpen) {
             box.addView(text(
-                "· 通知栏里已经挂着的也会一并收走（已放行的除外）\n" +
-                    "· 常驻 / 前台服务通知一样会收（snooze，24 小时后自动回来）；想一直显示就放行\n" +
-                    "· 进「消息」页不会自动放回；点菜单「释放已收纳通知」才放回（原图标 / 内容 / 点击都在）\n" +
-                    "· 一直不释放也没事：24 小时后系统会自动让它回来\n" +
-                    "· 本应用自己的通知不接管\n" +
-                    "· 声音 / 振动 / 横幅已经发生了，收起只能去掉通知栏里的残留",
+                "· 开启时，通知栏里已有的通知也会收进本应用（已放行的除外）\n" +
+                    "· 常驻通知（如播放器、VPN）也会收起，24 小时后自动放回；想一直显示可将该应用放行\n" +
+                    "· 进入通知记录不会自动放回；要放回请选择菜单「把收起的通知放回通知栏」\n" +
+                    "· 不操作也没关系：24 小时后系统会自动放回\n" +
+                    "· 本应用发出的通知不会被接管\n" +
+                    "· 收起只会移除通知栏里的通知；声音、振动和横幅提醒已经发生",
                 c.onSurfaceVariant, Typo.label).apply {
                 setLineSpacing(0f, 1.15f)
                 setPadding(dp(18), 0, dp(18), dp(10))
             })
         }
         box.addView(divider())
-        box.addView(actionRow("接管白名单",
-            if (allow.isEmpty()) "没有放行的应用（全部接管）· 在「应用」页关掉接管开关就是放行"
-            else "已放行 ${allow.size} 项 · 去「应用」页的「已放行」里管理") {
+        box.addView(actionRow("已放行的应用和渠道",
+            if (allow.isEmpty()) "尚未放行任何应用或渠道（全部接管）。在应用页关闭接管开关即可放行。"
+            else "已放行 ${allow.size} 项 · 前往应用页的「已放行」里管理") {
             val i = Intent(this@SettingsActivity, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_FILTER, "allowed")
                 .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
@@ -497,13 +498,13 @@ class SettingsActivity : Activity() {
         val recOng = History.recordOngoing(this)
         box.addView(switchRow(
             "记录常驻通知",
-            if (recOng) "播放器 / VPN / 前台服务这类常驻通知也记进「消息」（同一渠道合并成一条）"
-            else "不记：播放器、VPN、前台服务这类常驻通知不进「消息」，通知栏照常显示",
+            if (recOng) "记录：播放器、VPN、前台服务等常驻通知也写入通知记录（同一渠道合并为一条）"
+            else "不记录：播放器、VPN、前台服务等常驻通知不写入通知记录，仍正常显示在通知栏。",
             recOng
         ) {
             History.setRecordOngoing(this, !recOng)
             forceRefresh()
-            toast(if (!recOng) "以后常驻通知也会记进「消息」（同一渠道合并成一条）" else "常驻通知不再记进「消息」")
+            toast(if (!recOng) "以后常驻通知也会写入通知记录（同一渠道合并为一条）" else "常驻通知不再写入通知记录")
         })
         content.addView(box, lp().apply { topMargin = dp(8) })
     }
@@ -599,20 +600,20 @@ class SettingsActivity : Activity() {
         val box = card(c, c.surfaceContainerLow, 20, 16)
         box.addView(text(
             "本应用不修改渠道开关、重要度、锁屏和铃声设置。\n" +
-                "只做三件事：撤销当前通知、按渠道延时、保存本机隐藏规则。",
+                "只做三件事：关闭当前通知、按渠道延时、保存本机屏蔽规则。",
             c.onSurface, Typo.caption))
         box.addView(text(
-            "1. 撤销当前通知：系统可能拒绝，例如常驻或前台服务通知。\n" +
-                "2. 延时通知：同类新通知也会自动延时，到期自动恢复。\n" +
-                "3. 隐藏规则：之后同渠道的通知到达时自动撤销。\n" +
-                "4. 屏蔽 / 延时规则存在本机（SharedPreferences），重启后仍在；在「回收站 → 已屏蔽 / 已延时」里查看、恢复和导出备份。\n" +
+            "1. 关闭当前通知：系统可能拒绝，例如常驻或前台服务通知。\n" +
+                "2. 延时通知：该渠道之后的新通知也会自动延时，到期自动恢复。\n" +
+                "3. 屏蔽规则：之后同渠道的通知到达时自动关闭。\n" +
+                "4. 屏蔽 / 延时规则存在本机（SharedPreferences），重启后仍在；在「回收站 → 屏蔽规则 / 延时规则」里查看、恢复和导出备份。\n" +
                 "5. 修改渠道设置请到系统「应用通知设置」。",
             c.onSurfaceVariant, Typo.label).apply {
             setLineSpacing(0f, 1.2f)
             setPadding(0, dp(8), 0, 0)
         })
         box.addView(text(
-            "已经撤销的历史通知通常无法恢复；隐藏规则可以恢复，但不会重新显示旧通知。\n" +
+            "已经关闭的历史通知通常无法找回；屏蔽规则可以取消，但不会重新显示旧通知。\n" +
                 "Root 失效后规则仍可能保留，但读不到系统渠道和总开关。",
             Tags.AMBER, Typo.label).apply { setPadding(0, dp(10), 0, 0) })
         content.addView(box, lp().apply { topMargin = dp(8) })
@@ -648,7 +649,7 @@ class SettingsActivity : Activity() {
     private fun select(m: Mode) {
         if (modeBusy) return
         modeBusy = true
-        toast("正在切换权限方式…")
+        toast("正在切换权限模式…")
         val app = applicationContext
         Thread {
             val err = Sh.trySetMode(app, m)   // 会跑 su / 查 Shizuku，不能放主线程
@@ -701,7 +702,7 @@ class SettingsActivity : Activity() {
         val kb = (bytes + 1023) / 1024
         box.addView(text(
             "文件：${f.absolutePath}\n大小：$kb KB（$bytes 字节）\n\n" +
-                "包含：设备与系统版本、应用版本、权限方式、状态自检、隐藏 / 延时规则摘要、设置、" +
+                "包含：设备与系统版本、应用版本、权限模式、状态自检、屏蔽 / 延时规则摘要、设置、" +
                 "listener.log、diag.log、logcat 片段。\n不含通知标题和正文。",
             c.onSurfaceVariant, Typo.caption).apply { setLineSpacing(0f, 1.2f); setPadding(0, dp(12), 0, 0) })
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }

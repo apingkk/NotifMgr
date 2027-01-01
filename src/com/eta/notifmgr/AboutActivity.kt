@@ -90,8 +90,8 @@ class AboutActivity : Activity() {
 
         box.addView(row("版本", "v$verName · $verCode"))
         box.addView(divider())
-        box.addView(row("简介", "看通知 · 管渠道 · 运行中应用",
-            "关闭 / 延时 / 隐藏此类；普通 / Shizuku / Root 三种权限"))
+        box.addView(row("简介", "查看通知 · 管理渠道 · 运行中应用",
+            "关闭、延时、本机屏蔽；支持普通、Shizuku、Root 三种权限模式"))
         box.addView(divider())
         box.addView(row("制作", "Kotlin · 原生 View（手写 Material 3 色板）",
             "Gradle 9.9.4 + AGP 9.5.3，SDK 36，最低 Android 8.0"))
@@ -100,7 +100,7 @@ class AboutActivity : Activity() {
             "不收集数据；仅检查更新时访问 GitHub API"))
         box.addView(divider())
         box.addView(row("权限", "通知使用权 · 应用列表 · 网络 · 可选 Root",
-            "通知使用权：撤销通知；应用列表：显示名称图标；网络：只用于检查更新；Root / Shizuku：读总开关与渠道"))
+            "通知使用权：关闭通知；应用列表：显示名称图标；网络：只用于检查更新；Root / Shizuku：读总开关与渠道"))
         box.addView(divider())
         box.addView(row("许可", "GPL-3.0", "衍生作品需同样开源"))
         box.addView(divider())

@@ -22,7 +22,7 @@ object Perms {
         val title: String,
         /** 一句话说明（引导页用） */
         val desc: String,
-        /** true 已就绪 / false 未设置 / null 系统查不了（要用户自己确认） */
+/** true 已开启 / false 未开启 / null 系统查不了（要用户自己确认） */
         val ok: Boolean?,
         /** 按钮文案：「去开启」「去授权」「加白名单」「去设置」 */
         val actionText: String,
@@ -30,11 +30,29 @@ object Perms {
         val run: (Activity) -> Unit
     )
 
-    /** 设置页副标题：已就绪 / 未设置 · 说明 */
+    /** 设置页副标题：已开启 / 未开启 · 说明 */
     fun subText(it: Item): String = when (it.ok) {
-        true -> "已就绪"
-        false -> "未设置 · ${it.desc}"
+        true -> "已开启"
+        false -> "未开启 · ${it.desc}"
         null -> "需手动确认 · ${it.desc}"
+    }
+
+    /**
+     * 引导页顶部的一句状态（唯一判定入口）：
+     * - 只有所有项都 `true` 才说「全部开启」；
+     * - `null`（系统查不了、需手动确认）**不算已完成**，不能当就绪；
+     * - 进度一律按实际完成数写，不能出现「已完成 3/4」却又说全部就绪。
+     */
+    fun summary(oks: List<Boolean?>): String {
+        val n = oks.size
+        val done = oks.count { it == true }
+        val todo = n - done
+        val manual = oks.count { it == null }
+        return when {
+            todo == 0 -> "$n 项权限已全部开启"
+            todo == manual -> "自动检测项已通过，$manual 项需手动确认"
+            else -> "还有 $todo 项待处理（已完成 $done/$n）"
+        }
     }
 
     // ---------------- 状态检测 ----------------
@@ -59,7 +77,7 @@ object Perms {
 
     fun openListenerSettings(a: Activity) {
         try { a.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-        catch (t: Throwable) { Toast.makeText(a, "打不开：$t", Toast.LENGTH_SHORT).show() }
+        catch (_: Throwable) { Toast.makeText(a, "无法打开通知使用权设置，请手动进入 系统设置 → 通知使用权。", Toast.LENGTH_SHORT).show() }
     }
 
     /** 已授权 → 跳本应用的通知设置页；未授权 → 申请运行时权限 */
@@ -73,7 +91,7 @@ object Perms {
         try {
             a.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, a.packageName))
-        } catch (t: Throwable) { Toast.makeText(a, "打不开系统设置：$t", Toast.LENGTH_SHORT).show() }
+        } catch (_: Throwable) { Toast.makeText(a, "无法打开系统设置，请手动进入 系统设置 → 通知。", Toast.LENGTH_SHORT).show() }
     }
 
     fun requestBattery(a: Activity) {
@@ -87,7 +105,7 @@ object Perms {
                 .setData(Uri.parse("package:${a.packageName}")))
         } catch (t: Throwable) {
             try { a.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-            catch (_: Throwable) { Toast.makeText(a, "打不开电池优化设置：$t", Toast.LENGTH_SHORT).show() }
+            catch (_: Throwable) { Toast.makeText(a, "无法打开电池优化设置，请手动进入 系统设置 → 电池优化。", Toast.LENGTH_SHORT).show() }
         }
     }
 
@@ -104,7 +122,7 @@ object Perms {
         for (i in tries) {
             try { a.startActivity(i); return } catch (_: Throwable) { }
         }
-        Toast.makeText(a, "打不开启动管理页，请到 设置 → 应用 → 应用启动管理 里手动改", Toast.LENGTH_SHORT).show()
+        Toast.makeText(a, "无法打开应用启动管理，请手动进入 系统设置 → 应用 → 应用启动管理。", Toast.LENGTH_SHORT).show()
     }
 
     const val REQ_POST = 3001
@@ -115,15 +133,15 @@ object Perms {
         Item(
             key = "listener",
             title = "通知使用权",
-            desc = "没有它收不到任何通知",
+            desc = "未开启时，应用无法读取通知。",
             ok = listenerGranted(c),
             actionText = "去开启",
             run = { a -> openListenerSettings(a) }
         ),
         Item(
             key = "post",
-            title = "通知权限",
-            desc = "没有它聚合常驻通知发不出来",
+            title = "通知权限（本应用）",
+            desc = "未开启时，应用无法在通知栏显示汇总通知。",
             ok = postGranted(c),
             actionText = "去授权",
             run = { a -> requestPost(a) }
@@ -131,7 +149,7 @@ object Perms {
         Item(
             key = "battery",
             title = "电池优化白名单",
-            desc = "不加会被系统掐后台",
+            desc = "未加入时，系统可能限制应用后台运行。",
             ok = ignoringBattery(c),
             actionText = "加白名单",
             run = { a -> requestBattery(a) }
@@ -139,7 +157,7 @@ object Perms {
         Item(
             key = "startup",
             title = "自启动 / 后台运行",
-            desc = "Honor 应用启动管理里设为手动管理：允许自启动、允许后台活动",
+            desc = "在系统的应用启动管理中设为手动管理，并允许自启动和后台活动（Honor 的入口名为「应用启动管理」）。",
             ok = null,
             actionText = "去设置",
             run = { a -> openStartupManager(a) }

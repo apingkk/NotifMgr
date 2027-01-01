@@ -810,7 +810,7 @@ class RunningActivity : Activity() {
     private fun runShell(cmd: String, okMsg: String) {
         val m = Sh.mode(this)
         if (m == null || m == Mode.NORMAL) {
-            toast("需要 Root 或 Shizuku 模式（设置 → 权限方式）")
+            toast("需要 Root 或 Shizuku 模式（设置 → 权限模式）")
             return
         }
         Thread {

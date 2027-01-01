@@ -18,7 +18,7 @@ import android.widget.ScrollView
 /**
  * 权限引导页：要让通知实时到手，这几项得给。
  *
- * 每项一个状态（已就绪 / 未开启）+ 一个按钮跳系统页面。onResume 时重新检测。
+ * 每项一个状态（已开启 / 未开启 / 需手动确认）+ 一个按钮跳系统页面。onResume 时重新检测。
  * 只在同机型第一次用 / 用户点进来时显示，不强制。
  */
 class OnboardActivity : Activity() {
@@ -63,20 +63,17 @@ class OnboardActivity : Activity() {
 
     private fun refresh() {
         val perms = Perms.items(this)
-        val done = perms.count { it.ok == true }
-        val need = perms.count { it.ok == false }
+        // 判定只在 Perms.summary：ok == null（需手动确认）不算已完成，不能当「全部就绪」
+        val allDone = perms.all { it.ok == true }
 
         content.removeAllViews()
         // 顶部汇总
         val head = card(c, c.surfaceContainerHigh, 20, 16)
         head.addView(text(
-            when {
-                need == 0 -> "全部就绪 ✅"
-                else -> "还有 $need 项没设（已就绪 $done / ${perms.size}）"
-            }, if (need == 0) c.primary else c.onSurface, 18f, true))
+            Perms.summary(perms.map { it.ok }),
+            if (allDone) c.primary else c.onSurface, 18f, true))
         head.addView(text(
-            "下面 ${perms.size} 项设完后，通知才能实时到手、不被系统清掉。\n" +
-                "设完不用回来确认，App 每次回到前台都会重新检测。",
+            "完成以下 ${perms.size} 项后，应用才能稳定接收通知并保持后台运行。\n返回本页会自动重新检测。",
             c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(6), 0, 0) })
         content.addView(head, lp().apply { bottomMargin = dp(10) })
 
@@ -88,7 +85,7 @@ class OnboardActivity : Activity() {
         val box = card(c, c.surfaceContainerLow, 20, 0)
         box.addView(switchRow(
             "后台常驻（前台服务）",
-            "通知栏里常驻一条，保持进程不被清；划掉任务卡也会自己回来",
+            "在通知栏保留一条常驻通知，避免服务被系统清理；从最近任务中移除后会自动恢复",
             Keep.alive(this)
         ) {
             Keep.setAlive(this, !Keep.alive(this))
@@ -96,8 +93,8 @@ class OnboardActivity : Activity() {
             refresh()
         })
         box.addView(divider())
-        box.addView(actionRow("接管通知（把通知收进本应用）",
-            if (Capture.enabled(this)) "已开启" else "未开启 · 可在设置里改") {
+        box.addView(actionRow("接管通知",
+            if (Capture.enabled(this)) "已开启 · 把通知收进本应用" else "已关闭 · 可在设置里改") {
             Capture.setEnabled(this, !Capture.enabled(this))
             KeepService.refresh(this)
             refresh()
@@ -127,8 +124,8 @@ class OnboardActivity : Activity() {
             lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         titleRow.addView(text(
             when (st.ok) {
-                true -> "已就绪"
-                false -> "未设置"
+                true -> "已开启"
+                false -> "未开启"
                 null -> "需手动确认"
             }, when (st.ok) {
                 true -> c.primary

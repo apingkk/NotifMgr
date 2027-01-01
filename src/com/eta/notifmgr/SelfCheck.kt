@@ -71,19 +71,19 @@ object SelfCheck {
 
         val conn = ListenerService.connected
         items.add(
-            if (conn) CheckItem("通知监听器", OK, "已连接")
-            else CheckItem("通知监听器", FAIL, "未连接", "未连接时回首页点状态行重连")
+            if (conn) CheckItem("通知监听服务", OK, "已连接")
+            else CheckItem("通知监听服务", FAIL, "未连接", "未连接时回首页点状态行重连")
         )
 
         val mode = Sh.mode(c)
         val st = Sh.status(c)
         val modeOk = st.startsWith("可用")
         items.add(when {
-            mode == null -> CheckItem("权限方式", FAIL, "还没选过权限方式", "点「权限方式」选一个")
-            mode == Mode.NORMAL -> CheckItem("权限方式", WARN, "普通模式（只用通知使用权）",
-                "只能看通知，读不到渠道全集与运行中应用")
-            modeOk -> CheckItem("权限方式", OK, "${mode.title} · 可用")
-            else -> CheckItem("权限方式", FAIL, st, "在「权限方式」里重新授权")
+            mode == null -> CheckItem("权限模式", FAIL, "还没选择权限模式", "点「权限模式」选一个")
+            mode == Mode.NORMAL -> CheckItem("权限模式", WARN, "普通模式（只使用通知使用权）",
+                "只能查看并关闭通知，读不到渠道全集与运行中应用")
+            modeOk -> CheckItem("权限模式", OK, "${mode.title} · 可用")
+            else -> CheckItem("权限模式", FAIL, st, "在「权限模式」里重新授权")
         })
 
         val all = ChanStore.all(c, true)
@@ -122,7 +122,7 @@ object SelfCheck {
 
         val hidden = Hidden.all(c).size
         val snooze = Snoozed.all(c).size
-        items.add(CheckItem("本地规则", OK, "隐藏规则 $hidden 条 · 延时规则 $snooze 条"))
+        items.add(CheckItem("本地规则", OK, "屏蔽规则 $hidden 条 · 延时规则 $snooze 条"))
 
         return Report(
             items = items, granted = granted, connected = conn, mode = mode,

@@ -188,9 +188,9 @@ class ChannelsActivity : Activity() {
         content.addView(allowCard, lp().apply { topMargin = dp(14) })
 
         val hint = when (allow) {
-            null -> "没读到通知总开关（需要 root 读 dumpsys）。点上面卡片可在系统设置里查看。"
+            null -> "未读取到通知总开关（需要 Root）。点上面卡片可在系统设置里查看。"
             false -> "这个应用的通知总开关是关的。"
-            else -> "总开关状态来自 root 读取；改开关请到系统设置。"
+            else -> "总开关状态来自 Root 读取；改开关请到系统设置。"
         }
         content.addView(text(hint, c.onSurfaceVariant, Typo.caption).apply { setPadding(dp(4), dp(8), dp(4), 0) })
 
@@ -237,7 +237,7 @@ class ChannelsActivity : Activity() {
 
         val noCh = items.filter { it.channel.isNullOrEmpty() }
         if (chs.isEmpty() && noCh.isEmpty()) {
-            content.addView(text("没有可显示的渠道。\n（没 root 时只能显示已经收到过通知的渠道）", c.onSurfaceVariant, Typo.bodySmall))
+            content.addView(text("没有可显示的渠道。\n（没有 Root 时只能显示已经收到过通知的渠道）", c.onSurfaceVariant, Typo.bodySmall))
             return
         }
 
@@ -250,8 +250,9 @@ class ChannelsActivity : Activity() {
             content.addView(channelCard(ch, noCh, hiddenSet, isChannel = false), lp().apply { bottomMargin = dp(10) })
         }
 
-        content.addView(text("点击渠道：展开该渠道下正在显示的通知，再点通知可关闭 / 延时 / 隐藏此类\n长按渠道：系统渠道设置 · 放行渠道 · 屏蔽类型 · 延时\n" +
-            "方式：关闭 = 通知监听撤销；延时此类型 = 整类延时（之后同类新通知也自动延时，到期恢复）；隐藏此类 = 本机规则（旧通知无法恢复）",
+        content.addView(text("点按渠道查看当前通知；长按可打开系统设置、放行、屏蔽或延时。\n" +
+            "关闭：只关闭当前这条通知，常驻通知可能无法关闭。延时：当前和之后该渠道的通知暂缓显示，到期自动恢复。\n" +
+            "屏蔽：本机规则，之后该渠道的通知会自动关闭；规则可在「回收站 → 屏蔽规则」取消，已关闭的通知无法找回。",
             c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(6), dp(4), 0) })
     }
 
@@ -288,7 +289,7 @@ class ChannelsActivity : Activity() {
             head.addView(tag("已延时", Tags.BLUE, c.isDark),
                 lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
         }
-        if (hidden) head.addView(tag("已隐藏", Tags.GRAY, c.isDark),
+        if (hidden) head.addView(tag("已屏蔽", Tags.GRAY, c.isDark),
             lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(2) })
         head.addView(text(if (isOpen) "⌄" else "›", c.onSurfaceVariant, 18f).apply { setPadding(dp(8), 0, dp(4), 0) })
         cd.addView(head)
@@ -374,7 +375,7 @@ class ChannelsActivity : Activity() {
         val opts = ArrayList<String>()
         opts += "打开系统渠道设置"
         opts += if (allowed) "取消放行此渠道" else "放行此渠道（不接管）"
-        opts += if (hiddenNow) "取消屏蔽此类型" else "屏蔽此类型"
+        opts += if (hiddenNow) "取消屏蔽此渠道" else "屏蔽此渠道"
         opts += "延时 1 小时"
         opts += "延时 1 天"
         opts += "延时 30 天"
@@ -384,10 +385,10 @@ class ChannelsActivity : Activity() {
 
         val state = ArrayList<String>()
         if (allowed) state += "已放行（不接管）" else if (pkgAllowed) state += "整个应用已放行"
-        if (hiddenNow) state += "已屏蔽（自动撤销）"
+        if (hiddenNow) state += "已屏蔽（自动关闭）"
         if (snooze != null) state += "延时中，到 ${Hidden.fmtTime(snooze.until)} 恢复"
         val desc = if (state.isEmpty())
-            "放行 = 不接管、照常留在通知栏；屏蔽 = 以后同类自动撤销；延时 = 整类延时，到期恢复"
+            "放行 = 不接管、照常留在通知栏；屏蔽 = 该渠道之后的通知自动关闭；延时 = 该渠道延时，到期自动恢复"
         else "当前：" + state.joinToString(" · ")
 
         optionsDialog(name, opts, c, desc) { which ->
@@ -409,7 +410,7 @@ class ChannelsActivity : Activity() {
                 6 -> doSnoozeChannel(ch, PERMANENT_MS, "永久（手动取消）")
                 snIdx -> {
                     val back = cancelSnoozeTypeNow(this, pkg, ch.id, userId)
-                    toast("已取消此类型的延时" + if (back > 0) "，$back 条通知已拉回" else "（没有正在延时的通知）")
+                    toast("已取消这个渠道的延时" + if (back > 0) "，$back 条通知已放回" else "（没有正在延时的通知）")
                     forceRefresh()
                 }
             }
@@ -427,18 +428,18 @@ class ChannelsActivity : Activity() {
             forceRefresh()
         }
         if (risky) {
-            confirmDialog("屏蔽系统类型？",
+            confirmDialog("屏蔽系统渠道的通知？",
                 "目标：$pkg / ${ch.id}\n\n" +
-                    "这是系统包或安全相关类型，屏蔽可能影响安全提示、调试状态或系统功能。\n" +
-                    "只做两件事：撤销当前同类通知 + 以后同类型到达时自动撤销；不改系统渠道设置。\n" +
-                    "规则可在「回收站 → 已屏蔽」里恢复；已撤销的通知无法找回。",
-                "继续屏蔽", c) { doHide() }
+                    "这是系统包或安全相关渠道，屏蔽可能影响安全提示、调试状态或系统功能。\n" +
+                    "只做两件事：关闭当前同渠道通知 + 以后该渠道到达时自动关闭；不改系统渠道设置。\n" +
+                    "规则可在「回收站 → 屏蔽规则」里取消；已经关闭的通知无法找回。",
+                "仍要屏蔽", c) { doHide() }
         } else if (cnt > 0) {
-            confirmDialog("屏蔽该类型通知？",
-                "类型：$chName（${ch.id}）\n\n" +
-                    "· 以后这个类型的通知到达时自动撤销，不再进消息列表\n" +
-                    "· 当前这个类型的 $cnt 条记录移入回收站（可恢复）\n" +
-                    "· 不改系统的通知渠道设置；规则可在「回收站 → 已屏蔽」里恢复",
+            confirmDialog("屏蔽这个渠道？",
+                "渠道：$chName（${ch.id}）\n\n" +
+                    "· 以后这个渠道的通知到达时自动关闭，不再写入通知记录\n" +
+                    "· 当前这个渠道的 $cnt 条记录移入回收站（可恢复）\n" +
+                    "· 不改系统的通知渠道设置；规则可在「回收站 → 屏蔽规则」里取消",
                 "屏蔽", c) { doHide() }
         } else doHide()
     }
@@ -461,7 +462,7 @@ class ChannelsActivity : Activity() {
             Capture.addAllow(this, key)
             val n = Capture.releaseHeldNow(this, pkg, userId, ch.id)
             Diag.d(this, "allow + $key released=$n")
-            toast(if (n > 0) "已放行此渠道：$name，并释放了 $n 条已收纳的通知" else "已放行此渠道：$name（不接管）")
+            toast(if (n > 0) "已放行此渠道：$name，并放回了 $n 条已收起的通知" else "已放行此渠道：$name（不接管）")
         }
         forceRefresh()
     }

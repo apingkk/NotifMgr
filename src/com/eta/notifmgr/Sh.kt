@@ -8,13 +8,13 @@ import rikka.shizuku.Shizuku
 
 /** 管理通知用到的特权来源：普通（通知使用权）/ Shizuku / Root */
 enum class Mode(val key: String, val title: String, val short: String, val desc: String) {
-    NORMAL("normal", "普通（通知使用权）", "普通", "只用通知使用权：能查看、关闭、延时、隐藏通知；读不到通知总开关和全部渠道"),
+    NORMAL("normal", "普通（通知使用权）", "普通", "只使用通知使用权：能查看并关闭通知、按渠道延时和屏蔽；读不到通知总开关和全部渠道"),
     SHIZUKU("shizuku", "Shizuku", "Shizuku", "通过 Shizuku（ADB / root 启动的服务）读取通知总开关、全部渠道；需装 Shizuku 并授权"),
     ROOT("root", "Root", "Root", "通过 su 读取通知总开关、全部渠道；需在 KernelSU / Magisk 里给本应用授权")
 }
 
 /**
- * 权限方式的配置与状态。
+ * 权限模式的配置与状态。
  * 真正跑命令在 priv/ 下三个 PrivShell 实现里（Privilege.of(ctx).exec(cmd)），这里不再做分发。
  */
 object Sh {
