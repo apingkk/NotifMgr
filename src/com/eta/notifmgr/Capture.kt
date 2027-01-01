@@ -13,6 +13,8 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.View
+import android.widget.RemoteViews
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -283,36 +285,54 @@ object Capture {
             .setShowWhen(false)
             .setContentIntent(openSheet(c))
 
-        if (list.isNotEmpty() && Build.VERSION.SDK_INT >= 28) {
-            // MessagingStyle → 系统画成「一条条带圆形应用图标的行」；只显示最新 3 条
-            val me = android.app.Person.Builder().setName("通知管理器").build()
-            val st = Notification.MessagingStyle(me).setConversationTitle(title)
-            list.take(3).reversed().forEach { g ->
-                val app = AppMeta.label(c.packageManager, g.pkg)
-                val pb = android.app.Person.Builder().setName(app)
-                appIconBitmap(c, g.pkg)?.let { pb.setIcon(Icon.createWithBitmap(it)) }
-                val text = listOf(g.title, g.latestText).filter { it.isNotEmpty() }.joinToString(" ")
-                    .ifEmpty { "（无内容）" }
-                st.addMessage(text, g.lastTs, pb.build())
-            }
-            b.setStyle(st)
+        // 自定义视图：每行「应用图标 + 应用名 + 文本」，最多 3 条（MessagingStyle 会画成会话头像，
+        // 和本应用的小图标叠在一起，所以改成 RemoteViews 自己画）
+        if (list.isNotEmpty()) {
+            b.setStyle(Notification.DecoratedCustomViewStyle())
+            b.setCustomContentView(smallView(c, title, labels))
+            b.setCustomBigContentView(bigView(c, title, list))
             b.setContentText(labels.joinToString(" · "))
-        } else if (list.isNotEmpty()) {
-            b.setContentText(labels.joinToString(" · ").ifEmpty { "点开查看通知" })
-            val st = Notification.InboxStyle().setBigContentTitle(title)
-            list.take(5).forEach { g ->
-                val app = AppMeta.label(c.packageManager, g.pkg)
-                val t = g.title.ifEmpty { g.latestText }.ifEmpty { "（无标题）" }
-                st.addLine("$app：$t")
-            }
-            b.setStyle(st)
         } else {
             b.setContentText("点开查看通知")
+            b.setStyle(Notification.InboxStyle().setBigContentTitle(title).addLine("暂无新通知"))
         }
         return b.build()
     }
 
-    private fun post(c: Context) {
+    /** 折叠态自定义视图：标题 + 一行应用名摘要 */
+    private fun smallView(c: Context, title: String, labels: List<String>): RemoteViews {
+        val v = RemoteViews(c.packageName, R.layout.noti_agg_small)
+        v.setTextViewText(R.id.na_title, title)
+        v.setTextViewText(R.id.na_sub, labels.joinToString(" · ").ifEmpty { "点开查看通知" })
+        return v
+    }
+
+    /** 展开态自定义视图：最多 3 条，每条 = 应用图标 + 应用名 + 标题/摘要 */
+    private fun bigView(c: Context, title: String, list: List<HistGroup>): RemoteViews {
+        val v = RemoteViews(c.packageName, R.layout.noti_agg_big)
+        v.setTextViewText(R.id.nb_title, title)
+        val rowIds = intArrayOf(R.id.nb_row0, R.id.nb_row1, R.id.nb_row2)
+        val iconIds = intArrayOf(R.id.nb_icon0, R.id.nb_icon1, R.id.nb_icon2)
+        val nameIds = intArrayOf(R.id.nb_name0, R.id.nb_name1, R.id.nb_name2)
+        val textIds = intArrayOf(R.id.nb_text0, R.id.nb_text1, R.id.nb_text2)
+        val show = list.take(3)
+        for (i in 0..2) {
+            if (i < show.size) {
+                val g = show[i]
+                v.setViewVisibility(rowIds[i], View.VISIBLE)
+                v.setTextViewText(nameIds[i], AppMeta.labelFor(c.packageManager, g.pkg, g.userId))
+                appIconBitmap(c, g.pkg)?.let { v.setImageViewBitmap(iconIds[i], it) }
+                val t = listOf(g.title, g.latestText).filter { it.isNotEmpty() }.joinToString(" ")
+                    .ifEmpty { "（无内容）" }
+                v.setTextViewText(textIds[i], t)
+            } else {
+                v.setViewVisibility(rowIds[i], View.GONE)
+            }
+        }
+        return v
+    }
+
+        private fun post(c: Context) {
         if (!enabled(c)) return
         try {
             nm(c).notify(NID, buildNotification(c))
