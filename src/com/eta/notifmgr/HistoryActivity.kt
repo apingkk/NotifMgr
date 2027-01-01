@@ -415,7 +415,8 @@ class HistoryActivity : Activity() {
     private fun swipeWrap(g: HistGroup, card: View): View {
         val key = g.key()
         val hasCh = !g.channel.isNullOrEmpty()
-        val actionsW = dp(if (hasCh) 222 else 150)
+        val actionsW = dp(if (hasCh) 232 else 156)
+        val gap = dp(6)
         val box = FrameLayout(this)
 
         // ---- 底层：右侧操作按钮 ----
@@ -424,7 +425,7 @@ class HistoryActivity : Activity() {
             layoutParams = FrameLayout.LayoutParams(actionsW, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)
         }
         val matched = allowMatched(g)
-        row.addView(actBtn(if (matched != null) "取消放行" else "放行", c.primary) {
+        row.addView(actBtn(if (matched != null) "取消放行" else "放行", R.drawable.ic_act_allow, c.primary) {
             if (matched != null) {
                 Capture.removeAllow(this, matched)
                 toast("已取消白名单：$matched")
@@ -435,12 +436,15 @@ class HistoryActivity : Activity() {
             }
             collapseSwipe(animate = false)
             forceRefresh()
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(4) })
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+            marginStart = gap; marginEnd = gap / 2
+            topMargin = dp(2); bottomMargin = dp(2)
+        })
 
         if (hasCh) {
             val ch = g.channel!!
             val hiddenNow = Hidden.contains(this, g.pkg, ch, g.userId)
-            row.addView(actBtn(if (hiddenNow) "取消屏蔽" else "屏蔽", c.tertiary) {
+            row.addView(actBtn(if (hiddenNow) "取消屏蔽" else "屏蔽", R.drawable.ic_act_block, c.tertiary) {
                 collapseSwipe(animate = false)
                 if (hiddenNow) {
                     Hidden.remove(this, g.pkg, ch, g.userId)
@@ -450,10 +454,13 @@ class HistoryActivity : Activity() {
                 } else {
                     askHideType(g, ch)
                 }
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(4) })
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                marginStart = gap / 2; marginEnd = gap / 2
+                topMargin = dp(2); bottomMargin = dp(2)
+            })
         }
 
-        row.addView(actBtn("删除", c.error) {
+        row.addView(actBtn("删除", R.drawable.ic_menu_trash, c.error) {
             val title = g.title.ifEmpty { g.latestText }.ifEmpty { "（无标题）" }
             if (History.remove(this, key)) {
                 if (g.fkey.isNotEmpty() && g.relTs == 0L) {
@@ -464,7 +471,10 @@ class HistoryActivity : Activity() {
                 expanded.remove(key)
                 forceRefresh()
             } else toast("这条已经不在列表里了")
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+            marginStart = gap / 2; marginEnd = gap
+            topMargin = dp(2); bottomMargin = dp(2)
+        })
         // 平时藏起来：卡片是半透明玻璃底，按钮垫在下面会透出来
         row.visibility = View.INVISIBLE
         box.addView(row)
@@ -552,33 +562,44 @@ class HistoryActivity : Activity() {
                 "· 不改系统的通知类别设置；规则可在「回收站 → 已屏蔽」里恢复" +
                 (if (risky) "\n\n⚠ 这是系统包或安全相关类型，屏蔽可能影响系统提示" else ""),
             "屏蔽", c) {
-            Hidden.add(this, g.pkg, ch, chName, g.entries.firstOrNull()?.imp ?: -1, g.userId)
-            Diag.d(this, "act hide-type ${g.pkg}|$ch${if (g.userId != 0) "|u${g.userId}" else ""} risky=$risky")
-            // 通知栏里正在显示的同类（普通通知能撤，常驻系统会拒）
-            ListenerService.items()
-                .filter { it.pkg == g.pkg && it.channel == ch && it.userId == g.userId && !it.ongoing }
-                .forEach { ListenerService.cancelKey(it.key) }
-            // 还收纳在系统里的同类（否则 24h 后自己弹回来）
-            History.all(this)
-                .filter { it.pkg == g.pkg && it.channel == ch && it.userId == g.userId && it.fkey.isNotEmpty() && it.relTs == 0L }
-                .forEach { try { ListenerService.cancelKey(it.fkey) } catch (_: Throwable) { } }
-            val moved = History.moveChannelToTrash(this, g.pkg, ch, g.userId)
+            val moved = hideTypeNow(this, g.pkg, ch, g.userId, chName, g.entries.firstOrNull()?.imp ?: -1)
             swipeOpenKey = null
             toast("已屏蔽「$chName」· $moved 条记录移入回收站")
             forceRefresh()
         }
     }
 
-    /** 滑动操作按钮：淡底 + 圆角 + 文字居中（宽度由外面 weight 决定） */
-    private fun actBtn(label: String, fg: Int, onClick: () -> Unit): TextView =
-        text(label, fg, 12.5f, true).apply {
+    /**
+     * 滑动操作按钮：圆角卡片 + 上方小图标 + 下方文字（竖排），颜色分主色 / 第三色 / 错误色。
+     * 宽度由外面 weight 决定，高度铺满卡片。
+     */
+    private fun actBtn(label: String, iconRes: Int, fg: Int, onClick: () -> Unit): LinearLayout {
+        val bgFill = tint(fg, if (c.isDark) 0.18f else 0.13f)
+        val bgStroke = tint(fg, if (c.isDark) 0.34f else 0.26f)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(4), 0, dp(4), 0)
-            background = RippleDrawable(ColorStateList.valueOf(tint(fg, 0.14f)),
-                rounded(this@HistoryActivity, tint(fg, 0.12f), 14, tint(fg, 0.26f), 1), null)
+            background = RippleDrawable(
+                ColorStateList.valueOf(tint(fg, 0.22f)),
+                rounded(this@HistoryActivity, bgFill, 18, bgStroke, 1),
+                null)
             isClickable = true
             setOnClickListener { onClick() }
         }
+        val iv = android.widget.ImageView(this).apply {
+            setImageResource(iconRes)
+            setColorFilter(fg, android.graphics.PorterDuff.Mode.SRC_IN)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(20), dp(20))
+        }
+        box.addView(iv)
+        box.addView(text(label, fg, 11.5f, true).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+            setPadding(0, dp(4), 0, 0)
+        })
+        return box
+    }
 
     private fun openApp(pkg: String, app: String, userId: Int = 0) {
         val i = packageManager.getLaunchIntentForPackage(pkg)

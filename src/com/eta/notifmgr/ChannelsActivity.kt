@@ -240,7 +240,7 @@ class ChannelsActivity : Activity() {
             content.addView(channelCard(ch, noCh, hiddenSet, isChannel = false), lp().apply { bottomMargin = dp(10) })
         }
 
-        content.addView(text("点击类别：展开该类别下正在显示的通知，再点通知可关闭 / 延时 / 隐藏此类\n长按类别：打开系统类别设置 · 放行此渠道（不接管）\n" +
+        content.addView(text("点击类别：展开该类别下正在显示的通知，再点通知可关闭 / 延时 / 隐藏此类\n长按类别：系统类别设置 · 放行渠道 · 屏蔽类型 · 延时\n" +
             "方式：关闭 = 通知监听撤销；延时此类型 = 整类延时（之后同类新通知也自动延时，到期恢复）；隐藏此类 = 本机规则（旧通知无法恢复）",
             c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(6), dp(4), 0) })
     }
@@ -348,18 +348,94 @@ class ChannelsActivity : Activity() {
         } catch (t: Throwable) { toast("打不开设置: $t") }
     }
 
-    /** 长按类别：系统类别设置 \/ 放行此渠道（不接管 = 白名单 包名|渠道ID） */
+    /**
+     * 长按类别弹菜单：系统类别设置 / 放行此渠道 / 屏蔽此类型 / 延时（1 小时 · 1 天 · 30 天 · 永久） / 取消延时。
+     * 屏蔽与延时和消息页左滑的那两个动作同一套实现（Actions.kt 的 hideTypeNow / snoozeTypeNow）。
+     */
     private fun showChannelMenu(ch: Chan) {
         val key = Capture.chanKey(pkg, ch.id, 0)
         val allowed = allowAll.contains(key)
+        val hiddenNow = Hidden.contains(this, pkg, ch.id, 0)
+        val snooze = Snoozed.get(this, pkg, ch.id)
         val pkgAllowed = allowAll.contains(Capture.appKey(pkg, 0))
         val name = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id
-        val opts = mutableListOf("打开系统类别设置", if (allowed) "取消放行此渠道" else "放行此渠道（不接管）")
-        val desc = if (pkgAllowed) "整个应用已放行（在「应用」页关掉接管开关就是放行），这里按渠道单独设。"
-        else "放行此渠道 = 这个类别的通知不接管、照常留在通知栏（白名单 包名|渠道ID）。"
+
+        val opts = ArrayList<String>()
+        opts += "打开系统类别设置"
+        opts += if (allowed) "取消放行此渠道" else "放行此渠道（不接管）"
+        opts += if (hiddenNow) "取消屏蔽此类型" else "屏蔽此类型"
+        opts += "延时 1 小时"
+        opts += "延时 1 天"
+        opts += "延时 30 天"
+        opts += "永久延时"
+        if (snooze != null) opts += "取消延时"
+        val snIdx = if (snooze != null) opts.size - 1 else -1
+
+        val state = ArrayList<String>()
+        if (allowed) state += "已放行（不接管）" else if (pkgAllowed) state += "整个应用已放行"
+        if (hiddenNow) state += "已屏蔽（自动撤销）"
+        if (snooze != null) state += "延时中，到 ${Hidden.fmtTime(snooze.until)} 恢复"
+        val desc = if (state.isEmpty())
+            "放行 = 不接管、照常留在通知栏；屏蔽 = 以后同类自动撤销；延时 = 整类延时，到期恢复"
+        else "当前：" + state.joinToString(" · ")
+
         optionsDialog(name, opts, c, desc) { which ->
-            if (which == 0) openChannelSetting(ch.id) else toggleChannelAllow(ch)
+            when (which) {
+                0 -> openChannelSetting(ch.id)
+                1 -> toggleChannelAllow(ch)
+                2 -> {
+                    if (hiddenNow) {
+                        Hidden.remove(this, pkg, ch.id, 0)
+                        Diag.d(this, "act unhide $pkg|${ch.id}")
+                        toast("已取消屏蔽：之后的这类通知会重新显示")
+                        forceRefresh()
+                    } else askHideChannel(ch)
+                }
+                3 -> doSnoozeChannel(ch, MS_1H, "1 小时")
+                4 -> doSnoozeChannel(ch, MS_1D, "1 天")
+                5 -> doSnoozeChannel(ch, MS_30D, "30 天")
+                6 -> doSnoozeChannel(ch, PERMANENT_MS, "永久（手动取消）")
+                snIdx -> {
+                    val back = cancelSnoozeTypeNow(this, pkg, ch.id)
+                    toast("已取消此类型的延时" + if (back > 0) "，$back 条通知已拉回" else "（没有正在延时的通知）")
+                    forceRefresh()
+                }
+            }
         }
+    }
+
+    /** 屏蔽此类型：写规则 + 撤掉通知栏同类 + 历史同类记录移入回收站；系统包/安全相关类型多确认一次 */
+    private fun askHideChannel(ch: Chan) {
+        val chName = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id
+        val risky = pkg in SYSTEM_PKGS || RISKY_CH.any { ch.id.contains(it, ignoreCase = true) }
+        val cnt = History.all(this).count { it.pkg == pkg && it.channel == ch.id }
+        val doHide = {
+            val moved = hideTypeNow(this, pkg, ch.id, 0, chName, ch.imp)
+            toast("已屏蔽「$chName」" + if (moved > 0) " · $moved 条记录移入回收站" else "")
+            forceRefresh()
+        }
+        if (risky) {
+            confirmDialog("屏蔽系统类型？",
+                "目标：$pkg / ${ch.id}\n\n" +
+                    "这是系统包或安全相关类型，屏蔽可能影响安全提示、调试状态或系统功能。\n" +
+                    "只做两件事：撤销当前同类通知 + 以后同类型到达时自动撤销；不改系统类别设置。\n" +
+                    "规则可在「回收站 → 已屏蔽」里恢复；已撤销的通知无法找回。",
+                "继续屏蔽", c) { doHide() }
+        } else if (cnt > 0) {
+            confirmDialog("屏蔽该类型通知？",
+                "类型：$chName（${ch.id}）\n\n" +
+                    "· 以后这个类型的通知到达时自动撤销，不再进消息列表\n" +
+                    "· 当前这个类型的 $cnt 条记录移入回收站（可恢复）\n" +
+                    "· 不改系统的通知类别设置；规则可在「回收站 → 已屏蔽」里恢复",
+                "屏蔽", c) { doHide() }
+        } else doHide()
+    }
+
+    private fun doSnoozeChannel(ch: Chan, ms: Long, label: String) {
+        val chName = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id
+        val n = snoozeTypeNow(this, pkg, ch.id, chName, ms)
+        toast("已延时「$chName」：$label" + if (n > 0) "（$n 条）" else "")
+        forceRefresh()
     }
 
     private fun toggleChannelAllow(ch: Chan) {

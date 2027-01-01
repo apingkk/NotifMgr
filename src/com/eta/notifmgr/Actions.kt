@@ -132,7 +132,46 @@ private fun Activity.openChannelSetting(pkg: String, ch: String?) {
 }
 
 /** 永久：系统对 snooze 时长没有上限（实测 10 年也接受），这里就按 10 年算 */
-private const val PERMANENT_MS = 315360000000L
+internal const val PERMANENT_MS = 315360000000L
+/** 延时档位（类别页长按菜单的快捷档） */
+internal const val MS_1H = 60 * 60_000L
+internal const val MS_1D = 24 * 60 * 60_000L
+internal const val MS_30D = 30 * 24 * 60 * 60_000L
+
+/**
+ * 屏蔽某类型（本机隐藏规则），三件事一起做：
+ * 写 Hidden 规则 → 撤掉通知栏里还在显示的同类（常驻跳过）→ 把还压着的同类 key 撤掉 → 历史同类记录移入回收站。
+ * 返回移入回收站的记录组数。Channel页长按菜单与消息页左滑「屏蔽」共用。
+ */
+internal fun hideTypeNow(a: Activity, pkg: String, ch: String, userId: Int, chName: String, imp: Int): Int {
+    Hidden.add(a, pkg, ch, chName, imp, userId)
+    Diag.d(a, "act hide-type $pkg|$ch${if (userId != 0) "|u$userId" else ""}")
+    ListenerService.items()
+        .filter { it.pkg == pkg && it.channel == ch && it.userId == userId && !it.ongoing }
+        .forEach { ListenerService.cancelKey(it.key) }
+    History.all(a)
+        .filter { it.pkg == pkg && it.channel == ch && it.userId == userId && it.fkey.isNotEmpty() && it.relTs == 0L }
+        .forEach { try { ListenerService.cancelKey(it.fkey) } catch (_: Throwable) { } }
+    return History.moveChannelToTrash(a, pkg, ch, userId)
+}
+
+/** 按类型延时：先把通知栏里这个类型当前的通知延后，再写规则（之后同类型新通知到达也会自动延时）。返回延时的条数 */
+internal fun snoozeTypeNow(a: Activity, pkg: String, ch: String, chName: String, ms: Long): Int {
+    val keys = ListenerService.items().filter { it.pkg == pkg && it.channel == ch }.map { it.key }
+    keys.forEach { ListenerService.snoozeKey(it, ms) }
+    Snoozed.put(a, pkg, ch, System.currentTimeMillis() + ms, chName, keys)
+    Diag.d(a, "act snooze-type $pkg|$ch ms=$ms keys=${keys.size}")
+    return keys.size
+}
+
+/** 取消某类型的延时：删规则 + 把当时被延时的通知用极短 snooze 拉回来，返回拉回条数 */
+internal fun cancelSnoozeTypeNow(a: Activity, pkg: String, ch: String): Int {
+    Diag.d(a, "act unsnooze-type $pkg|$ch")
+    val r = Snoozed.remove(a, pkg, ch)
+    var back = 0
+    (r?.keys ?: emptyList()).forEach { k -> if (ListenerService.unsnoozeKey(k)) back++ }
+    return back
+}
 
 /**
  * 延时通知 —— 按「通知类型」（包名 + 渠道）生效：
