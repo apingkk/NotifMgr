@@ -417,6 +417,18 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   **不算已完成**，只有全部 `true` 才允许说「全部开启」。单测 `PermsSummaryTest` 守着这条。
 - 改完文案后：用规范 §1.3 的旧词清单在 `src/`、`README.md`、`docs/` 全仓搜一遍，漏的补上。
 
+## 更新 README 截图（先脱敏）
+
+截图里有真实的群名 / 通知正文 / 歌名时，先脱敏再拍：
+
+1. `cp /proc/1/root/data/user/0/com.eta.notifmgr/files/history.json /data/local/tmp/history.backup.json`（备份真实数据）
+2. 把 `history.json` 里每个 `title` 与 `entries[].text` 换成 `示例标题 N` / `示例通知内容 N-M`（保留结构、包名、`v:1` 信封）
+3. `am force-stop com.eta.notifmgr` → 写入示例数据 → 逐页 `am start` + `screencap` 拍 6 张
+4. `am force-stop` → `cat history.backup.json > history.json` 恢复。
+
+截图 1272x2800，PIL 转 jpg（quality 88）存 `docs/screenshots/0X-*.jpg`。
+**不要**把含真实通知内容的截图放进仓库。
+
 ## 提交约定
 
 - 提交信息写客观变更日志（新增 / 修复 / 改进 / 移除），不复述聊天过程。

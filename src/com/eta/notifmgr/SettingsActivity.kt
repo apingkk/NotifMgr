@@ -196,7 +196,7 @@ class SettingsActivity : Activity() {
                 "权限模式" to (r.mode?.let { "${it.short} 模式" } ?: "未选择"),
                 "通知监听服务" to (if (r.connected) "已连接" else "未连接"),
                 "接收类型" to (r.types?.let { if ((it and 15) == 15) "全部" else "$it" } ?: "未读取"),
-                "应用 / 渠道" to (if (r.apps > 0) "应用 ${r.apps} · 渠道 ${r.channels}" else "—"),
+                "应用 / 渠道" to (if (r.apps > 0) "应用 ${r.apps}\n渠道 ${r.channels}" else "—"),
                 "屏蔽规则" to "${r.hidden} 条",
                 "延时规则" to "${r.snooze} 条"
             )
