@@ -368,13 +368,6 @@ class RunningActivity : Activity() {
         memDetailBox.addView(kvRow("ZRAM 交换已用", fmtKb(d.zramSwapKb) + " / " + fmtKb(d.swapTotalKb)))
         memDetailBox.addView(fractionBar(d.zramSwapKb, d.swapTotalKb, c.primary))
 
-        // ---- 内存阈值 ----
-        detailTitle("内存阈值")
-        memDetailBox.addView(kvRow("OOM 阈值", fmtKb(d.oomKb)))
-        memDetailBox.addView(fractionBar(d.oomKb, d.totalKb, c.outline))
-        memDetailBox.addView(kvRow("恢复限制", fmtKb(d.restoreKb)))
-        memDetailBox.addView(fractionBar(d.restoreKb, d.totalKb, c.outline))
-
         memDetailBox.addView(text(
             (if (memDetailLoading) "数据：dumpsys meminfo · 刷新中…\n" else "数据：dumpsys meminfo\n") +
                 "点卡片收起；进页面时会后台预读一次（约 5 秒，只读一次）",

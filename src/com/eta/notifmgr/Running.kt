@@ -48,7 +48,6 @@ object Running {
      *    Used RAM: 10,531,257K (7,785,805K used pss + 2,745,452K kernel)
      *    Lost RAM: 2,002,872K
      *        ZRAM: 2,427,308K physical used for 8,132,532K in swap (16,777,212K total swap)
-     *      Tuning: 384 (large 512), oom 322,560K, restore limit 107,520K (high-end-gfx)
      */
     class MemDetail {
         var ok = false
@@ -56,11 +55,9 @@ object Running {
         var totalKb = 0L; var freeKb = 0L
         var cachedPssKb = 0L; var cachedKernelKb = 0L; var realFreeKb = 0L
         var usedKb = 0L; var usedPssKb = 0L; var kernelKb = 0L
-        var gpuKb = 0L; var gpuDmabufKb = 0L; var gpuPrivateKb = 0L
+        var gpuKb = 0L
         var lostKb = 0L
         var zramPhysicalKb = 0L; var zramSwapKb = 0L; var swapTotalKb = 0L
-        var oomKb = 0L; var restoreKb = 0L
-        var tuning = ""
     }
 
     private val RE_NUM = Regex("""([0-9][0-9,]*)K""")
@@ -74,7 +71,7 @@ object Running {
             d.err = "需要 Root 或 Shizuku 权限"
             return d
         }
-        val cmd = "dumpsys meminfo | /system/bin/grep -E '^(Total RAM| Free RAM| +GPU| Used RAM| Lost RAM| +ZRAM| +Tuning):'"
+        val cmd = "dumpsys meminfo | /system/bin/grep -E '^(Total RAM| Free RAM| +GPU| Used RAM| Lost RAM| +ZRAM):'"
         val res = Privilege.of(c).exec(cmd, 20000)
         // 同上：grep 没命中某些进程时退出码非 0，但输出可用 → 只看输出
         if (res.out.isEmpty()) {
@@ -93,11 +90,7 @@ object Running {
                         d.realFreeKb = v.getOrElse(3) { 0L }
                     }
                 }
-                t.startsWith("GPU:") -> nums(t).let { v ->
-                    d.gpuKb = v.getOrElse(0) { 0L }
-                    d.gpuDmabufKb = v.getOrElse(1) { 0L }
-                    d.gpuPrivateKb = v.getOrElse(2) { 0L }
-                }
+                t.startsWith("GPU:") -> nums(t).firstOrNull()?.let { d.gpuKb = it }
                 t.startsWith("Used RAM:") -> nums(t).let { v ->
                     d.usedKb = v.getOrElse(0) { 0L }
                     d.usedPssKb = v.getOrElse(1) { 0L }
@@ -108,13 +101,6 @@ object Running {
                     d.zramPhysicalKb = v.getOrElse(0) { 0L }
                     d.zramSwapKb = v.getOrElse(1) { 0L }
                     d.swapTotalKb = v.getOrElse(2) { 0L }
-                }
-                t.startsWith("Tuning:") -> {
-                    d.tuning = t
-                    val oom = Regex("""oom\s+([0-9][0-9,]*)K""").find(t)?.groupValues?.get(1)
-                    val res = Regex("""restore limit\s+([0-9][0-9,]*)K""").find(t)?.groupValues?.get(1)
-                    d.oomKb = oom?.replace(",", "")?.toLongOrNull() ?: 0L
-                    d.restoreKb = res?.replace(",", "")?.toLongOrNull() ?: 0L
                 }
             }
         }

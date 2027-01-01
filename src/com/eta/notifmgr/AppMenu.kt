@@ -27,7 +27,7 @@ import android.widget.Toast
  * - 只是按来源页面调整组的先后（消息页把「通知」放最前，应用页把「常用」放最前）
  * - 动作实现也都在这里（顶层函数），页面只负责传 onRefresh 回调
  */
-enum class MenuPage { MSG, APPS, RUN }
+enum class MenuPage { MSG, APPS }
 
 /** 合并后的菜单入口：页面只需一行 `appMenu(anchor, c, MenuPage.MSG) { forceRefresh() }` */
 fun Activity.appMenu(
@@ -65,6 +65,9 @@ fun Activity.appMenu(
     val common = listOf(
         MenuEntry(R.drawable.ic_menu_add, "测试通知") { postTest() },
         MenuEntry(R.drawable.ic_menu_refresh, "重读渠道") { reloadChannels(onRefresh) },
+        MenuEntry(R.drawable.ic_menu_run, "正在运行") {
+            startActivity(Intent(this, RunningActivity::class.java))
+        },
     )
     val connect = listOf(
         MenuEntry(R.drawable.ic_menu_bell, "通知使用权") {
@@ -97,8 +100,6 @@ fun Activity.appMenu(
             "通知" to notify, "接管" to capture, "连接" to connect, "常用" to common, "其它" to other)
         MenuPage.APPS -> listOf(
             "常用" to common, "接管" to capture, "通知" to notify, "连接" to connect, "其它" to other)
-        MenuPage.RUN -> listOf(
-            "通知" to notify, "接管" to capture, "常用" to common, "连接" to connect, "其它" to other)
     }
     val entries = sections.flatMap { (title, items) ->
         items.mapIndexed { i, e -> if (i == 0) e.copy(group = title) else e }
