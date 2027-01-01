@@ -34,6 +34,7 @@ object Capture {
     private const val KEY_ON = "capture_all"
     private const val KEY_ALLOW = "capture_allow"
     private const val KEY_COUNT = "capture_count"
+    const val ACTION_CLEAR_ALL = "com.eta.notifmgr.ACTION_CLEAR_ALL"
     const val CHANNEL = "capture_agg"
     const val NID = 0x4350
     /** 收纳 = snooze 这么久；到期系统自动放回（兜底，不放回也不会丢） */
@@ -285,6 +286,11 @@ object Capture {
             .setShowWhen(false)
             .setContentIntent(openSheet(c))
 
+        // 通知上的「清除全部」动作按钮（广播给自己的 receiver，不打开界面）
+        b.addAction(Notification.Action.Builder(
+            Icon.createWithResource(c, android.R.drawable.ic_menu_delete),
+            "清除全部", clearAllIntent(c)).build())
+
         // 自定义视图：每行「应用图标 + 应用名 + 文本」，最多 3 条（MessagingStyle 会画成会话头像，
         // 和本应用的小图标叠在一起，所以改成 RemoteViews 自己画）
         if (list.isNotEmpty()) {
@@ -337,6 +343,13 @@ object Capture {
         try {
             nm(c).notify(NID, buildNotification(c))
         } catch (_: Throwable) { }
+    }
+
+    /** 通知上「清除全部」按钮的 PendingIntent（广播给自己，不打开界面） */
+    private fun clearAllIntent(c: Context): PendingIntent {
+        val i = Intent(ACTION_CLEAR_ALL).setClass(c, NotiActionReceiver::class.java)
+        return PendingIntent.getBroadcast(c, 3, i,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     /** 点通知 → 弹出底部卡片面板（NotiSheetActivity） */

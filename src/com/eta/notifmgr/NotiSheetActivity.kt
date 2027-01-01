@@ -11,6 +11,7 @@ import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -34,6 +35,12 @@ import java.util.Locale
 class NotiSheetActivity : Activity() {
     private lateinit var c: M3
     private var panel: LinearLayout? = null
+    /** 当前左滑展开的卡片 key（同时只开一个） */
+    private var swipeOpenKey: String? = null
+    private val swipeViews = HashMap<String, View>()
+    private val swipeRows = HashMap<String, View>()
+    /** 面板里卡片滑动区露出的操作宽度（只放一个「删除」） */
+    private val swipeW by lazy { dp(96) }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -51,7 +58,10 @@ class NotiSheetActivity : Activity() {
         build()
     }
 
-    private fun build() {
+    private fun build(animateIn: Boolean = true) {
+        swipeOpenKey = null
+        swipeViews.clear()
+        swipeRows.clear()
         val root = FrameLayout(this).apply { setBackgroundColor(0xB3000000.toInt()) }
         root.setOnClickListener { finish() }
         // 吃掉点在手柄/标题处的点击，避免误关
@@ -88,6 +98,10 @@ class NotiSheetActivity : Activity() {
         head.addView(text("最近通知", c.onSurface, 17f, true))
         head.addView(text("  ·  $total 条", c.onSurfaceVariant, 12.5f),
             lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // 右上角：清除全部通知
+        val clearBtn = roundIconBtn(c, R.drawable.ic_menu_clear, "清除全部通知") { askClearAll() }
+        attachIconTip(clearBtn, "清除全部通知", c)
+        head.addView(clearBtn, LinearLayout.LayoutParams(dp(40), dp(40)))
         head.addView(text("查看全部 ›", c.primary, 13f, true).apply {
             setPadding(dp(10), dp(6), dp(8), dp(6))
             isClickable = true
@@ -117,7 +131,7 @@ class NotiSheetActivity : Activity() {
                 .apply { setPadding(dp(12), dp(10), dp(12), dp(14)) })
         } else {
             show.forEach { g ->
-                cards.addView(card(g, now), lp().apply { bottomMargin = dp(8) })
+                cards.addView(swipeWrap(g, card(g, now)), lp().apply { bottomMargin = dp(8) })
             }
         }
 
@@ -142,10 +156,143 @@ class NotiSheetActivity : Activity() {
         setContentView(root)
         panel = p
 
-        // 入场动画：从底部滑上来
-        p.translationY = dp(60).toFloat()
-        p.alpha = 0f
-        p.animate().translationY(0f).alpha(1f).setDuration(180).start()
+        // 入场动画：从底部滑上来（重刷列表时不播）
+        if (animateIn) {
+            p.translationY = dp(60).toFloat()
+            p.alpha = 0f
+            p.animate().translationY(0f).alpha(1f).setDuration(180).start()
+        }
+    }
+
+    /** 清除全部通知：先确认（移入回收站 + 清空通知栏） */
+    private fun askClearAll() {
+        val n = History.all(this).sumOf { it.count }
+        val shadeN = ListenerService.items().size
+        if (n == 0 && shadeN == 0) { toast("没有可清除的通知"); return }
+        confirmDialog("清除全部通知？",
+            "会把消息列表里的 $n 条记录移入回收站，并清空通知栏里现在的 $shadeN 条。\n\n" +
+                "· 回收站里可以单条恢复，保留 ${History.trashDays(this)} 天\n" +
+                "· 白名单里的应用保留在状态栏；隐藏 / 延时规则不动",
+            "清除", c) {
+            val (moved, cancelled, held) = clearAllNow(this)
+            try { Capture.update(this) } catch (_: Throwable) { }
+            val tail = when {
+                held > 0 -> "，通知栏撤销 $cancelled 条、收纳 $held 条常驻"
+                cancelled > 0 -> "，通知栏撤销 $cancelled 条"
+                else -> ""
+            }
+            toast("已把 $moved 条移入回收站$tail")
+            if (History.all(this).isEmpty() && ListenerService.items().isEmpty()) finish()
+            else build(animateIn = false)
+        }
+    }
+
+    /** 单条左滑删除：记录进回收站 + 把系统里那条也撤掉（避免 24h 后自己弹回来） */
+    private fun deleteOne(g: HistGroup) {
+        val app = AppMeta.labelFor(packageManager, g.pkg, g.userId)
+        val title = g.title.ifEmpty { g.latestText }.ifEmpty { "（无标题）" }
+        if (History.remove(this, g.key())) {
+            if (g.fkey.isNotEmpty()) {
+                try { ListenerService.cancelKey(g.fkey) } catch (_: Throwable) { }
+            }
+            try { Capture.update(this) } catch (_: Throwable) { }
+            toast("已移除「$title」· 可在回收站找回")
+            build(animateIn = false)
+        } else toast("这条已经不在列表里了")
+    }
+
+    /** 把卡片包成可左滑的：底下露出一个「删除」按钮（和消息页同一套手势） */
+    private fun swipeWrap(g: HistGroup, card: View): View {
+        val key = g.key()
+        val box = FrameLayout(this)
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = FrameLayout.LayoutParams(swipeW, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)
+        }
+        val del = text("删除", c.error, 12.5f, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(4), 0, dp(4), 0)
+            background = RippleDrawable(ColorStateList.valueOf(tint(c.error, 0.14f)),
+                rounded(this@NotiSheetActivity, tint(c.error, 0.12f), 14, tint(c.error, 0.26f), 1), null)
+            isClickable = true
+            setOnClickListener { deleteOne(g) }
+        }
+        row.addView(del, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        row.visibility = View.INVISIBLE
+        box.addView(row)
+
+        card.layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        box.addView(card)
+        swipeViews[key] = card
+        swipeRows[key] = row
+
+        card.setOnTouchListener(object : View.OnTouchListener {
+            var downX = 0f
+            var downY = 0f
+            var baseX = 0f
+            var dragging = false
+
+            override fun onTouch(v: View, ev: MotionEvent): Boolean {
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = ev.rawX; downY = ev.rawY
+                        baseX = v.translationX
+                        dragging = false
+                        return false
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = ev.rawX - downX
+                        val dy = ev.rawY - downY
+                        if (!dragging) {
+                            if (Math.abs(dx) > dp(8) && Math.abs(dx) > Math.abs(dy)) {
+                                dragging = true
+                                v.animate().cancel()
+                                // 卡片有长按（进消息页）：拖动开始必须取消长按，否则按住 400ms 会误触发长按
+                                v.cancelLongPress()
+                                v.isPressed = false
+                                if (swipeOpenKey != null && swipeOpenKey != key) collapseSwipe()
+                                v.parent?.requestDisallowInterceptTouchEvent(true)
+                            }
+                        }
+                        if (dragging) {
+                            v.translationX = (baseX + dx).coerceIn(-swipeW.toFloat(), 0f)
+                            row.visibility = if (v.translationX < -0.5f) View.VISIBLE else View.INVISIBLE
+                            return true
+                        }
+                        return false
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (dragging) {
+                            dragging = false
+                            v.cancelLongPress()
+                            v.parent?.requestDisallowInterceptTouchEvent(false)
+                            if (v.translationX < -swipeW / 2f) {
+                                swipeOpenKey = key
+                                row.visibility = View.VISIBLE
+                                v.animate().translationX(-swipeW.toFloat()).setDuration(180).start()
+                            } else {
+                                if (swipeOpenKey == key) swipeOpenKey = null
+                                row.visibility = View.INVISIBLE
+                                v.animate().translationX(0f).setDuration(180).start()
+                            }
+                            return true
+                        }
+                        return false
+                    }
+                }
+                return false
+            }
+        })
+        return box
+    }
+
+    private fun collapseSwipe() {
+        val k = swipeOpenKey ?: return
+        swipeOpenKey = null
+        swipeRows[k]?.visibility = View.INVISIBLE
+        swipeViews[k]?.animate()?.translationX(0f)?.setDuration(160)?.start()
     }
 
     /** 一张通知卡片：和消息页同样的毛玻璃卡（简化版，不带左滑） */
@@ -238,5 +385,17 @@ class NotiSheetActivity : Activity() {
 
     companion object {
         private const val MAX = 12
+    }
+}
+
+/** 通知上「清除全部」动作按钮的接收器：不打开界面，直接把通知清掉 */
+class NotiActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Capture.ACTION_CLEAR_ALL) {
+            try {
+                clearAllNow(context)
+                Capture.update(context)
+            } catch (_: Throwable) { }
+        }
     }
 }

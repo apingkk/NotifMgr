@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    android:versionCode="50"
-    android:versionName="1.7.5">
+    android:versionCode="52"
+    android:versionName="1.7.7">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- 仅用于「检查更新」：访问 api.github.com 读最新 release，不上传任何本机数据；可在设置里关闭 -->
@@ -59,6 +59,9 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="notification listener keep-alive" />
         </service>
+
+        <!-- 聚合通知上「清除全部」动作按钮 -->
+        <receiver android:name=".NotiActionReceiver" android:exported="false" />
 
         <!-- 开机 / 更新后拉起常驻服务和监听器 -->
         <receiver

@@ -1,6 +1,7 @@
 package com.eta.notifmgr
 
 import android.app.Activity
+import android.content.Context
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -136,8 +137,7 @@ fun Activity.askClearAll(c: M3, refresh: () -> Unit = {}) {
             "· 不动隐藏 / 延时规则；白名单里的应用保留在状态栏\n" +
             "· 回收站里可以单条恢复，也可以彻底删除或清空，保留 ${History.trashDays(this)} 天",
         "清除", c) {
-        val moved = History.moveAllToTrash(this)
-        val (cancelled, held, failed) = clearShadeAndReset(this)
+        val (moved, cancelled, held) = clearAllNow(this)
         refresh()
         val tail = when {
             held > 0 -> "；通知栏撤销 $cancelled 条、收纳 $held 条常驻"
@@ -148,12 +148,22 @@ fun Activity.askClearAll(c: M3, refresh: () -> Unit = {}) {
     }
 }
 
-/** 清空通知栏（普通撤销 / 常驻收纳），并把本应用实时列表和聚合计数归零 */
-fun clearShadeAndReset(act: Activity): Triple<Int, Int, Int> {
+/** 清空通知栏（普通撤销 / 常驻收纳），并把本应用实时列表和聚合计数归零。返回 (撤销数, 收纳数, 失败数) */
+fun clearShadeAndReset(c: Context): Triple<Int, Int, Int> {
     val r = ListenerService.clearShade()
     ListenerService.clear()
-    try { Capture.resetCount(act) } catch (_: Throwable) { }
+    try { Capture.resetCount(c) } catch (_: Throwable) { }
     return r
+}
+
+/**
+ * 立即执行「清除全部通知」：历史全进回收站 + 清空通知栏 + 计数归零。
+ * 面板里的清除按钮和通知上的「清除全部」动作都走这里。返回 (移入条数, 撤销数, 收纳数)
+ */
+fun clearAllNow(c: Context): Triple<Int, Int, Int> {
+    val moved = History.moveAllToTrash(c)
+    val (cancelled, held, _) = clearShadeAndReset(c)
+    return Triple(moved, cancelled, held)
 }
 
 /** 清除当前通知（本应用内存里的实时列表，不碰历史文件）：先确认，并说明不会动系统通知与规则 */
