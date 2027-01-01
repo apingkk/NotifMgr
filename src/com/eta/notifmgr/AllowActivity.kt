@@ -166,7 +166,10 @@ class AllowActivity : Activity() {
                 if (r.ok) {
                     Regex("UserInfo\\{(\\d+):").findAll(r.out).map { it.groupValues[1].toInt() }
                         .filter { it != 0 && it < 900 }.forEach { uid ->
-                            val rr = com.eta.notifmgr.priv.Privilege.of(app).exec("pm list packages --user $uid", 5000)
+                            // 只列第三方的（-3）：分身空间里同样有一堆系统包 \/ overlay（android、webview、gms…），
+                            // 用户只想看到微信这种真正在分身里跑的应用
+                            val rr = com.eta.notifmgr.priv.Privilege.of(app)
+                                .exec("pm list packages -3 --user $uid", 5000)
                             if (rr.ok) rr.out.lineSequence()
                                 .map { it.trim().removePrefix("package:") }.filter { it.isNotEmpty() }
                                 .forEach { pk ->
@@ -220,7 +223,7 @@ class AllowActivity : Activity() {
                 else a.label.lowercase().contains(query) || a.pkg.lowercase().contains(query)
             }
             if (cs.isNotEmpty()) {
-                listBox.addView(text("分身应用（${cs.size}）· 与主空间分开算", c.onSurfaceVariant, 12.5f, true)
+                listBox.addView(text("分身应用（${cs.size}）· 只在分身空间里，和主空间分开勾", c.onSurfaceVariant, 12.5f, true)
                     .apply { setPadding(dp(4), dp(2), dp(4), dp(6)) })
                 cs.forEach { a ->
                     listBox.addView(row(a), lp().apply { bottomMargin = dp(8) })
@@ -330,7 +333,7 @@ class AllowActivity : Activity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(text(a.label, c.onSurface, 15f, true)
             .apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-        col.addView(text(if (a.userId != 0) "分身 · ${a.pkg}" else a.pkg, c.onSurfaceVariant, 11.5f)
+        col.addView(text(if (a.userId != 0) "分身空间 · ${a.pkg}" else a.pkg, c.onSurfaceVariant, 11.5f)
             .apply { setPadding(0, dp(2), 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
         // 勾选框：勾 = 白名单（不接管）
