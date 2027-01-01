@@ -36,8 +36,8 @@ class SettingsActivity : Activity() {
     private var modeBusy = false
     private var chansBusy = false
 
-    /** 折叠起来的分组 key（默认收起：规则 / 工作原理） */
-    private val collapsed = mutableSetOf("rules", "howto")
+    /** 折叠起来的分组 key（默认收起：工作原理） */
+    private val collapsed = mutableSetOf("howto")
     /** 上一次指标网格内容的指纹（判断要不要做入场动画） */
     private var lastTileKey = ""
     /** 自检详情 / 权限说明 是否展开 */
@@ -141,11 +141,7 @@ class SettingsActivity : Activity() {
 
         sectionStatus()
         group("权限与后台", "perm") { sectionPerm(cur) }
-        // 两组都做「撤销」，所以标题 + 副标题写清各自管什么：规则按渠道、接管是全局
-        group("隐藏 / 延时规则", "rules",
-            "按 应用 + 渠道 生效 · 当前 ${Hidden.all(this).size} 隐藏 / ${Snoozed.all(this).size} 延时") {
-            sectionRules()
-        }
+        // 屏蔽 / 延时规则不在设置里了：统一收在「回收站」页的「已屏蔽 / 已延时」两栏（☰ → 回收站）
         group("接管通知（全局）", "capture",
             if (Capture.enabled(this)) "已开启 · 所有通知收进「消息」，通知栏只留一条聚合通知"
             else "未开启 · 打开后所有通知一起接管") {
@@ -199,8 +195,8 @@ class SettingsActivity : Activity() {
                 "连接状态" to (if (r.connected) "已连接" else "未连接"),
                 "接收类型" to (r.types?.toString() ?: "未读取"),
                 "应用 / 类别" to (if (r.apps > 0) "${r.apps} / ${r.channels}" else "—"),
-                "隐藏规则" to "${r.hidden}",
-                "延时规则" to "${r.snooze}"
+                "已屏蔽" to "${r.hidden}",
+                "已延时" to "${r.snooze}"
             )
             val tileKey = tiles.joinToString("|") { it.second } + "|" + c.isDark
             val animate = tileKey != lastTileKey
@@ -217,6 +213,15 @@ class SettingsActivity : Activity() {
                     }
                     tile.addView(text(label, c.onSurfaceVariant, 10.5f))
                     tile.addView(text(value, c.onSurface, 14f, true).apply { setPadding(0, dp(1), 0, 0) })
+                    // 「已屏蔽 / 已延时」点一下直达回收站对应分栏（规则统一收在回收站里）
+                    val jump = when (label) { "已屏蔽" -> 1; "已延时" -> 2; else -> -1 }
+                    if (jump >= 0) {
+                        tile.isClickable = true
+                        tile.background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)),
+                            rounded(this@SettingsActivity,
+                                tint(c.surfaceContainerLowest, if (c.isDark) 0.55f else 0.75f), 11), null)
+                        tile.setOnClickListener { TrashActivity.start(this@SettingsActivity, jump) }
+                    }
                     if (animate) {
                         tile.alpha = 0f
                         tile.translationY = dp(6).toFloat()
@@ -422,165 +427,6 @@ class SettingsActivity : Activity() {
         try { applyWindowBlur(dlg.window, 20) } catch (_: Throwable) { }
         dlg.show()
         dlg.window?.setLayout((resources.displayMetrics.widthPixels * 0.9f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
-    }
-
-    private fun sectionRules() {
-        val hidden = Hidden.all(this).size
-        val snooze = Snoozed.all(this).size
-
-        val box = card(c, c.surfaceContainerLow, 20, 0)
-        // 摘要
-        box.addView(text("隐藏规则 $hidden 条 · 延时规则 $snooze 条", c.onSurface, 14f, true)
-            .apply { setPadding(dp(18), dp(14), dp(18), dp(4)) })
-        box.addView(text("隐藏 = 自动撤销后续同渠道通知；延时 = 到自己设的截止时间前自动延时。",
-            c.onSurfaceVariant, 12f).apply { setPadding(dp(18), 0, dp(18), dp(10)) })
-        box.addView(divider())
-        box.addView(actionRow("查看全部规则", "分段看 全部 / 隐藏 / 延时") {
-            startActivity(Intent(this@SettingsActivity, RulesActivity::class.java))
-        })
-        box.addView(divider())
-        box.addView(actionRow("导出规则", "保存为 JSON 文件") { exportRules() })
-        box.addView(divider())
-        box.addView(actionRow("导入规则", "从 JSON 合并进来，已存在的不覆盖") { importRules() })
-        if (hidden + snooze > 0) {
-            box.addView(divider())
-            box.addView(actionRow("清空全部规则", "隐藏 $hidden 条 · 延时 $snooze 条") { askClearAllRules() })
-        }
-        content.addView(box, lp().apply { topMargin = dp(8) })
-    }
-
-    private fun askClearAllRules() {
-        val h = Hidden.all(this).size
-        val s = Snoozed.all(this).size
-        confirmDialog("清空全部规则？",
-            "将删除 $h 条隐藏规则和 $s 条延时规则。\n" +
-                "· 隐藏规则删除后，这些渠道的新通知会重新出现；\n" +
-                "· 延时规则删除后，该类型的新通知正常显示，正在延时的通知会尝试拉回来。\n" +
-                "已撤销的旧通知无法恢复。",
-            "继续", c) {
-            confirmDialog("再次确认", "确认清空全部规则？此操作不可撤销。", "全部清空", c) {
-                Hidden.removeAll(this)
-                var back = 0
-                Snoozed.clearAll(this).forEach { r -> r.keys.forEach { k -> if (ListenerService.unsnoozeKey(k)) back++ } }
-                toast("已清空全部规则" + if (back > 0) "，$back 条通知已拉回" else "")
-                runSelfCheck()
-                forceRefresh()
-            }
-        }
-    }
-
-    // ---------- 规则导入导出（SAF 文件选择器，不需要存储权限） ----------
-
-    private fun exportRules() {
-        val n = Hidden.all(this).size + Snoozed.all(this).size
-        if (n == 0) { toast("没有规则可导出"); return }
-        try {
-            val i = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "application/json"
-                putExtra(Intent.EXTRA_TITLE, RuleBackup.defaultFileName())
-            }
-            startActivityForResult(i, REQ_EXPORT)
-        } catch (t: Throwable) {
-            toast("打不开文件选择器：${t.message ?: t}")
-        }
-    }
-
-    private fun importRules() {
-        try {
-            val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "*/*"
-                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain"))
-            }
-            startActivityForResult(i, REQ_IMPORT)
-        } catch (t: Throwable) {
-            toast("打不开文件选择器：${t.message ?: t}")
-        }
-    }
-
-    @Deprecated("Activity.onActivityResult 在 Activity 上仍然可用")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK) return
-        val uri: Uri = data?.data ?: return
-        when (requestCode) {
-            REQ_EXPORT -> {
-                // 写文件放后台（主线程不做 IO）
-                val app = applicationContext
-                Thread {
-                    var err: String? = null
-                    try {
-                        val text = RuleBackup.export(app)
-                        contentResolver.openOutputStream(uri)?.use { os ->
-                            os.write(text.toByteArray(Charsets.UTF_8))
-                        } ?: throw IllegalStateException("无法写入该位置")
-                    } catch (t: Throwable) { err = t.message ?: t.toString() }
-                    runOnUiThread {
-                        if (err == null) { toast("规则已导出"); Diag.d(this, "rules export ok") }
-                        else toast("导出失败：$err")
-                    }
-                }.start()
-            }
-            REQ_IMPORT -> {
-                // 读文件 + 解析放后台；有敏感规则先弹清单确认，再导入
-                val app = applicationContext
-                Thread {
-                    var text: String? = null
-                    var err: String? = null
-                    var scan: RuleBackup.Scan? = null
-                    try {
-                        text = contentResolver.openInputStream(uri)?.use { ins ->
-                            val buf = java.io.ByteArrayOutputStream()
-                            val arr = ByteArray(8192)
-                            var total = 0
-                            while (true) {
-                                val n = ins.read(arr)
-                                if (n <= 0) break
-                                total += n
-                                if (total > 1024 * 1024) throw IllegalStateException("文件过大（>1MB）")
-                                buf.write(arr, 0, n)
-                            }
-                            buf.toString("UTF-8")
-                        } ?: throw IllegalStateException("无法读取该文件")
-                        scan = RuleBackup.scan(text!!)
-                    } catch (t: Throwable) { err = t.message ?: t.toString() }
-                    runOnUiThread {
-                        if (text == null) { toast("导入失败：$err"); return@runOnUiThread }
-                        val sc = scan
-                        if (sc != null && sc.risky.isNotEmpty()) {
-                            val list = sc.risky.take(8).joinToString("\n") { "· $it" } +
-                                (if (sc.risky.size > 8) "\n… 还有 ${sc.risky.size - 8} 条" else "")
-                            confirmDialog("导入含敏感规则？",
-                                "共 ${sc.hidden} 条隐藏规则、${sc.snooze} 条延时规则。\n\n" +
-                                    "其中 ${sc.risky.size} 条涉及系统包或安全相关渠道：\n$list\n\n" +
-                                    "这些渠道可能影响安全提示、调试状态或系统功能。解析文件不会改动任何设置，点「导入」才会写入。",
-                                "导入", c) { doImport(text!!) }
-                        } else {
-                            doImport(text!!)
-                        }
-                    }
-                }.start()
-            }
-        }
-    }
-
-    /** 实际执行合并导入（后台线程） */
-    private fun doImport(text: String) {
-        val app = applicationContext
-        Thread {
-            var res: RuleBackup.Result? = null
-            var err: String? = null
-            try { res = RuleBackup.import(app, text) } catch (t: Throwable) { err = t.message ?: t.toString() }
-            runOnUiThread {
-                val r = res
-                if (r == null) { toast("导入失败：$err"); return@runOnUiThread }
-                toast("已导入：隐藏 ${r.hidden} 条 · 延时 ${r.snooze} 条" +
-                    (if (r.skipped > 0) "（跳过 ${r.skipped} 条）" else ""))
-                runSelfCheck()
-                forceRefresh()
-            }
-        }.start()
     }
 
     // ---------------- 常用操作 / 外观 / 关于 ----------------
@@ -799,7 +645,7 @@ class SettingsActivity : Activity() {
             "1. 撤销当前通知：系统可能拒绝，例如常驻或前台服务通知。\n" +
                 "2. 延时通知：同类新通知也会自动延时，到期自动恢复。\n" +
                 "3. 隐藏规则：之后同渠道的通知到达时自动撤销。\n" +
-                "4. 规则存在本机（SharedPreferences），重启后仍在；清数据或卸载会丢，建议先导出备份。\n" +
+                "4. 屏蔽 / 延时规则存在本机（SharedPreferences），重启后仍在；在「回收站 → 已屏蔽 / 已延时」里查看、恢复和导出备份。\n" +
                 "5. 修改渠道设置请到系统「应用通知设置」。",
             c.onSurfaceVariant, 12.5f).apply {
             setLineSpacing(0f, 1.2f)
@@ -937,8 +783,6 @@ class SettingsActivity : Activity() {
     }
 
     companion object {
-        private const val REQ_EXPORT = 3001
-        private const val REQ_IMPORT = 3002
         private val COLOR_WARN = 0xFFB26A00.toInt()
     }
 }

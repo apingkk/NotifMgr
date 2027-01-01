@@ -123,6 +123,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 | `AllowActivity.kt` | 接管白名单页：全部已装应用（用户/系统筛选、搜索）+「分身应用」区块（`pm list packages -3 --user N`，只列第三方）；勾选 = 放行（写 `pkg` 或 `pkg|u128`） |
 | `NotiSheetActivity.kt` | 点聚合通知弹出的底部「最近通知」卡片面板（12 条毛玻璃卡、左滑删除、右上角清除全部、点卡跳应用、长按进消息页）；内含 `NotiActionReceiver`（通知「清除全部」动作按钮） |
 | `res/layout/noti_agg_small.xml` `noti_agg_big.xml` | 聚合通知的自定义视图（每行 26dp 应用图标 + 应用名 + 标题/摘要，最多 3 条） |
+| `TrashActivity.kt` | 回收站（☰ → 回收站）：顶部胶囊分栏「已删除 N / 已屏蔽 N / 已延时 N」。已删除 = History.trash（保留 3/7/30 天 chips、恢复、彻底、顶栏图标清空回收站）；已屏蔽 = `Hidden.all` 规则行（点开恢复）；已延时 = `Snoozed.all` 规则行（点开取消延时、拉回通知）；规则分栏底部「导出规则 / 导入规则 / 清空全部规则」（SAF，REQ_EXPORT=3101 / REQ_IMPORT=3102）。`TrashActivity.start(ctx, tab)` 直达指定分栏（tab 0/1/2，Intent extra `tab`） |
 
 ## 数据与坑（实测）
 
@@ -259,7 +260,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   状态卡 `sectionStatus()`：状态点 + `Report.title` + `tag(正常/部分可用/需处理)`；摘要行（模式 · 连接、应用/类别数、接收类型、隐藏·延时数）；
   「查看自检详情」`selfCheckOpen` 展开 `Report.items`（✓/! + 名称·detail + hint，通知使用权失败可点去系统页）。
   默认折叠集合 `collapsed = mutableSetOf("rules", "howto")`（`group()` 标题行带 ▸/▾）。
-  规则组 `sectionRules()`：摘要行 + 查看全部规则（RulesActivity）+ 导出/导入（SAF `startActivityForResult` → `onActivityResult` REQ_EXPORT=3001 / REQ_IMPORT=3002，`contentResolver.openOutputStream/openInputStream`）+ 清空全部规则（两次确认，`Snoozed.clearAll()` 返回规则并把 keys unsnooze）。
+  ~~规则组~~ v1.9.0 起设置里不再有规则分组：规则统一收在 TrashActivity 的「已屏蔽 / 已延时」分栏（导出/导入/清空全部规则也在那里，见代码地图 TrashActivity 行）；RulesActivity 已删除。状态卡的「已屏蔽 / 已延时」两个格子可点，直达回收站对应分栏。
   权限方式下加「查看权限说明」`permHelpOpen`（长说明收起）。`SelfCheck.run` 现在返回 `Report`，不是 List。
 - 设置 / 关于的标题一律 3–5 个字（**用户规则**）：组标题「权限方式 / 状态自检 / 已延时（N）/ 已隐藏（N）/ 外观 / 其它」，
   行标题「通知使用权 / 重读类别 / 导出日志 / 关于」，关于页「版本 / 简介 / 制作 / 依赖 / 权限 / 许可 / 源码」。别再写「打开系统通知使用权设置」这种 6–8 字的长标题。
@@ -314,6 +315,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 ## 版本历史（各版本实现要点，从长期记忆归档而来）
 
+- **v1.9.0（54）** 设置里删掉「隐藏 / 延时规则」分组（`sectionRules` / 导出导入 / `onActivityResult` 全搬到 `TrashActivity`，`RulesActivity.kt` 与 manifest 条目删除）；回收站改成三个胶囊分栏「已删除 N / 已屏蔽 N / 已延时 N」，已屏蔽 / 已延时就是原来的隐藏 / 延时规则（永不过期，清空回收站不动它们），两栏底部放 导出规则 / 导入规则 / 清空全部规则；状态卡改叫「已屏蔽 / 已延时」并可点击跳对应分栏。
 - **v1.8.0（53）** 消息页卡片左滑加「屏蔽 / 取消屏蔽」= 按类型隐藏（`Hidden` 键按用户空间分开：`pkg|ch` / `pkg|ch|u128`，新增 `keyOf/split`）；屏蔽时撤掉通知栏与 snooze 中同类、记录进回收站；规则页/备份/日志/分身解析同步；卡片显示「已屏蔽」标签；白名单按钮文案缩短为「放行 / 取消放行」。
 - **v1.7.7（52）** 面板左滑误触发长按修掉（拖动开始/抬手 `cancelLongPress()` + `isPressed=false`）。
 - **v1.7.6（51）** 卡片面板加左滑删除（进回收站 + `cancelKey(fkey)`）；面板右上角清除全部图标；聚合通知加「清除全部」动作按钮（`NotiActionReceiver` 广播，`clearAllNow`）。
