@@ -235,6 +235,30 @@ object History {
         return true
     }
 
+    /** 把「消息」列表里全部正常记录移入回收站（可恢复），返回移走的条目数 */
+    @Synchronized
+    fun moveAllToTrash(c: Context): Int {
+        val g = load(c)
+        val now = System.currentTimeMillis()
+        var moved = 0
+        var n = 0
+        for (i in g.indices) {
+            val it = g[i]
+            if (it.delTs == 0L) {
+                g[i] = it.copy(delTs = now)
+                n += it.count
+                moved++
+            }
+        }
+        if (moved == 0) return 0
+        appCtx = c.applicationContext
+        rev++
+        dirty = true
+        io.removeCallbacks(saveTask)
+        io.postDelayed(saveTask, SAVE_DELAY_MS)
+        return n
+    }
+
     /** 还收纳着、能放回（有完整 key）的组 */
     @Synchronized
     fun pendingRelease(c: Context): List<HistGroup> =

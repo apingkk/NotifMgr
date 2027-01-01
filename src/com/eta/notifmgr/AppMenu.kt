@@ -41,6 +41,7 @@ fun Activity.appMenu(
         MenuEntry(R.drawable.ic_menu_trash, "回收站") {
             startActivity(Intent(this, TrashActivity::class.java))
         },
+        MenuEntry(R.drawable.ic_menu_clear, "清除所有通知") { askClearAll(c, onRefresh) },
         MenuEntry(R.drawable.ic_menu_clear, "清除当前通知") { askClearRecorded(c, onRefresh) },
     )
     val capture = listOf(
@@ -104,6 +105,23 @@ private fun Activity.tst(s: String) {
     Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 }
 
+/** 清除所有通知：消息列表里的记录全部移入回收站（可恢复），不动系统通知与规则 */
+fun Activity.askClearAll(c: M3, refresh: () -> Unit = {}) {
+    val n = History.all(this).sumOf { it.count }
+    if (n == 0) { tst("消息列表是空的"); return }
+    confirmDialog("清除所有通知？",
+        "会把消息列表里的 $n 条记录全部移入回收站。\n\n" +
+            "· 不会撤销通知栏里的通知，也不动隐藏 / 延时规则\n" +
+            "· 回收站里可以单条恢复，也可以彻底删除或清空\n" +
+            "· 回收站保留 ${History.trashDays(this)} 天，到期自动清除",
+        "移入回收站", c) {
+        val moved = History.moveAllToTrash(this)
+        try { Capture.update(this) } catch (_: Throwable) { }
+        refresh()
+        tst("已把 $moved 条移入回收站")
+    }
+}
+
 /** 清除当前通知（本应用内存里的实时列表，不碰历史文件）：先确认，并说明不会动系统通知与规则 */
 fun Activity.askClearRecorded(c: M3, refresh: () -> Unit = {}) {
     val n = ListenerService.items().size
@@ -112,8 +130,10 @@ fun Activity.askClearRecorded(c: M3, refresh: () -> Unit = {}) {
         "当前列表里有 $n 条通知记录。\n\n" +
             "只清本应用这边的实时列表（历史记录不动），不会撤销系统里的通知，也不会删除隐藏或延时规则。\n" +
             "下拉刷新或新通知到达后会重新列出（只要它们还在通知栏里）。",
-        "清空", c) {
+        "清除", c) {
         ListenerService.clear()
+        // 状态栏那条聚合常驻通知的「已收 N 条」计数也归零，否则清完还挂着旧数字
+        try { Capture.resetCount(this) } catch (_: Throwable) { }
         refresh()
         tst("已清除 $n 条当前通知")
     }

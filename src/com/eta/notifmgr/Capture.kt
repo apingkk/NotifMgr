@@ -192,6 +192,14 @@ object Capture {
     /** 本次开启接管以来收了多少条（标题里的数字） */
     fun capturedCount(c: Context): Int = sp(c).getInt(KEY_COUNT, 0)
 
+    /** 把「已收 N 条」计数清零并刷新聚合通知（清除当前通知时用，否则状态栏还挂着旧数字） */
+    fun resetCount(c: Context) {
+        val app = c.applicationContext
+        sp(app).edit().putInt(KEY_COUNT, 0).apply()
+        update(app)
+        KeepService.refresh(app)
+    }
+
     private fun bumpCount(c: Context) {
         try {
             val sp = sp(c)
