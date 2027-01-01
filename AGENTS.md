@@ -331,6 +331,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 ## 版本历史（各版本实现要点，从长期记忆归档而来）
 
+- **v1.13.1（65）** 修标签被裁：`FlowLayout` 原来没把 padding 算进测量/布局（`clipToPadding` 默认 true），setPadding(top 7dp) 把每个标签顶部裁掉 ~21px、看起来互相压住。现在 onMeasure/onLayout 都按 padding 偏移、`clipToPadding = false`，宽高交给 `resolveSize`，子项用 AT_MOST 可用宽度测量。实测（uiautomator bounds）：FlowLayout 高 68→89，标签 y 从 1149+21=1170 开始，不再重叠。
 - **v1.13.0（64）** 界面术语「类别」统一改名「渠道」（全部界面文案 + README/docs）；应用卡片改成胶囊标签：`FlowLayout`（Ui.kt 新增，自动换行）里依次 通知 N（`hist.size`，主题色）/ 渠道 N（TAG_GRAY）/ 屏蔽 N（`Hidden.all` 按 pkg+uid 计数，`c.error`）/ 延时 N（`Snoozed.all` 按包名计数，新增 `TAG_AMBER`），>0 才显示；后面跟类型标签（横幅/响铃/静默/其他）和状态标签（已放行/总开关已关/系统），原来的「N 条通知 · M 个渠道」文字行和「已隐藏 N」标签去掉；排序在通知数之后加一级「屏蔽+延时规则数多的在前」；渠道页小标题改「通知渠道」。
 - **v1.12.1（63）** 修「有通知优先」不生效：原来判断「有通知」用 `ListenerService.items()`（通知栏实时项），接管把通知收走后它几乎为空，所有应用都算「没通知」；改用 `History.all()`（最近 48 小时通知组，按 userId 分组）。同时砍掉排序功能（sortMode / 排序 chip / app_sort 偏好全删），排序固定为 有通知置顶 → 组数多的在前 → 同数按名称 → 没通知按名称；`sig` 里加 `History.stamp()`。
 - **v1.12.0（62）** 类别页长按菜单加 屏蔽此类型 / 延时 1 小时·1 天·30 天·永久 / 取消延时 / 取消屏蔽（复用 `Actions.kt` 新抽出的 `hideTypeNow` / `snoozeTypeNow` / `cancelSnoozeTypeNow`，消息页左滑屏蔽也改用同一个函数）；消息页左滑按钮重做：圆角卡片 + 上方图标（`ic_act_allow` ✓ / `ic_act_block` ⊘ / `ic_menu_trash` 垃圾桶）+ 下方 11.5sp 文字，按钮间距 6dp、上下 2dp，宽度 232dp（2 个时 156dp）。

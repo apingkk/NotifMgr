@@ -180,9 +180,22 @@ fun Context.applyWindowBlur(w: android.view.Window?, radiusDp: Int = 28) {
  * 应用卡片上一排标签（通知 / 渠道 / 屏蔽 / 延时 + 类型 + 状态）用它。
  */
 class FlowLayout(ctx: Context, private val gapX: Int, private val gapY: Int) : ViewGroup(ctx) {
+    init {
+        // 子项一律贴边排，padding 由这里自己算（默认 clipToPadding 会把没算 padding 的子项裁掉一截）
+        clipToPadding = false
+    }
+
+    override fun generateDefaultLayoutParams(): LayoutParams =
+        LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val widthMode = MeasureSpec.getMode(widthMeasureSpec)
         val widthSize = MeasureSpec.getSize(widthMeasureSpec)
+        val padL = paddingLeft; val padR = paddingRight
+        val padT = paddingTop; val padB = paddingBottom
+        // 可用宽度（一行的最大宽度）：未指定时给个足够大的数
+        val avail = if (widthMode == MeasureSpec.UNSPECIFIED) 1 shl 20
+                    else (widthSize - padL - padR).coerceAtLeast(0)
         var x = 0
         var y = 0
         var rowH = 0
@@ -190,21 +203,26 @@ class FlowLayout(ctx: Context, private val gapX: Int, private val gapY: Int) : V
         for (i in 0 until childCount) {
             val ch = getChildAt(i)
             if (ch.visibility == GONE) continue
-            ch.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+            ch.measure(MeasureSpec.makeMeasureSpec(avail, MeasureSpec.AT_MOST),
                 MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             val w = ch.measuredWidth
             val h = ch.measuredHeight
-            if (x > 0 && x + w > widthSize) { x = 0; y += rowH + gapY; rowH = 0 }
+            if (x > 0 && x + w > avail) { x = 0; y += rowH + gapY; rowH = 0 }
             x += w + gapX
             if (x - gapX > maxW) maxW = x - gapX
             if (h > rowH) rowH = h
         }
-        val w = if (widthMode == MeasureSpec.UNSPECIFIED) maxW else widthSize
-        setMeasuredDimension(w, y + rowH)
+        val contentW = maxW + padL + padR
+        val contentH = y + rowH + padT + padB
+        setMeasuredDimension(
+            if (widthMode == MeasureSpec.UNSPECIFIED) contentW else resolveSize(contentW, widthMeasureSpec),
+            resolveSize(contentH, heightMeasureSpec))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val maxW = r - l
+        val padL = paddingLeft
+        val padT = paddingTop
+        val maxW = r - l - padL - paddingRight
         var x = 0
         var y = 0
         var rowH = 0
@@ -214,7 +232,9 @@ class FlowLayout(ctx: Context, private val gapX: Int, private val gapY: Int) : V
             val w = ch.measuredWidth
             val h = ch.measuredHeight
             if (x > 0 && x + w > maxW) { x = 0; y += rowH + gapY; rowH = 0 }
-            ch.layout(x, y, x + w, y + h)
+            val cl = padL + x
+            val ct = padT + y
+            ch.layout(cl, ct, cl + w, ct + h)
             x += w + gapX
             if (h > rowH) rowH = h
         }

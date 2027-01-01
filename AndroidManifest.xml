@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    android:versionCode="64"
-    android:versionName="1.13.0">
+    android:versionCode="65"
+    android:versionName="1.13.1">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- 仅用于「检查更新」：访问 api.github.com 读最新 release，不上传任何本机数据；可在设置里关闭 -->
