@@ -61,6 +61,8 @@ object History {
     const val MAX_GROUPS = 200
     const val MAX_ENTRIES = 30
     private const val SAVE_DELAY_MS = 400L
+    /** 写盘失败后的重试间隔 */
+    private const val RETRY_DELAY_MS = 3000L
     /** 超过这个时长的通知自动移入回收站 */
     const val AUTO_TRASH_MS = 48L * 3600_000L
     /** 回收站默认保留天数 */
@@ -173,7 +175,15 @@ object History {
                     }
                 }
             }
-        } catch (_: Throwable) { }
+        } catch (_: Throwable) {
+            // 文件读坏了（半截 JSON / 编码异常）：留一份 history.bad 供事后找回，
+            // 别让下一次写盘直接把原文件覆盖成空历史
+            try {
+                val file = f(c)
+                if (file.exists() && file.length() > 0) file.copyTo(File(c.applicationContext.filesDir, "$FILE.bad"), overwrite = true)
+            } catch (_: Throwable) { }
+            groups.clear()
+        }
         // 过渡期清理：旧记录（没有 nkey）如果有同包+同渠道+同标题的新记录，并进去
         // （只并「有一边没 nkey」的；两边都有 nkey 说明是两条不同的通知，保持分开）
         val legacyIdx = groups.indices.filter { groups[it].nkey.isEmpty() }
@@ -525,6 +535,7 @@ object History {
         dirty = false
         io.removeCallbacks(saveTask)
         try { f(c).delete() } catch (_: Throwable) { }
+        try { File(c.applicationContext.filesDir, "$FILE.tmp").delete() } catch (_: Throwable) { }
     }
 
     private fun flush() {
@@ -536,11 +547,21 @@ object History {
             snapshot = ArrayList(cache ?: return)
             dirty = false
         }
-        save(c, snapshot)
+        if (!save(c, snapshot)) {
+            // 写盘失败（空间不足、目录不可写…）：标脏并稍后重试，不静默吞掉这次更新
+            synchronized(this) { dirty = true }
+            io.removeCallbacks(saveTask)
+            io.postDelayed(saveTask, RETRY_DELAY_MS)
+        }
     }
 
-    private fun save(c: Context, list: List<HistGroup>) {
-        try {
+    /**
+     * 写盘：先写 history.json.tmp 再原子替换，避免写一半崩溃 \/ 断电留下半截 JSON。
+     * 返回是否写成功；失败由 flush() 负责重试。
+     */
+    private fun save(c: Context, list: List<HistGroup>): Boolean {
+        val tmp = File(c.applicationContext.filesDir, "$FILE.tmp")
+        return try {
             val arr = JSONArray()
             for (g in list) {
                 val en = JSONArray()
@@ -564,7 +585,30 @@ object History {
                     put("entries", en)
                 })
             }
-            f(c).writeText(arr.toString())
+            val target = f(c)
+            tmp.writeText(arr.toString())
+            replaceAtomically(tmp, target)
+            true
+        } catch (_: Throwable) {
+            try { tmp.delete() } catch (_: Throwable) { }
+            false
+        }
+    }
+
+    /** 同目录 tmp → 目标文件的原子替换（API 26+ 用 NIO；失败退回 renameTo） */
+    private fun replaceAtomically(tmp: File, target: File) {
+        try {
+            java.nio.file.Files.move(
+                tmp.toPath(), target.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE
+            )
+            return
         } catch (_: Throwable) { }
+        // 个别文件系统不支持 ATOMIC_MOVE：退成「先删再改名」（窗口极小，且 tmp 已完整写好）
+        if (!tmp.renameTo(target)) {
+            target.delete()
+            if (!tmp.renameTo(target)) throw java.io.IOException("rename failed: ${target.path}")
+        }
     }
 }

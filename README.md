@@ -5,7 +5,7 @@
 
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 ![minSdk](https://img.shields.io/badge/minSdk-26%20(Android%208.0)-3ddc84.svg)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7f52ff.svg)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-7f52ff.svg)
 
 ## Features
 
@@ -39,11 +39,13 @@
 
 ## 📱 截图
 
-> 以下是**界面示意图**（应用名与数据均为示例，不是真机截图，不含任何个人数据）。
+> 实机截图（Honor AAK-AN00 · Android 16 · KernelSU），示例数据里不含个人信息。
 
-| 通知列表 | 应用通知渠道 | 正在运行的应用 | 关于 |
-|:---:|:---:|:---:|:---:|
-| ![通知列表](docs/screenshots/01-notification-list.png) | ![通知渠道](docs/screenshots/02-notification-channels.png) | ![正在运行](docs/screenshots/03-running-apps.png) | ![关于](docs/screenshots/04-about.png) |
+| 消息（历史通知） | 应用 | 通知渠道 |
+|:---:|:---:|:---:|
+| ![消息](docs/screenshots/01-messages.jpg) | ![应用](docs/screenshots/02-apps.jpg) | ![通知渠道](docs/screenshots/03-channels.jpg) |
+| **正在运行** | **设置** | **菜单** |
+| ![正在运行](docs/screenshots/04-running.jpg) | ![设置](docs/screenshots/05-settings.jpg) | ![菜单](docs/screenshots/06-menu.jpg) |
 
 ## 环境要求
 

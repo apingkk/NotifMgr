@@ -6,8 +6,19 @@
 - **理论可行**：依据 Android 公开行为或代码逻辑推断，未在真机确认。
 - **需用户验证**：完全取决于 ROM，欢迎反馈。
 
-开发者的测试机：Honor AAK-AN00，Android 16（API 36），KernelSU Root。
 系统要求：最低 Android 8.0（minSdk 26），目标 Android 16（targetSdk 36）。
+
+## 已验证的设备
+
+除下表外**全部未经真机验证**，结论都只能标「理论可行 / 需用户验证」。
+
+| 设备 | ROM / Android | Root 方案 | 验证内容 | 反馈者 |
+|---|---|---|---|---|
+| Honor AAK-AN00（MagicOS 10） | Android 16（API 36） | KernelSU | 本文档里所有标「已实测」的条目 | 开发者 |
+| 你的设备？ | ？ | ？ | — | [点这里反馈](https://github.com/Apingkk/NotifMgr/issues/new?template=compatibility_report.yml) |
+
+想把自己的设备加进这张表：用 [兼容性反馈模板](https://github.com/Apingkk/NotifMgr/issues/new?template=compatibility_report.yml) 提一个 issue，
+按清单跑一遍即可（不用全对，能填多少填多少）。
 
 ## 系统版本
 

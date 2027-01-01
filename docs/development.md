@@ -8,7 +8,7 @@
 - Android SDK：platform 37.1（`platforms/android-37.1/android.jar`）+ build-tools 36.0.0
   （`compileSdk 37.1` 是 Jetpack Compose 1.13 / core 1.19 的要求；`targetSdk` 仍是 36）
 - Gradle 9.9.4（仓库自带 wrapper `./gradlew`，首次运行会自动下载）
-- Android Gradle Plugin 9.5.3（内建 Kotlin 2.2.10，不需要另外装 kotlinc）
+- Android Gradle Plugin 9.5.3（使用其内建 Kotlin 支持，不需要另外装 kotlinc；Kotlin 版本由 Compose 插件声明对齐，当前 2.5.0）
 - 不需要 Android Studio
 
 ## 构建
@@ -29,7 +29,7 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 - 版本号仍然写在 `AndroidManifest.xml`（`android:versionCode` / `android:versionName`）；
   `minSdk 26` / `targetSdk 36` / `compileSdk 37.1` 写在 `build.gradle.kts`。
 - Compose：`buildFeatures { compose = true }`，插件 `org.jetbrains.kotlin.plugin.compose` 版本必须
-  跟 AGP 内建 Kotlin 一致（当前 2.2.10）；依赖用 `androidx.compose:compose-bom:2026.12.00`。
+  跟 AGP 内建 Kotlin 一致（`build.gradle.kts` 里声明为 2.5.0，Gradle 会自动把 KGP 对齐到同一版本），改版本时这两处要一起改；依赖用 `androidx.compose:compose-bom:2026.12.00`。
   目前只有「关于」页（`AboutActivity`）用 Compose，其余页面仍是原生 View。
 - `build.gradle.kts` 直接把源码目录指到仓库根的 `src/`、`res/`、`AndroidManifest.xml`，
   没有搬目录结构。
@@ -154,7 +154,6 @@ src/com/eta/notifmgr/
   ComposeUi.kt               # Compose 侧公共层（M3 色板 → MaterialTheme）
 res/                         # 图标与字符串
 docs/                        # 文档与截图
-tools/make_screens.py        # 生成界面示意图（Pillow）
 test/com/eta/notifmgr/       # 单元测试（JUnit 4）
 .github/workflows/ci.yml     # CI：单测 + assembleDebug
 tools/get-shizuku-jars.sh    # 下载 Shizuku API（固定 SHA-256）

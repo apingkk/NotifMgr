@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 兼容性说明 / 已知限制
+    url: https://github.com/Apingkk/NotifMgr/blob/main/docs/compatibility.md
+    about: 先看这里：哪些行为已被验证、哪些取决于 ROM
+  - name: 使用说明与权限差异
+    url: https://github.com/Apingkk/NotifMgr/blob/main/docs/usage.md
+    about: 各权限模式能做什么、哪些操作不可撤销
+  - name: 高级说明与排障
+    url: https://github.com/Apingkk/NotifMgr/blob/main/docs/advanced.md
+    about: 监听器掉线、接管机制、备份与回滚

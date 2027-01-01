@@ -206,6 +206,15 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - logcat 段：`logcat -d -t 4000 -s NotifMgr:V | tail -n 200` + `logcat -d -t 4000 -s NotificationService:V NotificationListeners:V ManagedServices:V | grep -i notifmgr | tail -n 120`；`clean()` 丢掉含 `beginning of` 的二进制块和 >400 字符的行。实测 Honor 上 `logcat -s NotifMgr:V` 恒为空（系统不保留该 tag），所以靠 diag.log + listener.log；系统 NotificationListeners/NotificationService 里 notifmgr 行正常。
 - 普通模式（无 root/shizuku）读 logcat 用 Runtime.exec 自己进程的，可能为空（提示「读不到 logcat：普通模式受限」）。
 
+### 健壮性（v2.1.0 后加固，未发新版）
+- `History.save()` 改成「写 `history.json.tmp` → NIO ATOMIC_MOVE 替换」原子写；失败返回 false，`flush()` 标脏 + 3s 后重试（不再静默吞异常）。`load()` 解析失败时先把原文件复制成 `history.json.bad` 再继续，避免下次写盘把半截 JSON 覆盖成空历史。
+- `ListenerService.dbg()` 不再在通知回调里写文件：改成内存缓冲 `dbgLine()`（上限 500 行，超了丢最旧），`HandlerThread("listener-log")` 每 1s 批量 appendText 一次；`onDestroy()` 和断连时调 `flushLogNow()` 立刻落盘。`listener.log` 格式不变（仍是 `<秒级时间戳> <内容>`）。
+- `cancelVerified()` 的 350ms 回读从 `Thread{Thread.sleep}` 改成主线程 `verifyHandler.postDelayed`；回调现在在**主线程**（调用方 `runOnUiThread` 保留也无害）。
+- 单测仍只有纯函数 24 个（Update/SelfCheck/PrivShell/RuleKey/RuleBackup）；ListenerService / Capture / History 没有自动化测试，改动这三处要真机验证（看 `listener.log` 是否照常落盘、`history.json` 是否完好）。
+- 文档版本号：`build.gradle.kts` 声明 Compose 插件 2.5.0（KGP 随之对齐 2.5.0），README badge 与 `docs/development.md` 已同步改口，别写回 2.2.10。
+- README 截图已换成真机截图（`docs/screenshots/01-messages.jpg` … `06-menu.jpg`，由设备系统截图拷贝而来）；旧的 Pillow 示意图脚本已删。
+- Issue 模板在 `.github/ISSUE_TEMPLATE/`（bug_report.yml / compatibility_report.yml / config.yml）；`docs/compatibility.md` 有「已验证的设备」表，收到兼容性反馈就补一行。
+
 ### 正在运行
 - 进程：`dumpsys activity lru`（~9 ms，`#154: prcp IMPB -------T 8970:proc/u0a429 act:…`，正则 `^\s*#\s*(\d+):\s+(\S+)\s+(\S+)\s+(\S+)\s+(\d+):(.+)/([^/\s]+)`），只取主用户（uid `u0a*`/`u0i*`/纯数字），过滤 user 128。
 - 服务：`dumpsys activity services` 在设备端用 `/system/bin/awk` 精简成 `组件|包|pid:进程/uid|isForeground|startForegroundCount`（原始 700KB，别整段传回）。
@@ -310,7 +319,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 审批状态：`dumpsys notification | sed -n '/Live notification listeners/,/Snoozed/p'`；`settings get secure enabled_notification_listeners`。
 - 签名核对：`java -jar $SDK/…/apksigner.jar verify --print-certs 你的.apk` 看 `Signer #1 certificate SHA-256 digest` 是不是 `4474c0d1…`。
 - 内存：`/proc/<pid>/smaps_rollup` 的 `Rss:` / `Pss:`。
-- 截图 / 示意图：`python3 tools/make_screens.py`（Pillow，字体默认 `/workspace/apkbuild/fonts/NotoSansCJK-Regular.ttc`，ttc index 2 = SC），产物 `docs/screenshots/`。
+- 截图：`docs/screenshots/` 现在放的是真机截图（`screencap` / 系统截图，命名 `01-messages.jpg` … `06-menu.jpg`），旧 Pillow 示意图脚本 `tools/make_screens.py` 已删除（v2.1.x 之后）。换截图直接覆盖同名 jpg。
 
 ## 已知限制 / 待办
 

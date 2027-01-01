@@ -1,0 +1,77 @@
+name: 问题反馈 / Bug report
+description: 功能异常、闪退、规则不生效、构建失败等
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        发之前先看一眼 [兼容性说明](../blob/main/docs/compatibility.md)，很多行为取决于 ROM。
+        **导出日志不含通知标题和正文**，但包含包名、渠道名、设备信息和规则，贴到公开地方前先自己看一眼。
+  - type: input
+    id: device
+    attributes:
+      label: 设备型号
+      placeholder: 例如 Honor AAK-AN00（MagicOS 10 / Android 16）
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: ROM 与 Android 版本
+      placeholder: 例如 MagicOS 10 · HyperOS 2 · ColorOS 15 · 类原生 AOSP
+    validations:
+      required: true
+  - type: dropdown
+    id: root
+    attributes:
+      label: Root / 权限方式
+      options:
+        - 普通模式（只有通知使用权）
+        - Shizuku
+        - Root - KernelSU / KernelSU-Next
+        - Root - Magisk
+        - Root - APatch
+        - 其它（写在下面）
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 应用版本
+      placeholder: 例如 v2.1.0（设置 → 关于 里能看到）
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么
+      description: 现象 + 你期望的结果
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. …
+        2. …
+        3. …
+  - type: input
+    id: selftest
+    attributes:
+      label: 自检里的「接收类型」数字
+      description: 设置页顶部卡片 →「查看自检详情」。应该是 15 才是全类型。
+      placeholder: 例如 15
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志
+      description: 设置 → 其它 → 导出日志，把文件拖进来（可先自己检查一遍再决定是否公开）
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 确认
+      options:
+        - label: 我在公开前看过日志内容，确认没有不想公开的信息
+        - label: 这不是「隐藏 Root / 绕过检测」相关的问题（这类问题不保证能解决）
