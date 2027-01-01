@@ -4,13 +4,11 @@ import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.os.Handler
-import android.os.HandlerThread
 import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import com.eta.notifmgr.priv.Privilege
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -49,61 +47,6 @@ class ListenerService : NotificationListenerService() {
         /** 当前还在通知栏里的通知（posted 进、removed 出） */
         @Synchronized
         fun items(): List<Item> = ArrayList(ITEMS)
-
-        // ---- 调试日志（files/listener.log）----
-        // 通知回调线程只往内存缓冲里加一行，落盘交给单独的 HandlerThread，
-        // 每条通知都同步 appendText 会在回调里做文件 IO（主线程/绑定线程都可能被卡）。
-        private const val LOG_NAME = "listener.log"
-        private const val LOG_MAX = 400_000
-        private const val LOG_FLUSH_MS = 1000L
-        private const val LOG_BUF_MAX = 500
-        private val logLock = Any()
-        private val logBuf = ArrayList<String>()
-        @Volatile private var logCtx: Context? = null
-        private var logPending = false
-        private val logHandler: Handler by lazy {
-            Handler(HandlerThread("listener-log").apply { start() }.looper)
-        }
-        private val logTask = Runnable { flushLog() }
-
-        /** 缓冲一行日志（不阻塞，不碰文件系统） */
-        fun dbgLine(c: Context, line: String) {
-            val t = System.currentTimeMillis() / 1000
-            synchronized(logLock) {
-                logCtx = c.applicationContext
-                logBuf.add("$t $line\n")
-                if (logBuf.size > LOG_BUF_MAX) logBuf.subList(0, logBuf.size - LOG_BUF_MAX).clear()
-                if (!logPending) {
-                    logPending = true
-                    logHandler.postDelayed(logTask, LOG_FLUSH_MS)
-                }
-            }
-        }
-
-        /** 把缓冲一次性追加到 listener.log（只在这个后台线程里调用） */
-        private fun flushLog() {
-            val lines: List<String>
-            val c: Context?
-            synchronized(logLock) {
-                logPending = false
-                if (logBuf.isEmpty()) return
-                lines = ArrayList(logBuf)
-                logBuf.clear()
-                c = logCtx
-            }
-            if (c == null) return
-            try {
-                val f = File(c.applicationContext.filesDir, LOG_NAME)
-                if (f.length() > LOG_MAX) f.writeText("")
-                f.appendText(lines.joinToString(""))
-            } catch (_: Throwable) { }
-        }
-
-        /** 立即落盘（服务销毁 / 断开连接时调用） */
-        fun flushLogNow() {
-            logHandler.removeCallbacks(logTask)
-            logHandler.post(logTask)
-        }
 
         @Synchronized
         fun clear() { ITEMS.clear() }
@@ -234,14 +177,14 @@ class ListenerService : NotificationListenerService() {
             } catch (t: Throwable) { Log.w(TAG, "cancel failed", t); false }
         }
 
+        private val verifyHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
+
         /**
          * 撤销当前通知并回读结果：cancelNotification 本身没有回执，
          * 等 350ms 再看 activeNotifications 里这条 key 是否还在。
          * 回调参数 (调用是否成功, 通知是否仍在) —— 在主线程回调（调用方 runOnUiThread 已是无害的空操作）。
          * 常驻 / 前台服务通知系统会直接拒绝撤销，这条路径就是用来如实告诉用户的。
          */
-        private val verifyHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
-
         fun cancelVerified(key: String?, cb: ((Boolean, Boolean) -> Unit)? = null) {
             val s = instance
             if (s == null || key == null) { cb?.invoke(false, false); return }
@@ -329,11 +272,12 @@ class ListenerService : NotificationListenerService() {
         return if (p.size >= 5) "${p[0]}|${p[1]}|${p[2]}|…|${p.last()}" else k
     }
 
-    /** 调试日志：files/listener.log（排查「某条通知为什么没显示」用；只进缓冲，后台线程落盘） */
-    private fun dbg(s: String) = dbgLine(applicationContext, s)
+    /** 调试日志：files/listener.log（排查「某条通知为什么没显示」用；只进 LogSink 缓冲，后台线程落盘） */
+    private fun dbg(s: String) = LogSink.put(applicationContext, LogSink.LISTENER, s)
 
     override fun onDestroy() {
-        flushLogNow()
+        // 尽力而为：进程被杀时不会走到这里，周期写和导出前 flush 才是主路径
+        LogSink.flushNow(applicationContext, LogSink.LISTENER)
         super.onDestroy()
     }
 

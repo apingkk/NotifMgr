@@ -148,7 +148,8 @@ src/com/eta/notifmgr/
   priv/Privilege.kt          # 工厂：按当前模式返回实现
   Hidden.kt                  # 隐藏规则
   Snoozed.kt                 # 延时规则
-  Diag.kt                    # 操作日志
+  LogSink.kt                 # 日志落盘（内存缓冲 + log-sink 单线程，listener.log / diag.log 共用）
+  Diag.kt                    # 操作日志（写走 LogSink）
   LogExport.kt               # 日志导出
   M3.kt / Ui.kt              # Material 3 配色与原生 View 控件
   ComposeUi.kt               # Compose 侧公共层（M3 色板 → MaterialTheme）

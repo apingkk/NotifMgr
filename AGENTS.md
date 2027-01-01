@@ -110,7 +110,8 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 | `priv/Privilege.kt` | 工厂：`Privilege.of(ctx)` / `forMode(m)` → RootShell / ShizukuShell / NormalShell（null 归普通） |
 | `Hidden.kt` | 隐藏规则（`hidden` prefs：`set` = 包名\|渠道ID；`seen` = 见过的渠道（v2.0.0 起 RuleKey 格式按空间存，旧 `pkg|ch` 算主空间）；`m:包名\|渠道ID` = `createdAt\|lastHit\|hits\|imp\|chanName`） |
 | `RuleKey.kt` | 规则键通用格式（v2.0.0 起 Hidden / Snoozed / 渠道放行共用）：`of(pkg, ch, userId)` → 主用户 `pkg\|ch`、分身 `pkg\|ch\|u128`；`split(key)` → `(pkg, ch, userId)`，渠道 ID 可含 `\|`，只从最后一段判 `uN` |
-| `Diag.kt` | 操作日志 `files/diag.log`（`d(x, msg)`；只记包名 / 渠道 / 结果 / 错误，不记通知标题正文） |
+| `LogSink.kt` | 日志落盘（`LogBuffer` + `LogSink`）：内存缓冲 + 单 `log-sink` 线程批量写；`LISTENER` / `DIAG` 两个 channel；`flushNow` / `flushAll` |
+| `Diag.kt` | 操作日志 `files/diag.log`（`d(x, msg)` 只入队 LogSink；只记包名 / 渠道 / 结果 / 错误，不记通知标题正文） |
 | `LogExport.kt` + `LogProvider` | 日志导出：`build()` 拼文本（设备 / 自检 / 规则 / 设置 / listener.log / diag.log / logcat）、`save()` 写 `Android/data/<pkg>/files/logs/notifmgr-log-yyyyMMdd-HHmmss.txt`；`LogProvider`（authority `com.eta.notifmgr.logs`）只读打开该目录文件并用 ACTION_SEND 分享，`query` 返回 DISPLAY_NAME/SIZE |
 | `Snoozed.kt` | 按通知类型延时（`snooze` prefs：`r:RuleKey` = `until\u0001createdAt\u0001hits\u0001chanName\u0001keys(\u0002 分隔)`；v2.0.0 起键带用户空间 `pkg\|ch` / `pkg\|ch\|u128`，`get/put/hit/remove/restore` 都多一个 `userId = 0` 参数） |
 | `SelfCheck.kt` | 状态自检（通知使用权 / 监听器连接 / 权限方式 / 类别读取 / types 实际值 / 规则数） |
@@ -208,7 +209,9 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 ### 健壮性（v2.1.0 后加固，未发新版）
 - `History.save()` 改成「写 `history.json.tmp` → NIO ATOMIC_MOVE 替换」原子写；失败返回 false，`flush()` 标脏 + 3s 后重试（不再静默吞异常）。`load()` 解析失败时先把原文件复制成 `history.json.bad` 再继续，避免下次写盘把半截 JSON 覆盖成空历史。
-- `ListenerService.dbg()` 不再在通知回调里写文件：改成内存缓冲 `dbgLine()`（上限 500 行，超了丢最旧），`HandlerThread("listener-log")` 每 1s 批量 appendText 一次；`onDestroy()` 和断连时调 `flushLogNow()` 立刻落盘。`listener.log` 格式不变（仍是 `<秒级时间戳> <内容>`）。
+- 日志落盘统一走 `LogSink.kt`（`object LogSink` + 纯内存可测的 `LogBuffer(cap)`）：两个 channel `LISTENER`（listener.log，400KB 上限，epoch 秒级时间戳前缀）和 `DIAG`（diag.log，300KB，`MM-dd HH:mm:ss`）。调用方（`ListenerService.dbg()` / `Diag.d()`）只 `LogSink.put(ctx, ch, msg)` 入队——不碰文件系统、不阻塞；`log-sink` 单 HandlerThread 每 1s 批量 `appendText`，单文件超上限先 `writeText("")` 再写；队列满丢最旧（500 行）。`SimpleDateFormat` 用 ThreadLocal（put 里格式化时间戳），不在多线程共用。
+  落盘不依赖 `onDestroy()`（进程被杀不会调）：靠周期写；`LogExport.build()` 读日志前先 `LogSink.flushAll(c)`（`flushNow` 用 `CountDownLatch` 等写线程最多 1.5s）。`ListenerService.onDestroy()` 只做尽力而为的 flush。
+- 单测 `test/com/eta/notifmgr/LogBufferTest.kt`（5 个）：顺序 / 清空 / 超 cap 丢最旧 / cap<1 归一到 1 / 4 线程并发写 2000 行不丢。
 - `cancelVerified()` 的 350ms 回读从 `Thread{Thread.sleep}` 改成主线程 `verifyHandler.postDelayed`；回调现在在**主线程**（调用方 `runOnUiThread` 保留也无害）。
 - 单测仍只有纯函数 24 个（Update/SelfCheck/PrivShell/RuleKey/RuleBackup）；ListenerService / Capture / History 没有自动化测试，改动这三处要真机验证（看 `listener.log` 是否照常落盘、`history.json` 是否完好）。
 - 文档版本号：`build.gradle.kts` 声明 Compose 插件 2.5.0（KGP 随之对齐 2.5.0），README badge 与 `docs/development.md` 已同步改口，别写回 2.2.10。

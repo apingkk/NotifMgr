@@ -119,6 +119,9 @@ object LogExport {
             cfg.forEach { (k, v) -> sb.append(k).append('=').append(v).append(nl) }
         } catch (_: Throwable) { }
 
+        // 缓冲区里的日志先落盘，导出的内容才是最新的
+        try { LogSink.flushAll(c) } catch (_: Throwable) { }
+
         sb.append(nl).append("--- listener.log（最后 250 行） ---").append(nl)
         sb.append(Diag.tail(c, "listener.log", 250).ifEmpty { "（空）" }).append(nl)
 
