@@ -162,7 +162,10 @@ src/com/eta/notifmgr/
   AboutActivity.kt           # 关于（原生 View）
   ListenerService.kt         # 通知监听
   Actions.kt                 # 关闭 / 延时 / 隐藏 对话框
-  Running.kt                 # 运行中应用数据读取
+  Running.kt                 # 运行中应用数据读取（shell 调用）
+  RunningParse.kt            # 运行页 dumpsys 文本解析（纯函数，有单测）
+  HistoryFile.kt             # history.json 文件层（原子写 \/ 读 \/ 坏文件备份，有单测）
+  PageState.kt               # 一级页小状态（滚动位置 \/ 搜索词）
   Channels.kt                # 渠道 & 应用信息
   Sh.kt                      # 权限方式的配置与状态（mode / trySetMode / status）
   priv/PrivShell.kt          # ExecResult + PrivShell 接口（exec / probe）

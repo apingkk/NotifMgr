@@ -72,7 +72,7 @@ class RunningActivity : Activity() {
     private var tipsOpen = false
     private lateinit var tvTips: TextView
     private lateinit var tvTipsBody: TextView
-    private var memDetail: Running.MemDetail? = null
+    private var memDetail: RunningParse.MemDetail? = null
     private var memDetailAt = 0L
     private var memDetailLoading = false
     companion object {
@@ -80,7 +80,7 @@ class RunningActivity : Activity() {
         const val EXTRA_PKG = "pkg"
 
         /** 内存详情跨 Activity 实例缓存（离开再进来会重建，用静态缓存点开就是热数据） */
-        private var cDetail: Running.MemDetail? = null
+        private var cDetail: RunningParse.MemDetail? = null
         private var cAt = 0L
     }
     private lateinit var memDetailBox: LinearLayout
@@ -254,7 +254,7 @@ class RunningActivity : Activity() {
     // ---------------- 设备内存详情（点击内存卡展开） ----------------
 
     /** 取当前可用的缓存（本实例优先，其次跨实例缓存） */
-    private fun cachedDetail(): Pair<Running.MemDetail?, Long> {
+    private fun cachedDetail(): Pair<RunningParse.MemDetail?, Long> {
         if (memDetail != null && memDetailAt >= cAt) return memDetail to memDetailAt
         return cDetail to cAt
     }
@@ -288,7 +288,7 @@ class RunningActivity : Activity() {
         if (memExpanded) rebuildMemDetail()
         Thread {
             val d = try { Running.loadMemDetail(this) } catch (t: Throwable) {
-                Running.MemDetail().also { it.err = t.toString() }
+                RunningParse.MemDetail().also { it.err = t.toString() }
             }
             runOnUiThread {
                 memDetailLoading = false
@@ -746,7 +746,7 @@ class RunningActivity : Activity() {
     }
 
     private fun procRow(a: Running.A, p: Running.P, d: Dialog): LinearLayout {
-        val k = Running.kindOf(p.adj)
+        val k = RunningParse.kindOf(p.adj)
         val r = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

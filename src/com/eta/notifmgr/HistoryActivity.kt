@@ -8,7 +8,9 @@ import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.Editable
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -43,6 +45,8 @@ class HistoryActivity : Activity() {
     private var filter = 0
     /** false = 最新在前；true = 最早在前 */
     private var asc = false
+    /** 搜索词（匹配应用名 / 标题 / 通知内容 / 包名）；不持久化，切页面会清空 */
+    private var query = ""
     private val expanded = HashSet<String>()
     /** 当前左滑展开的卡片 key（同时只开一个） */
     private var swipeOpenKey: String? = null
@@ -95,6 +99,7 @@ class HistoryActivity : Activity() {
             c, Tab.MSG,
             contentPadH = 16, contentPadBottom = 96,
             onScroll = { y, _ ->
+                PageState.saveScroll("msg", y)
                 val child = scroll.getChildAt(0) ?: return@buildPageScaffold
                 if (y + scroll.height >= child.height - dp(900)) appendNext()
             }
@@ -120,6 +125,24 @@ class HistoryActivity : Activity() {
                 isHorizontalScrollBarEnabled = false
                 addView(filterRow)
             }, lp())
+
+            // 搜索框：匹配应用名 / 标题 / 通知内容 / 包名（200 组上限时靠它找）
+            query = PageState.queryOf("msg")
+            val search = m3Input("搜索应用 / 标题 / 内容", c)
+            if (query.isNotEmpty()) search.setText(query)
+            search.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    val q = s?.toString()?.trim().orEmpty()
+                    if (q == query) return
+                    query = q
+                    PageState.saveQuery("msg", q)
+                    forceRefresh()
+                }
+            })
+            header.addView(search, lp().apply { leftMargin = dp(16); rightMargin = dp(16); bottomMargin = dp(8) })
+            query = query.trim()
 
             // 有新记录提示条（展开查看时暂停自动刷新，点了才重建）
             newBar = text("有新记录 · 点这里刷新", c.onPrimary, Typo.label, true).apply {
@@ -148,6 +171,9 @@ class HistoryActivity : Activity() {
         scroll = sc.scroll
         buildFilter()
         refresh()
+        // 切 tab 回来：恢复上次的滚动位置（状态存在 PageState，见那里的说明）
+        val restoreY = PageState.scrollOf("msg")
+        if (restoreY > 0) scroll.post { scroll.scrollTo(0, restoreY) }
         // 首次安装：先选权限方式，选完再进权限引导（两个弹窗不能同时来）
         if (Sh.mode(this) == null) pickMode { onboardOnce() } else onboardOnce()
     }
@@ -219,7 +245,7 @@ class HistoryActivity : Activity() {
 
     private fun refresh() {
         History.sweep(this)   // 超 48 小时移入回收站、回收站到期清除
-        val sig = History.stamp() + "|" + c.isDark + "|" + filter + "|" + asc + "|" + expanded.hashCode()
+        val sig = History.stamp() + "|" + c.isDark + "|" + filter + "|" + asc + "|" + query + "|" + expanded.hashCode()
         if (sig == lastSig) return
         lastSig = sig
         builtStamp = History.stamp()
@@ -244,6 +270,7 @@ class HistoryActivity : Activity() {
         if (list.isEmpty()) {
             content.addView(text(
                 if (all.isEmpty()) "还没有历史记录。\n收到过的通知会记在这里（本机保存，最多 ${History.MAX_GROUPS} 条通知）。"
+                else if (query.isNotEmpty()) "没有匹配「$query」的记录。\n换个词，或清空搜索框看看。"
                 else "这个时间范围内没有记录。\n换个筛选项看看。",
                 c.onSurfaceVariant, Typo.bodySmall).apply { setPadding(0, dp(8), 0, 0) })
             scroll.post { scroll.scrollTo(0, 0) }
@@ -289,12 +316,24 @@ class HistoryActivity : Activity() {
     private fun match(g: HistGroup, now: Long): Boolean {
         val ts = g.lastTs
         val d = now - ts
-        return when (filter) {
+        val inTime = when (filter) {
             1 -> d <= 10 * 60_000L
             2 -> isToday(ts, now)
             3 -> isYesterday(ts, now)
             else -> true
         }
+        return inTime && matchQuery(g)
+    }
+
+    /** 搜索：应用名 / 标题 / 任一条通知内容 / 包名，忽略大小写 */
+    private fun matchQuery(g: HistGroup): Boolean {
+        val q = query
+        if (q.isEmpty()) return true
+        if (g.pkg.contains(q, true)) return true
+        if (g.title.contains(q, true)) return true
+        if (g.entries.any { it.text.contains(q, true) }) return true
+        val label = try { AppMeta.labelFor(packageManager, g.pkg, g.userId) } catch (_: Throwable) { "" }
+        return label.contains(q, true)
     }
 
     private fun card(g: HistGroup, now: Long): View {

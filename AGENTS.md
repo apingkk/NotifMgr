@@ -129,8 +129,9 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 | `PageScaffold.kt` | 一级 tab 页公共外壳：`Activity.buildPageScaffold(c, tab, contentPadH=12, contentPadBottom=84, onRefresh=null, onScroll=null) { header -> … }` → 根 FrameLayout(surface) + 顶栏容器（`statusBarPadding`，浮层）+ `ScrollView(content)`（`padTopFor(header)`）+ 底部导航浮层（`bottomInsetPadding(nav)`）+ 可选 `SwipeRefreshLayout`（`progressBelow(header)`）+ `NavHider` 接好 + `bringToFront` + `setContentView` + `m3Window`；返回 `PageScaffold(content, scroll, swipe, nav)`。**目前只接了「消息」「应用」两个一级页**（页面里的 `content/scroll/swipe` 改从它拿，别自己再 new） |
 | `BottomNav.kt` | 底部小号居中胶囊导航：`Tab` 枚举（MSG / APP / SET，**2026-01-01 起只有 3 个，RUN 已移除**）+ `bottomNav(c, current) { switchTab(it) }` + `NavHider`（上滑隐藏）+ `pageHeader(c, title, actions)` 大标题顶栏 |
 | `ChannelsActivity.kt` | 应用通知类别页（开关状态、类别列表、展开类别下的活跃通知）；Intent extra `pkg` + `userId`（v2.0.0 起按用户空间走：渠道列表查 `ChanStore.all()[ChanStore.key(pkg, userId)]`，通知/隐藏/延时/放行全部带 userId；分身不跳系统设置页，改为 toast 提示）；顶部「已放行此渠道（不接管）」卡片（`Capture.channelAllowKeys(pkg, userId)`，可取消放行）；长按类别弹 `optionsDialog`：系统类别设置 / 放行此渠道 / 屏蔽此类型（`hideTypeNow`）/ 延时 1 小时·1 天·30 天·永久（`snoozeTypeNow`），已屏蔽或延时中时多「取消屏蔽」「取消延时」项，说明行写当前状态（v1.12.0 起） |
-| `RunningActivity.kt` | 正在运行的应用 —— **二级页**（2026-01-01 起不再是底部导航 tab）：顶栏是 `topBar(..., onBack)`、无 navHider/底部导航；入口 = 渠道页顶栏「运行」（带 `EXTRA_PKG` 预填搜索框）+ 设置 → 常用操作。内存卡、过滤、RSS/PSS 切换、懒加载卡片、详情 Dialog、强制停止/杀进程 |
-| `Running.kt` | 运行中数据的读取与解析（dumpsys activity lru / services / ps / smaps_rollup） |
+| `RunningActivity.kt` | 正在运行的应用 —— **二级页**（2026-01-01 起不再是底部导航 tab）：顶栏是 `topBar(..., onBack)`、无 navHider/底部导航；入口 = 渠道页顶栏「运行」（带 `EXTRA_PKG` 预填搜索框）+ 设置 → 常用操作 + ☰ 菜单「常用」组。内存卡、过滤、RSS/PSS 切换、懒加载卡片、详情 Dialog、强制停止/杀进程 |
+| `Running.kt` | 运行中数据的**读取**（dumpsys activity lru / services / ps / smaps_rollup 的 shell 调用与组装）；纯文本解析在 `RunningParse.kt` |
+| `RunningParse.kt` | 运行页的纯文本解析（`kindOf(adj)`、`load()/snap()` 的 dumpsys 行解析、`memDetail(text)`）——不碰 Context / 线程，JVM 单测 `RunningParseTest`（16 个）覆盖；跨 ROM 格式变动先看这里 |
 | `SettingsActivity.kt` | 设置：状态卡 + 可折叠分组（权限与后台 / 常用操作 / 外观 / 关于 / 工作原理与限制）。「权限与后台」一组里依次是：权限方式分段、4 项权限、后台常驻开关、**接管全部通知开关 + 「接管怎么工作 ▾」折叠说明 + 接管白名单行**（v1.10.0 起接管不再单独成组；白名单行跳到应用页已放行）；`actionRow(title, sub)` 带副标题 + › |
 | `AboutActivity.kt` | 关于页（原生 View：图标 + 名称 + 版本 + 信息卡） |
 | `Tags.kt` | 非主题语义色（GREEN/BLUE/PURPLE/GRAY/AMBER/INK + `fg/bg/bgOn` 派生）；页面只用 `Tags.XXX`，不写 `0xFF…` |
@@ -160,7 +161,9 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 | `Typo.kt` | 字号 / 间距 token：`Typo.display…micro`（9 档：26/22/20/16.5/16/15/14/13/12/11）、`Space.xs…xl`（4/8/12/16/24）；页面不再写裸字号 |
 | `Capture.kt` | 接管（snooze 收纳）+ 聚合常驻通知（DecoratedCustomViewStyle + RemoteViews 3 条）+ 白名单（按用户空间 `pkg` / `pkg|u128`，渠道级 `pkg|ch`）+ `releaseHeldNow`（放行时立刻释放已收纳，可按 channel 过滤）+ `channelAllowKeys` + 捕获计数 `capture_count` |
 | `History.kt` | 历史通知 `files/history.json`（HistGroup 带 `userId` / `ongoing` / `fkey` / `relTs`）；`sweep()` >48h 移回收站 + 回收站到期清除；`moveAllToTrash` / `moveChannelToTrash` |
+| `HistoryFile.kt` | `history.json` 文件层（纯文件操作）：`writeAtomic`（tmp + ATOMIC_MOVE，失败退回 renameTo）、`readText`、`backupCorrupt`；JVM 单测 `HistoryFileTest`（10 个） |
 | `AppMenu.kt` | 全应用唯一的菜单目录（5 组：通知 / 接管 / 连接 / 常用 / 其它；按页面把相关组置顶）+ 动作实现 `askClearAll` / `askClearRecorded` / `releaseHeldAll` / `clearShadeAndReset` / `clearAllNow` / `reloadChannels` / `requestIgnoreBatteryOpt` / `postTest` / `showHelp` |
+| `PageState.kt` | 一级页「小状态」缓存（进程内）：滚动位置 + 搜索词，切 tab 回来恢复（`saveScroll/scrollOf`、`saveQuery/queryOf`） |
 | `NotiSheetActivity.kt` | 点聚合通知弹出的底部「最近通知」卡片面板（12 条毛玻璃卡、左滑删除、右上角清除全部、点卡跳应用、长按进消息页）；内含 `NotiActionReceiver`（通知「清除全部」动作按钮） |
 | `res/layout/noti_agg_small.xml` `noti_agg_big.xml` | 聚合通知的自定义视图（每行 26dp 应用图标 + 应用名 + 标题/摘要，最多 3 条） |
 | `TrashActivity.kt` | 回收站（☰ → 回收站）：顶部胶囊分栏「已删除 N / 已屏蔽 N / 已延时 N」。已删除 = History.trash（保留 3/7/30 天 chips、恢复、彻底、顶栏图标清空回收站）；已屏蔽 = `Hidden.all` 规则行（点开恢复）；已延时 = `Snoozed.all` 规则行（点开取消延时、拉回通知）；规则分栏底部「导出规则 / 导入规则 / 清空全部规则」（SAF，REQ_EXPORT=3101 / REQ_IMPORT=3102）。`TrashActivity.start(ctx, tab)` 直达指定分栏（tab 0/1/2，Intent extra `tab`） |
@@ -260,7 +263,8 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   - 排查：`diag.log` 有 `capture reconcile held=N released=N pending=N` 一行（只有数字，不含 key）；`capstate.xml` 在 `/data/user/0/com.eta.notifmgr/shared_prefs/capstate.xml`。
   - 单测 `test/com/eta/notifmgr/CapStateTest.kt`（20 个）：各事件转移、wasJustReleased 10s 窗口、Prune 边界、Reconcile（丢未知 / 保留仍然 held / 幂等 / 过期 / 空 pending）、JSON 编解码（含特殊字符、坏数据跳过、模拟重启）。
 - `cancelVerified()` 的 350ms 回读从 `Thread{Thread.sleep}` 改成主线程 `verifyHandler.postDelayed`；回调现在在**主线程**（调用方 `runOnUiThread` 保留也无害）。
-- 单测仍只有纯函数 24 个（Update/SelfCheck/PrivShell/RuleKey/RuleBackup）；ListenerService / Capture / History 没有自动化测试，改动这三处要真机验证（看 `listener.log` 是否照常落盘、`history.json` 是否完好）。
+- 单测共 **99 个**（全部纯 JVM）：CapState 20、HistoryCodec 20、RunningParse 16、HistoryFile 10、RuleKey 9、LogBuffer 5、Contrast 4、Update 4、SelfCheck 4、PrivShell 4、RuleBackup 3。
+  ListenerService / Capture 仍没有自动化测试，改动这两处要真机验证（看 `listener.log` 是否照常落盘、`history.json` 是否完好）。
 - 文档版本号：去 Compose 插件后 Kotlin 回到 AGP 内建 **2.2.10**，README badge 与 `docs/development.md` 已同步；别再写 2.5.0。
 - README 截图已换成真机截图（`docs/screenshots/01-messages.jpg` … `06-menu.jpg`，由设备系统截图拷贝而来）；旧的 Pillow 示意图脚本已删。
 - Issue 模板在 `.github/ISSUE_TEMPLATE/`（bug_report.yml / compatibility_report.yml / config.yml）；`docs/compatibility.md` 有「已验证的设备」表，收到兼容性反馈就补一行。
@@ -408,6 +412,14 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - **更新日志（Release 说明）要简短干练**：2~4 条要点即可（改了什么、修了什么），不写实现细节、不贴日志、不复述聊天过程。
 
 ## 版本历史（各版本实现要点，从长期记忆归档而来）
+
+- **v2.2.0（70）** 收尾与发版：
+  1) 消息页加**搜索框**（应用名 / 标题 / 内容 / 包名，忽略大小写；空结果提示「没有匹配「…」的记录」）；
+  2) 「正在运行」降级为二级页（见上），底栏回到 3 个 tab；
+  3) `PageState`：切 tab 回来恢复滚动位置与搜索词；
+  4) 无障碍：应用卡片整行 `contentDescription`（`rowDesc()`，应用名 + 关键计数，不逐字念标签）；
+  5) `RunningParse` / `HistoryFile` 抽纯函数 + 单测 16 + 10；
+  6) 发版：tag v2.2.0，assets `NotifMgr-v2.2.0.apk`（约 273 KB）。CHANGELOG.md 首次出现。
 
 - **v2.1.0（69）** 常驻通知不再刷屏「消息」页（实测盘中 199 组正常记录里 175 组是常驻：Salt Player 169 组 + Eta 11 组）：
   1) **默认不记常驻**：`History.recordOngoing(c)` 读 cfg `ongoing_record`（默认 false）；`History.record(c, it, force)` 在 `it.ongoing && !force && !recordOngoing(c)` 时直接返回。`ListenerService.handle()` 把 `Capture.shouldCapture(...)` 挪到 record 之前、传 `force = capture`——被 snooze 收纳的常驻必须留记录，否则「释放已收纳通知 / 放行时释放」找不到它；`syncActive()` 走 `record(c, it)`（force=false，常驻默认跳过）。

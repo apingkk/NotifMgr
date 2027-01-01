@@ -122,19 +122,16 @@ object History {
         var groups: List<HistGroup> = emptyList()
         var repaired = false
         try {
-            val file = f(c)
-            if (file.exists()) {
-                val d = HistoryCodec.decode(file.readText(), c.packageName)
+            val text = HistoryFile.readText(f(c))
+            if (text != null) {
+                val d = HistoryCodec.decode(text, c.packageName)
                 groups = d.groups
                 repaired = d.repaired
             }
         } catch (_: Throwable) {
             // 文件读坏了（半截 JSON / 编码异常）：留一份 history.bad 供事后找回，
-            // 别让下一次写盘直接把原文件覆盖成空历史
-            try {
-                val file = f(c)
-                if (file.exists() && file.length() > 0) file.copyTo(File(c.applicationContext.filesDir, "$FILE.bad"), overwrite = true)
-            } catch (_: Throwable) { }
+            // 别让下一次写盘直接把原文件覆盖成空历史（文件层细节见 HistoryFile）
+            HistoryFile.backupCorrupt(f(c), File(c.applicationContext.filesDir, "$FILE.bad"))
             groups = emptyList()
         }
         val out = ArrayList(groups)
@@ -443,31 +440,7 @@ object History {
      * 返回是否写成功；失败由 flush() 负责重试。
      */
     private fun save(c: Context, list: List<HistGroup>): Boolean {
-        val tmp = File(c.applicationContext.filesDir, "$FILE.tmp")
-        return try {
-            tmp.writeText(HistoryCodec.encode(list))
-            replaceAtomically(tmp, f(c))
-            true
-        } catch (_: Throwable) {
-            try { tmp.delete() } catch (_: Throwable) { }
-            false
-        }
-    }
-
-    /** 同目录 tmp → 目标文件的原子替换（API 26+ 用 NIO；失败退回 renameTo） */
-    private fun replaceAtomically(tmp: File, target: File) {
-        try {
-            java.nio.file.Files.move(
-                tmp.toPath(), target.toPath(),
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                java.nio.file.StandardCopyOption.ATOMIC_MOVE
-            )
-            return
-        } catch (_: Throwable) { }
-        // 个别文件系统不支持 ATOMIC_MOVE：退成「先删再改名」（窗口极小，且 tmp 已完整写好）
-        if (!tmp.renameTo(target)) {
-            target.delete()
-            if (!tmp.renameTo(target)) throw java.io.IOException("rename failed: ${target.path}")
-        }
+        // 原子写 + 失败清理都在 HistoryFile（有 JVM 单测）
+        return HistoryFile.writeAtomic(f(c), HistoryCodec.encode(list))
     }
 }

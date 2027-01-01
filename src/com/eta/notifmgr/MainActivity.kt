@@ -117,6 +117,7 @@ class MainActivity : Activity() {
             c, Tab.APP,
             onRefresh = { pullRefresh() },
             onScroll = { y, _ ->
+                PageState.saveScroll("apps", y)
                 val child = sv.getChildAt(0) ?: return@buildPageScaffold
                 if (y + sv.height >= child.height - dp(900)) appendNext()
             }
@@ -164,7 +165,10 @@ class MainActivity : Activity() {
                     override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
                     override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
                     override fun afterTextChanged(s: android.text.Editable?) {
-                        query = s?.toString()?.trim() ?: ""
+                        val q = s?.toString()?.trim() ?: ""
+                        if (q == query) return
+                        query = q
+                        PageState.saveQuery("apps", q)
                         forceRefresh()
                     }
                 })
@@ -192,15 +196,19 @@ class MainActivity : Activity() {
         listBox = sc.content
         sv = sc.scroll
         swRefresh = sc.swipe
-        // 搜索词（旋转 / 被系统回收后恢复）
-        b?.getString(KEY_QUERY)?.takeIf { it.isNotEmpty() }?.let {
-            query = it
-            search.setText(it)
+        // 搜索词（旋转 / 被系统回收后恢复；切 tab 回来从 PageState 取）
+        val q0 = b?.getString(KEY_QUERY)?.takeIf { it.isNotEmpty() } ?: PageState.queryOf("apps")
+        if (q0.isNotEmpty()) {
+            query = q0
+            search.setText(q0)
         }
         buildFilter()
         loadChansAsync(force = false)
         loadAppsAsync()
         refresh()
+        // 切 tab 回来：恢复上次的滚动位置
+        val restoreY = PageState.scrollOf("apps")
+        if (restoreY > 0) sv.post { sv.scrollTo(0, restoreY) }
         if (Sh.mode(this) == null) pickMode()
     }
 
@@ -512,6 +520,7 @@ class MainActivity : Activity() {
                 startActivity(Intent(this@MainActivity, ChannelsActivity::class.java)
                     .putExtra("pkg", pkg).putExtra("userId", r.userId))
             }
+            contentDescription = rowDesc(r, list.size, chCount)
         }
         row.addView(appIcon(pm, pkg, 46))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -552,6 +561,15 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         })
         return row
+    }
+
+    /** TalkBack 整行朗读文案：应用名 + 关键计数（别把一串标签逐字念出来） */
+    private fun rowDesc(r: Row, notes: Int, chCount: Int): String = buildString {
+        append(r.label)
+        if (notes > 0) append("，通知 $notes")
+        if (chCount > 0) append("，渠道 $chCount")
+        if (r.hiddenCount > 0) append("，屏蔽 ${r.hiddenCount}")
+        if (r.snoozeCount > 0) append("，延时 ${r.snoozeCount}")
     }
 
     /** 卡片右侧开关：关 = 放行（写白名单并立刻放回已收纳的通知），开 = 重新接管 */
