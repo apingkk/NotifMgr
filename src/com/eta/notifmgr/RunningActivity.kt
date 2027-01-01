@@ -530,7 +530,7 @@ class RunningActivity : Activity() {
         statChips.removeAllViews()
         listOf(Running.K_FG, Running.K_VIS, Running.K_SVC, Running.K_PERS, Running.K_CCH).forEach { k ->
             if (cnt[k] > 0) {
-                statChips.addView(tag("${Running.KIND_NAMES[k]} ${cnt[k]}", kindColor(k), c.isDark),
+                statChips.addView(tag("${Running.kindName(k)} ${cnt[k]}", kindColor(k), c.isDark),
                     lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
             }
         }
@@ -676,7 +676,7 @@ class RunningActivity : Activity() {
         col.addView(text(if (a.system) Str.s(R.string.running_043, a.pkg) else a.pkg, c.onSurfaceVariant, Typo.label)
             .apply { setPadding(0, dp(2), 0, 0) })
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
-        row.addView(tag(Running.KIND_NAMES[a.kind], kindColor(a.kind), c.isDark))
+        row.addView(tag(Running.kindName(a.kind), kindColor(a.kind), c.isDark))
         cd.addView(row)
         val sub = text(subText(a), c.onSurfaceVariant, Typo.caption).apply { setPadding(0, dp(6), 0, 0) }
         cd.addView(sub)
@@ -702,7 +702,7 @@ class RunningActivity : Activity() {
         hc.addView(text(displayName(a), c.onSurface, 19f, true))
         hc.addView(text(a.pkg, c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(2), 0, 0) })
         hr.addView(hc, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
-        hr.addView(tag(Running.KIND_NAMES[a.kind], kindColor(a.kind), c.isDark))
+        hr.addView(tag(Running.kindName(a.kind), kindColor(a.kind), c.isDark))
         root.addView(hr)
 
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -755,7 +755,7 @@ class RunningActivity : Activity() {
             background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
             setOnClickListener { d.dismiss(); confirmKill(a, p) }
         }
-        r.addView(tag(Running.KIND_NAMES[k], kindColor(k), c.isDark))
+        r.addView(tag(Running.kindName(k), kindColor(k), c.isDark))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(text("pid ${p.pid}", c.onSurface, Typo.bodySmall, true))
         col.addView(text(p.name, c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(1), 0, 0) })

@@ -3,15 +3,19 @@ package com.eta.notifmgr
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
+import androidx.annotation.StringRes
 
 /** 内置配色：关闭「跟随系统配色（Monet）」后可以选。seed 用来生成整套 M3 色板。 */
-enum class ThemePreset(val id: String, val label: String, val seed: Int) {
-    PURPLE("purple", Str.s(R.string.theme_001), 0xFF6750A4.toInt()),
-    BLUE("blue", Str.s(R.string.theme_002), 0xFF0061A4.toInt()),
-    GREEN("green", Str.s(R.string.theme_003), 0xFF146C2E.toInt()),
-    ORANGE("orange", Str.s(R.string.theme_004), 0xFF9A4600.toInt()),
-    TEAL("teal", Str.s(R.string.theme_005), 0xFF006A6A.toInt()),
-    PINK("pink", Str.s(R.string.theme_006), 0xFF984061.toInt());
+enum class ThemePreset(val id: String, @StringRes val labelRes: Int, val seed: Int) {
+    PURPLE("purple", R.string.theme_001, 0xFF6750A4.toInt()),
+    BLUE("blue", R.string.theme_002, 0xFF0061A4.toInt()),
+    GREEN("green", R.string.theme_003, 0xFF146C2E.toInt()),
+    ORANGE("orange", R.string.theme_004, 0xFF9A4600.toInt()),
+    TEAL("teal", R.string.theme_005, 0xFF006A6A.toInt()),
+    PINK("pink", R.string.theme_006, 0xFF984061.toInt());
+
+    /** 按需取文案：进程存活期间换语言也能跟着变 */
+    val label: String get() = Str.s(labelRes)
 
     companion object {
         fun byId(id: String?): ThemePreset = values().firstOrNull { it.id == id } ?: PURPLE

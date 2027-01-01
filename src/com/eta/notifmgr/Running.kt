@@ -61,7 +61,9 @@ object Running {
     const val K_SYS = 5
     const val K_CCH = 6
     const val K_OTHER = 7
-    val KIND_NAMES = arrayOf(Str.s(R.string.run_003), Str.s(R.string.run_004), Str.s(R.string.run_005), Str.s(R.string.run_006), Str.s(R.string.run_007), Str.s(R.string.run_008), Str.s(R.string.run_009), Str.s(R.string.run_010))
+    /** 进程分类名：按需取（数组存的是资源 id），换语言后即时生效 */
+    private val KIND_RES = intArrayOf(R.string.run_003, R.string.run_004, R.string.run_005, R.string.run_006, R.string.run_007, R.string.run_008, R.string.run_009, R.string.run_010)
+    fun kindName(k: Int): String = Str.s(KIND_RES[k.coerceIn(0, KIND_RES.size - 1)])
 
 
     private const val SCRIPT = """echo '@@LRU'

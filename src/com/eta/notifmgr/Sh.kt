@@ -7,10 +7,19 @@ import com.eta.notifmgr.priv.ShizukuShell
 import rikka.shizuku.Shizuku
 
 /** 管理通知用到的特权来源：普通（通知使用权）/ Shizuku / Root */
-enum class Mode(val key: String, val title: String, val short: String, val desc: String) {
-    NORMAL("normal", Str.s(R.string.sh_001), Str.s(R.string.sh_002), Str.s(R.string.sh_003)),
-    SHIZUKU("shizuku", "Shizuku", "Shizuku", Str.s(R.string.sh_004)),
-    ROOT("root", "Root", "Root", Str.s(R.string.sh_005))
+enum class Mode(val key: String) {
+    NORMAL("normal"), SHIZUKU("shizuku"), ROOT("root");
+
+    /** 下面三个都是按需取（不在枚举初始化时定死）：进程存活期间换语言也能跟着变 */
+    val title: String get() = when (this) {
+        NORMAL -> Str.s(R.string.sh_001); SHIZUKU -> "Shizuku"; ROOT -> "Root"
+    }
+    val short: String get() = when (this) {
+        NORMAL -> Str.s(R.string.sh_002); SHIZUKU -> "Shizuku"; ROOT -> "Root"
+    }
+    val desc: String get() = when (this) {
+        NORMAL -> Str.s(R.string.sh_003); SHIZUKU -> Str.s(R.string.sh_004); ROOT -> Str.s(R.string.sh_005)
+    }
 }
 
 /**

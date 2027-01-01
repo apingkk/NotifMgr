@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
+import androidx.annotation.StringRes
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -24,10 +25,13 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
  * 「正在运行」不再是 tab（2026-01-01）：它依赖 Root / Shizuku，普通模式下是一张死页；
  * 入口在 渠道页顶栏「运行」+ 设置 → 常用操作（见 RunningActivity.EXTRA_PKG）。
  */
-enum class Tab(val key: String, val label: String, val icon: Int, val cls: Class<out Activity>) {
-    MSG("msg", Str.s(R.string.nav_001), R.drawable.ic_menu_history, HistoryActivity::class.java),
-    APP("app", Str.s(R.string.nav_002), R.drawable.ic_menu_bell, MainActivity::class.java),
-    SET("set", Str.s(R.string.nav_003), R.drawable.ic_menu_tune, SettingsActivity::class.java)
+enum class Tab(val key: String, @StringRes val labelRes: Int, val icon: Int, val cls: Class<out Activity>) {
+    MSG("msg", R.string.nav_001, R.drawable.ic_menu_history, HistoryActivity::class.java),
+    APP("app", R.string.nav_002, R.drawable.ic_menu_bell, MainActivity::class.java),
+    SET("set", R.string.nav_003, R.drawable.ic_menu_tune, SettingsActivity::class.java);
+
+    /** 按需取文案（不放构造参数里）：进程存活期间换了语言也能跟着变 */
+    val label: String get() = Str.s(labelRes)
 }
 
 @Suppress("DEPRECATION")

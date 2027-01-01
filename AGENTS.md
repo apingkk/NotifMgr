@@ -461,6 +461,9 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   真机验证可用 `cmd locale set-app-locales com.eta.notifmgr --user 0 --locales en-US`，清掉用不带 `--locales` 的同命令。
 - 还没上 plurals 的多数量串：`check_026`、`running_030`、`running_035`、`check_044`、
   `trash_068` / `trash_072` / `trash_101`（「3 block · 2 snooze」这类名词无单复数变化的算可接受）。
+- **不要在 enum / object 初始化里调 `Str.s`**（`Tab.label` / `Mode.title|short|desc` / `ThemePreset.label` /
+  `Running.kindName(k)` 已改成按需取）：值会在进程启动时定死，进程存活期间换系统/应用语言后残留旧语言。
+  做法：枚举存 `@StringRes` 资源 id + `val x get() = Str.s(resId)`，或 `fun kindName(k)`。
 - 复数真机验证：`cmd locale set-app-locales com.eta.notifmgr --user 0 --locales en-US`，看回收站 / 设置页的
   `1 item` / `0 items` / `Block rule 1` 等，验完用不带 `--locales` 的同命令清掉。
 
