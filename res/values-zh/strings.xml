@@ -654,7 +654,6 @@
     <string name="settings_025">全部</string>
     <string name="settings_026">未读取</string>
     <string name="settings_027">应用 / 渠道</string>
-    <string name="settings_028">%1$s / %2$s</string>
     <string name="settings_029">屏蔽规则</string>
     <plurals name="settings_030">
         <item quantity="other">%1$d 条</item>
@@ -763,6 +762,8 @@
     <string name="settings_128">通知管理（NotifMgr）导出的诊断日志，不含通知正文。</string>
     <string name="settings_129">分享日志</string>
     <string name="settings_130">分享失败：%1$s</string>
+    <string name="settings_131">应用</string>
+    <string name="settings_132">渠道</string>
     <string name="sh_001">普通（通知使用权）</string>
     <string name="sh_002">普通</string>
     <string name="sh_003">只使用通知使用权：能查看并关闭通知、按渠道延时和屏蔽；读不到通知总开关和全部渠道</string>

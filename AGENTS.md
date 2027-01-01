@@ -415,6 +415,15 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 没做「消息页再按一次才退出」（连按两次退出的 Toast）：需要就注册 MSG 页的回调 + 时间戳判断。
 - 真机验证：`am start -n com.eta.notifmgr/.SettingsActivity` → `input keyevent 4` → `dumpsys activity activities | grep -m1 topResumedActivity` 应变成 `.HistoryActivity`。
 
+### 设置页状态卡网格（6 格，3 列 × 2 行）
+
+`SettingsActivity` 里 `data class Tile(label, value, jump, parts)`：`parts` 为空 = 原来的一行 label + 一行 value；
+`parts` 非空 = 格子里画一个两行小表（每行「左灰标签 + 右对齐数值」），目前只给「应用 / 渠道」用（`settings_131`/`settings_132`）。
+- 横向 `LinearLayout` 里 `LayoutParams.gravity` 只管竖直方向，要让数值靠右得设 `TextView.gravity = Gravity.END` + 权重 1。
+- 行内三格用 `LayoutParams(0, MATCH_PARENT, 1f)`：LinearLayout 的 forceUniformHeight 会把它们统一成最高那格的高度，
+  所以两行小表那格不会比同排的格子矮/高。
+- 原来 `settings_028`（「%1$s / %2$s」）已删；`r.apps == 0` 时仍退回 `settings_027` + 「—」。
+
 ## 多语言（i18n，2026-01-01 起）
 
 界面文案已全部抽到 Android 字符串资源，中文 / 英文两套：

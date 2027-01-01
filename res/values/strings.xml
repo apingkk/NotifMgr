@@ -684,7 +684,6 @@
     <string name="settings_025">All</string>
     <string name="settings_026">Not read</string>
     <string name="settings_027">App / channel</string>
-    <string name="settings_028">%1$s / %2$s</string>
     <string name="settings_029">Block rules</string>
     <plurals name="settings_030">
         <item quantity="one">%1$d item</item>
@@ -796,6 +795,8 @@
     <string name="settings_128">Diagnostic log exported by Notification Manager (NotifMgr); contains no notification text.</string>
     <string name="settings_129">Share log</string>
     <string name="settings_130">Share failed: %1$s</string>
+    <string name="settings_131">Apps</string>
+    <string name="settings_132">Channels</string>
     <string name="sh_001">Normal (Notification access)</string>
     <string name="sh_002">Normal</string>
     <string name="sh_003">Uses only Notification access: can view and close notifications, snooze and block per channel; can\'t read the master switch or all channels.</string>

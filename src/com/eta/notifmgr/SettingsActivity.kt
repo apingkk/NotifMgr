@@ -200,16 +200,21 @@ class SettingsActivity : Activity() {
         if (r != null) {
             // 指标网格（3 列 × 2 行，紧凑）：标签小字 + 值加粗；数据变了才做入场动画，刷新不闪
             // 每格 = 标题 / 值 / 点击后跳回收站的分栏（-1 = 不可点）。跳转用结构化的 jump，不靠标题文案判断。
-            data class Tile(val label: String, val value: String, val jump: Int = -1)
+            // parts 非空 = 多行小表（每行 左标签 + 右对齐数值），如「应用 252 / 渠道 657」；否则单行 label + value
+            data class Tile(val label: String, val value: String, val jump: Int = -1,
+                            val parts: List<Pair<String, String>> = emptyList())
             val tiles = listOf(
                 Tile(Str.s(R.string.settings_018), r.mode?.let { Str.s(R.string.settings_019, it.short) } ?: Str.s(R.string.settings_020)),
                 Tile(Str.s(R.string.settings_021), if (r.connected) Str.s(R.string.settings_022) else Str.s(R.string.settings_023)),
                 Tile(Str.s(R.string.settings_024), r.types?.let { if ((it and 15) == 15) Str.s(R.string.settings_025) else "$it" } ?: Str.s(R.string.settings_026)),
-                Tile(Str.s(R.string.settings_027), if (r.apps > 0) Str.s(R.string.settings_028, r.apps, r.channels) else "—"),
+                if (r.apps > 0) Tile("", "", parts = listOf(
+                    Str.s(R.string.settings_131) to r.apps.toString(),
+                    Str.s(R.string.settings_132) to r.channels.toString()))
+                else Tile(Str.s(R.string.settings_027), "—"),
                 Tile(Str.s(R.string.settings_029), Str.q(R.plurals.settings_030, r.hidden, r.hidden), 1),
                 Tile(Str.s(R.string.settings_031), Str.q(R.plurals.settings_032, r.snooze, r.snooze), 2)
             )
-            val tileKey = tiles.joinToString("|") { it.value } + "|" + c.isDark
+            val tileKey = tiles.joinToString("|") { t -> t.value + t.parts.joinToString(",") { it.first + it.second } } + "|" + c.isDark
             val animate = tileKey != lastTileKey
             lastTileKey = tileKey
             var idx = 0
@@ -224,8 +229,19 @@ class SettingsActivity : Activity() {
                         background = rounded(this@SettingsActivity,
                             tint(c.surfaceContainerLowest, if (c.isDark) 0.55f else 0.75f), 11)
                     }
-                    tile.addView(text(label, c.onSurfaceVariant, Typo.micro))
-                    tile.addView(text(value, c.onSurface, Typo.bodySmall, true).apply { setPadding(0, dp(1), 0, 0) })
+                    if (tileInfo.parts.isNotEmpty()) {
+                        tileInfo.parts.forEach { (k, v) ->
+                            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                            row.addView(text(k, c.onSurfaceVariant, Typo.micro))
+                            // ⚠ 横向 LinearLayout 里 LayoutParams.gravity 只管竖直方向；数值要右对齐得设 TextView 自己的 gravity
+                            row.addView(text(v, c.onSurface, Typo.bodySmall, true).apply { gravity = Gravity.END },
+                                lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                            tile.addView(row)
+                        }
+                    } else {
+                        tile.addView(text(label, c.onSurfaceVariant, Typo.micro))
+                        tile.addView(text(value, c.onSurface, Typo.bodySmall, true).apply { setPadding(0, dp(1), 0, 0) })
+                    }
                     // 「屏蔽规则 / 延时规则」点一下直达回收站对应分栏（规则统一收在回收站里）
                     val jump = tileInfo.jump
                     if (jump >= 0) {
@@ -242,7 +258,8 @@ class SettingsActivity : Activity() {
                             .setStartDelay(idx * 40L).setDuration(220).start()
                     }
                     idx++
-                    rowLl.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    // 高度 MATCH_PARENT：同行三格由 LinearLayout 统一成最高那格（多行表那格更高）
+                    rowLl.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                         if (i > 0) marginStart = dp(6)
                     })
                 }
