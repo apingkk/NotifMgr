@@ -4,11 +4,16 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 「接管通知」：把通知从通知栏收进本应用（历史通知），用一条常驻聚合通知代替。
@@ -27,6 +32,8 @@ object Capture {
     private const val KEY_ON = "capture_all"
     private const val KEY_ALLOW = "capture_allow"
     private const val KEY_COUNT = "capture_count"
+    private const val KEY_EXPANDED = "noti_expanded"
+    const val ACTION_TOGGLE = "com.eta.notifmgr.ACTION_TOGGLE_EXPANDED"
     const val CHANNEL = "capture_agg"
     const val NID = 0x4350
     /** 收纳 = snooze 这么久；到期系统自动放回（兜底，不放回也不会丢） */
@@ -199,6 +206,45 @@ object Capture {
         }
     }
 
+    // ---------------- 展开 / 折叠 ----------------
+
+    /** 通知展开区是否显示「一条条」列表（默认展开） */
+    fun expanded(c: Context): Boolean = sp(c).getBoolean(KEY_EXPANDED, true)
+
+    /** 切换展开 / 折叠：立即重发聚合通知（不等 1 秒节流） */
+    fun toggleExpanded(c: Context) {
+        val app = c.applicationContext
+        sp(app).edit().putBoolean(KEY_EXPANDED, !expanded(app)).apply()
+        lastPost = 0L
+        post(app)
+        KeepService.refresh(app)
+    }
+
+    /** 切换按钮的 PendingIntent（广播给自己） */
+    private fun toggleIntent(c: Context): PendingIntent {
+        val i = Intent(ACTION_TOGGLE).setClass(c, NotiActionReceiver::class.java)
+        return PendingIntent.getBroadcast(c, 1, i,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    /** 应用图标 → 小 Bitmap（MessagingStyle 的 Person 头像用），按包名缓存 */
+    private val iconCache = ConcurrentHashMap<String, Bitmap>()
+
+    private fun appIconBitmap(c: Context, pkg: String): Bitmap? {
+        iconCache[pkg]?.let { return it }
+        val d = try { c.packageManager.getApplicationIcon(pkg) } catch (_: Throwable) { null } ?: return null
+        val size = (c.resources.displayMetrics.density * 36f).toInt().coerceAtLeast(48)
+        return try {
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val cv = Canvas(bmp)
+            d.setBounds(0, 0, size, size)
+            d.draw(cv)
+            if (iconCache.size > 100) iconCache.clear()
+            iconCache[pkg] = bmp
+            bmp
+        } catch (_: Throwable) { null }
+    }
+
     /** 本次开启接管以来收了多少条（标题里的数字） */
     fun capturedCount(c: Context): Int = sp(c).getInt(KEY_COUNT, 0)
 
@@ -241,29 +287,51 @@ object Capture {
         ensureChannel(c)
         val list = History.all(c)
         val total = capturedCount(c)
-        val recent = list.take(5)
+        val exp = expanded(c)
         val title = if (total > 0) "已收 $total 条通知" else "接管中 · 暂无新通知"
+        val labels = list.take(5).map { AppMeta.label(c.packageManager, it.pkg) }
 
         val b = Notification.Builder(c, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_notification_clear_all)
             .setContentTitle(title)
-            .setContentText(recent.joinToString(" · ") { g ->
-                "${AppMeta.label(c.packageManager, g.pkg)}"
-            }.ifEmpty { "点开查看历史通知" })
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
-            .setContentIntent(openHistory(c))
+            .setContentIntent(openSheet(c))
 
-        if (recent.isNotEmpty()) {
+        // 展开态：MessagingStyle → 系统画成「一条条带圆形应用图标的行」（API 28+）
+        if (exp && list.isNotEmpty() && Build.VERSION.SDK_INT >= 28) {
+            val me = android.app.Person.Builder().setName("通知管理器").build()
+            val st = Notification.MessagingStyle(me).setConversationTitle(title)
+            list.take(6).reversed().forEach { g ->
+                val app = AppMeta.label(c.packageManager, g.pkg)
+                val pb = android.app.Person.Builder().setName(app)
+                appIconBitmap(c, g.pkg)?.let { pb.setIcon(Icon.createWithBitmap(it)) }
+                val text = listOf(g.title, g.latestText).filter { it.isNotEmpty() }.joinToString(" ")
+                    .ifEmpty { "（无内容）" }
+                st.addMessage(text, g.lastTs, pb.build())
+            }
+            b.setStyle(st)
+            b.setContentText(labels.joinToString(" · "))
+        } else if (list.isNotEmpty()) {
+            // 折叠态（或低版本）：一行摘要
+            b.setContentText(labels.joinToString(" · ").ifEmpty { "点开查看通知" })
             val st = Notification.InboxStyle().setBigContentTitle(title)
-            recent.forEach { g ->
+            list.take(5).forEach { g ->
                 val app = AppMeta.label(c.packageManager, g.pkg)
                 val t = g.title.ifEmpty { g.latestText }.ifEmpty { "（无标题）" }
                 st.addLine("$app：$t")
             }
             b.setStyle(st)
+        } else {
+            b.setContentText("点开查看通知")
         }
+
+        // 展开 / 折叠 按钮（展开区的操作按钮行）
+        val label = if (exp) "折叠" else "展开"
+        val iconRes = if (exp) android.R.drawable.arrow_down_float else android.R.drawable.arrow_up_float
+        b.addAction(Notification.Action.Builder(
+            Icon.createWithResource(c, iconRes), label, toggleIntent(c)).build())
         return b.build()
     }
 
@@ -272,6 +340,15 @@ object Capture {
         try {
             nm(c).notify(NID, buildNotification(c))
         } catch (_: Throwable) { }
+    }
+
+    /** 点通知 → 弹出底部卡片面板（NotiSheetActivity） */
+    fun openSheet(c: Context): PendingIntent? {
+        val i = Intent(c, NotiSheetActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        return PendingIntent.getActivity(c, 2, i,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     fun openHistory(c: Context): PendingIntent? {

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    android:versionCode="44"
-    android:versionName="1.6.7">
+    android:versionCode="46"
+    android:versionName="1.7.1">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- 仅用于「检查更新」：访问 api.github.com 读最新 release，不上传任何本机数据；可在设置里关闭 -->
@@ -43,6 +43,12 @@
         <activity android:name=".OnboardActivity" android:exported="false" />
         <activity android:name=".TrashActivity" android:exported="false" />
         <activity android:name=".AllowActivity" android:exported="false" />
+        <activity
+            android:name=".NotiSheetActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!-- 后台常驻：前台服务（接管模式的聚合通知 / 未开接管时的低优先级通知） -->
         <service
@@ -53,6 +59,9 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="notification listener keep-alive" />
         </service>
+
+        <!-- 聚合通知的「展开 / 折叠」按钮 -->
+        <receiver android:name=".NotiActionReceiver" android:exported="false" />
 
         <!-- 开机 / 更新后拉起常驻服务和监听器 -->
         <receiver
