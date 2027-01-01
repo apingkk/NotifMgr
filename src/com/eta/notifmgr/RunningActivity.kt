@@ -32,7 +32,10 @@ import android.widget.Toast
  * 「正在运行的应用」：照 Running Services Monitor 的思路——
  * 应用列表（图标 / 名称 / 状态标签 / 进程数 · 服务数 · 内存），
  * 搜索 + 全部/用户/系统/有服务/仅缓存 过滤，点开看进程与服务详情，可强行停止 / 杀进程。
- * 数据来自 Running.load（Root 或 Shizuku），每 3 秒自动刷新。
+ * 数据来自 Running.load（Root 或 Shizuku）。
+ *
+ * 二级页面（不再占底部导航）：从 渠道页顶栏「运行」或 设置 → 常用操作 进入；
+ * 带 [EXTRA_PKG] 时搜索框预填该包名（只看这一个应用的进程 \/ 服务）。
  */
 class RunningActivity : Activity() {
     private lateinit var c: M3
@@ -62,7 +65,6 @@ class RunningActivity : Activity() {
     /** 当前主题指纹，用来发现配色被改了 */
     private var themeKey0 = ""
     private var swRefresh: SwipeRefreshLayout? = null
-    private var navHider: NavHider? = null
     /** 内存详情展开状态与缓存（dumpsys meminfo 要 5 秒左右，只在展开时按需读） */
     private val MEM_DETAIL_TTL = 60_000L
     private var memExpanded = false
@@ -74,7 +76,10 @@ class RunningActivity : Activity() {
     private var memDetailAt = 0L
     private var memDetailLoading = false
     companion object {
-        /** 内存详情跨 Activity 实例缓存（切 tab 会 finish 重建，用静态缓存点开就是热数据） */
+        /** 入口带这个 extra（包名）就预填搜索框，只看该应用的进程 \/ 服务 */
+        const val EXTRA_PKG = "pkg"
+
+        /** 内存详情跨 Activity 实例缓存（离开再进来会重建，用静态缓存点开就是热数据） */
         private var cDetail: Running.MemDetail? = null
         private var cAt = 0L
     }
@@ -87,17 +92,20 @@ class RunningActivity : Activity() {
         themeKey0 = Theme.key(this)
         memPss = getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("mem_pss", false)
         val root = FrameLayout(this).apply { setBackgroundColor(c.surface) }
-        // 顶栏：浮在内容之上，上滑时跟导航栏一起收起
-        val header = pageHeader(c, "正在运行", listOf("⟳" to { loadNow(true) })).apply {
+        // 二级页顶栏：返回箭头 + 标题 + ⟳
+        val header = topBar(c, "正在运行", onBack = { finish() },
+            actions = listOf("⟳" to { loadNow(true) })).apply {
             setBackgroundColor(c.surface)
             statusBarPadding()
         }
+        // 从渠道页带包名进来：搜索框预填
+        query = intent.getStringExtra(EXTRA_PKG)?.trim().orEmpty()
         root.addView(header, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(4), dp(16), dp(84))
+            setPadding(dp(16), dp(4), dp(16), dp(28))
         }
 
         // ---- 内存卡片（点一下展开「设备内存」详情） ----
@@ -154,6 +162,7 @@ class RunningActivity : Activity() {
 
         // ---- 搜索 + 内存口径切换（RSS / PSS，放在搜索框右边，给过滤标签腾出整行） ----
         val search = m3Input("搜索应用 / 包名 / 进程", c)
+        if (query.isNotEmpty()) search.setText(query)
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
@@ -213,9 +222,7 @@ class RunningActivity : Activity() {
         content.addView(listBox, lp().apply { topMargin = dp(10) })
 
         sv = ScrollView(this).apply { addView(content) }
-        val nav = bottomNav(c, Tab.RUN) { t -> switchTab(t) }
         content.padTopFor(header)
-        navHider = NavHider(nav, header, this)
 
         // 下拉刷新 = 手动重读一次
         swRefresh = SwipeRefreshLayout(this).apply {
@@ -223,18 +230,14 @@ class RunningActivity : Activity() {
             setColorSchemeColors(c.primary)
             setOnRefreshListener { loadNow(true) }
         }.progressBelow(header)
-        sv.setOnScrollChangeListener { _, _, scrollY, _, oldY ->
-            navHider?.onScroll(scrollY, oldY)
+        sv.setOnScrollChangeListener { _, _, scrollY, _, _ ->
             val child = sv.getChildAt(0) ?: return@setOnScrollChangeListener
             if (scrollY + sv.height >= child.height - dp(900)) appendNext()
         }
-        // 导航栏浮在内容之上（叠层），上滑隐藏后没有空白
         val body = FrameLayout(this)
         body.addView(swRefresh, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        body.addView(nav, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-        body.bottomInsetPadding(nav)
+        body.bottomInsetPadding()
         root.addView(body, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         // 内容后加会盖住顶栏，把顶栏提到最上层（否则 ⟳ 点不到）

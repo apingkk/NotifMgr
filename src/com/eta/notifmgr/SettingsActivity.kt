@@ -346,6 +346,10 @@ class SettingsActivity : Activity() {
             }.start()
         })
         box.addView(divider())
+        box.addView(actionRow("正在运行的应用", "进程 · 服务 · 内存（需要 Root 或 Shizuku）") {
+            startActivity(Intent(this, RunningActivity::class.java))
+        })
+        box.addView(divider())
         box.addView(actionRow("导出诊断日志", "不含通知正文") { exportLog() })
         content.addView(box, lp().apply { topMargin = dp(8) })
     }

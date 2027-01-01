@@ -63,7 +63,14 @@ class ChannelsActivity : Activity() {
         }
         val label = AppMeta.labelFor(packageManager, pkg, userId)
         root.addView(topBar(c, label, onBack = { finish() },
-            actions = listOf("⟳" to { loadInfo(force = true) })), lp())
+            actions = listOf(
+                // 该应用的进程 / 服务（RunningActivity 是二级页，入口在这里和设置 → 常用操作）
+                "运行" to {
+                    startActivity(Intent(this, RunningActivity::class.java)
+                        .putExtra(RunningActivity.EXTRA_PKG, pkg))
+                },
+                "⟳" to { loadInfo(force = true) }
+            )), lp())
 
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

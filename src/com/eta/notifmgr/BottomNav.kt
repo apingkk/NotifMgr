@@ -17,13 +17,14 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 
 /**
- * 底部导航的四个一级页面（整条式，参考 KernelSU 的底部导航）。
+ * 底部导航的三个一级页面（整条式，参考 KernelSU 的底部导航）。
  * 第一个是「消息」（历史通知）——启动就进它；第二个「应用」= 全部应用列表。
+ * 「正在运行」不再是 tab（2026-01-01）：它依赖 Root / Shizuku，普通模式下是一张死页；
+ * 入口在 渠道页顶栏「运行」+ 设置 → 常用操作（见 RunningActivity.EXTRA_PKG）。
  */
 enum class Tab(val key: String, val label: String, val icon: Int, val cls: Class<out Activity>) {
     MSG("msg", "消息", R.drawable.ic_menu_history, HistoryActivity::class.java),
     APP("app", "应用", R.drawable.ic_menu_bell, MainActivity::class.java),
-    RUN("run", "运行", R.drawable.ic_menu_run, RunningActivity::class.java),
     SET("set", "设置", R.drawable.ic_menu_tune, SettingsActivity::class.java)
 }
 
@@ -36,7 +37,7 @@ fun Activity.switchTab(to: Tab) {
 }
 
 /**
- * 底部导航栏（KernelSU 那味）：整条圆角容器 + 三等分，每项 图标 + 文字，
+ * 底部导航栏（KernelSU 那味）：整条圆角容器 + 按 Tab 数量等分，每项 图标 + 文字，
  * 选中项是一块圆角高亮（铺满该格），带轻微投影。
  */
 fun Context.bottomNav(c: M3, current: Tab, onPick: (Tab) -> Unit): View {
