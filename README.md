@@ -1,4 +1,4 @@
-# 通知管理 · NotifMgr
+# 通知收纳 · NotifMgr
 
 **简体中文** | [English](README.en.md)
 

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Notification Manager</string>
+    <string name="app_name">NotifMgr</string>
     <string name="about_001">About</string>
-    <string name="about_002">Notification Manager</string>
+    <string name="about_002">NotifMgr</string>
     <string name="about_003">Version</string>
     <string name="about_004">%1$s (build %2$s)</string>
     <string name="about_005">Summary</string>

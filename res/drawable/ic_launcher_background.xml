@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 图标底色：琥珀 → 珊瑚的暖色斜向渐变（与暖色图标主题配套） -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <gradient
         android:angle="315"
-        android:startColor="#3F47B8"
-        android:endColor="#7A57D6"
+        android:startColor="#FFB300"
+        android:endColor="#FF6B4A"
         android:type="linear" />
 </shape>

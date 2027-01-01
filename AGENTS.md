@@ -433,6 +433,16 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   所以两行小表那格不会比同排的格子矮/高。
 - 原来 `settings_028`（「%1$s / %2$s」）已删；`r.apps == 0` 时仍退回 `settings_027` + 「—」。
 
+## 应用名与图标（2026-01-02 定）
+
+- 应用名：中文 **通知收纳**（`app_name`、`about_002`），英文 **NotifMgr**；包名 `com.eta.notifmgr` 不动（改了老用户不能覆盖升级）。
+- 图标（方案 B，暖色）：`res/drawable/ic_launcher_background.xml` 是琥珀→珊瑚渐变（#FFB300 → #FF6B4A，shape gradient），
+  `ic_launcher_foreground.xml` 是白色「通知卡 + 向下箭头 + 托盘」三件套；`ic_launcher_monochrome.xml` 单独一份给
+  Android 13+ 主题图标（`mipmap-anydpi-v26/ic_launcher*.xml` 的 `<monochrome>` 指向它）。
+- 画法要点：108×108 viewport，内容控制在离圆心 (54,54) 33dp 以内（圆角/圆形 mask 都不会切）；托盘凹槽和卡上小孔都用
+  `fillType="evenOdd"` 挖（别用底色块去盖，主题图标会露馅）。托盘圆角 6、卡片圆角 5、箭头 strokeWidth 3.2。
+- 真机验收：`pm install -r` 后 `input keyevent 3` 回桌面 `screencap`，裁出图标看 48dp 下的辨识度。
+
 ## 多语言（i18n，2026-01-01 起）
 
 界面文案已全部抽到 Android 字符串资源，中文 / 英文两套：
