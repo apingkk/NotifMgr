@@ -154,7 +154,10 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 | `M3.kt` | Material 3 配色：`M3.of(ctx)` 唯一入口（动态色 / 固定预设都从这里出），`seeded(seed, dark)` 按种子生成整套色板（CIELAB 近似 tone） |
 | `Theme.kt` | 主题偏好（`cfg` prefs：`theme_mode` system/light/dark 默认 system、`theme_follow_system` 默认 true、`theme_preset` 默认 purple、`theme_pure_black` 默认 false）+ `ThemePreset` 6 套内置配色（紫/蓝/绿/橙/青/粉）+ `Theme.dark(ctx)`（强制深浅优先于 uiMode）+ `Theme.key(ctx)` 主题指纹 + `Theme.summary(ctx)` |
 | `ThemeActivity.kt` | 主题设置页（浅色/深色预览卡、跟随系统、启用 Monet、强调色、纯黑背景）；`applyThemeNow()` 原地重画（header 在 content 里，所以重建 content 就会换色） |
-| `Ui.kt` | dp/tint/blend/lp/rounded/text/chip/tag/button/card/topBar/m3Input/optionsDialog/inputDialog/m3Window/pill/m3Switch/appIcon/roundIconBtn/attachIconTip/menuPopup/glassBg |
+| `Ui.kt` | Ui 基础层：dp/tint/blend/lp/rounded/text/chip/tag/GlassDrawable/glassBg/applyWindowBlur（2026-01-01 收敛清单 C 从 816 行拆出来，现在 ~170 行） |
+| `UiControls.kt` | Ui 组件层：FlowLayout/roundIconBtn/attachIconTip/pill/appIcon/m3Switch/Btn+button/card/TopIcon/topBar/m3Input |
+| `UiDialog.kt` | Ui 弹窗层：dialogWindow/optionsDialog/confirmDialog/inputDialog/MenuEntry+menuPopup/SmallEntry+smallMenuAt/m3Window |
+| `Typo.kt` | 字号 / 间距 token：`Typo.display…micro`（9 档：26/22/20/16.5/16/15/14/13/12/11）、`Space.xs…xl`（4/8/12/16/24）；页面不再写裸字号 |
 | `Capture.kt` | 接管（snooze 收纳）+ 聚合常驻通知（DecoratedCustomViewStyle + RemoteViews 3 条）+ 白名单（按用户空间 `pkg` / `pkg|u128`，渠道级 `pkg|ch`）+ `releaseHeldNow`（放行时立刻释放已收纳，可按 channel 过滤）+ `channelAllowKeys` + 捕获计数 `capture_count` |
 | `History.kt` | 历史通知 `files/history.json`（HistGroup 带 `userId` / `ongoing` / `fkey` / `relTs`）；`sweep()` >48h 移回收站 + 回收站到期清除；`moveAllToTrash` / `moveChannelToTrash` |
 | `AppMenu.kt` | 全应用唯一的菜单目录（5 组：通知 / 接管 / 连接 / 常用 / 其它；按页面把相关组置顶）+ 动作实现 `askClearAll` / `askClearRecorded` / `releaseHeldAll` / `clearShadeAndReset` / `clearAllNow` / `reloadChannels` / `requestIgnoreBatteryOpt` / `postTest` / `showHelp` |
@@ -342,7 +345,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 首页右上角菜单按钮是圆形淡底的 `roundIconBtn(c, R.drawable.ic_menu_hamburger) {}`（38dp，`surfaceContainerHigh` 圆底 + onSurfaceVariant 图标，替代原来的 `⋮` 字符）。
   **v1.1.1 起顶栏只剩 标题 + ☰**：`Root ▾` 权限胶囊和 `⟳` 都删了（权限方式改在 设置 → 权限方式；刷新走下拉刷新 / ☰「重读类别」）。`tvMode` / `showModePicker` / `pickMode` / `iconBtn` / `modeShort` 已删。
   `menuPopup` 的宽度按最长一项的文字量测出来（dp(8+8+16+16+22+14) + 最长文字宽 + 有勾选时 30dp），不再固定 66% 屏宽。
-  点开的菜单是右上角悬浮卡片：`Ui.kt` 的 `menuPopup(anchor, c, entries)`（Dialog + Gravity.TOP or END，宽 min(280dp, 66% 屏)，圆角 24，每项 `MenuEntry(icon, label, checked?, onClick)`，图标是 `res/drawable/ic_menu_*.xml` 矢量）。新增菜单项 = 加一个 ic_menu 图标 + 一条 MenuEntry。
+  点开的菜单是右上角悬浮卡片：`UiDialog.kt` 的 `menuPopup(anchor, c, entries)`（Dialog + Gravity.TOP or END，宽 min(280dp, 66% 屏)，圆角 24，每项 `MenuEntry(icon, label, checked?, onClick)`，图标是 `res/drawable/ic_menu_*.xml` 矢量）。新增菜单项 = 加一个 ic_menu 图标 + 一条 MenuEntry。
   菜单文案要短（通知使用权 / 测试通知 / 按包名查看 / 重读类别 / 重绑监听器 / 电池优化 / 清空列表 / 使用说明 / 关于），别写长句。
 - M3 配色全部来自 `M3.of(ctx)`：`Theme.followSystem(ctx)`（默认 true）+ Android 12+ → 系统动态色
   （**只换 accent 三个角色** primary/secondary/tertiary 及 container；surface/neutral/error 用固定紫 baseline，
@@ -355,6 +358,13 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   （WCAG 相对亮度，全为纯 JVM）：6 预设 × 浅/深文字类角色 ≥4.5:1、5 个 tag 语义色 fg 对合成淡底 ≥4.5:1、
   玻璃三色半透明/渐变两极不同、纯黑 copy 生效。**改色板或 tag 派生系数要过这组断言，别调阈值**。
   `tint()/blend()`（Ui.kt）已改成纯位运算（不碰 `android.graphics.Color`），单测才能直接调用。
+- 字号一律走 `Typo`（`Typo.title` / `Typo.body` / …），别再写 `13.5f` 这种裸 sp：
+  2026-01-01 收敛清单 D 把 17 个散落字号归到 10 个 token（相邻两档合并，单处最多 ±0.5sp）。
+  间距 token 是 `Space.xs/sm/md/lg/xl` = 4/8/12/16/24，目前只定义 + 新代码用，历史 `dp(6)/dp(10)/dp(14)…` 没批量改。
+- 文件格式版本（收敛清单 E）：`history.json` 现在是 `{"v":1,"data":[ … ]}`（`HistoryCodec.SCHEMA`，
+  顶层直接是数组的旧文件读出来后 `repaired=true`，History 会顺手写回新格式）；
+  `capstate` prefs 里也写了 `schema=1`（`CapStore.SCHEMA`）。以后改结构就 +1，在 `HistoryCodec.readArray`
+  / `CapStore.load` 里按版本逐级升，**别再往 prefs 里塞 `migrate_xxx` 一次性布尔**。
 - 文字一律实色：不再用 `alpha = 0.7x` 调层级（SettingsActivity 分组副标题原先的 `alpha = 0.78f` 已删）。
 - `M3.ofPreset(preset, dark)`（internal）是单测入口，不吃系统动态色、不吃纯黑。
   **改了配色要让各页换色**：`Theme.key(ctx)` 是「来源|深浅|纯黑」指纹，各 Activity 在 onCreate 存 `themeKey0`，onResume 比较不同就 `recreate()`

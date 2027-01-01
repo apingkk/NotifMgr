@@ -107,7 +107,7 @@ class TrashActivity : Activity() {
                     if (sel) rounded(this@TrashActivity, tint(c.primary, 0.12f), 11) else null, null)
                 setOnClickListener { onPick(i) }
             }
-            cell.addView(text(label, if (sel) c.primary else c.onSurfaceVariant, 13f, sel))
+            cell.addView(text(label, if (sel) c.primary else c.onSurfaceVariant, Typo.caption, sel))
             seg.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = dp(2); marginEnd = dp(2)
             })
@@ -126,7 +126,7 @@ class TrashActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(10), 0, dp(8))
         }
-        chips.addView(text("保留", c.onSurfaceVariant, 12.5f)
+        chips.addView(text("保留", c.onSurfaceVariant, Typo.label)
             .apply { setPadding(0, 0, dp(8), 0) })
         arrayOf(3, 7, 30).forEach { d ->
             chips.addView(dayChip("$d 天", days == d) {
@@ -146,11 +146,11 @@ class TrashActivity : Activity() {
                 "已删除是空的。\n在「消息」里左滑一条通知 → 删除，就会出现在这里（可恢复）。\n" +
                     "超过 48 小时的通知也会自动移入这里，保留 $days 天后自动清除。\n" +
                     "已屏蔽 / 已延时的类型规则在另外两栏，永不过期，清空回收站也不会动它们。",
-                c.onSurfaceVariant, 14f).apply { setPadding(0, dp(8), 0, 0) })
+                c.onSurfaceVariant, Typo.bodySmall).apply { setPadding(0, dp(8), 0, 0) })
             return
         }
         content.addView(text("共 ${list.size} 条 · 保留 $days 天，到期自动清除 · 点一下恢复，右边「彻底」删掉",
-            c.onSurfaceVariant, 12.5f).apply { setPadding(dp(4), dp(4), dp(4), dp(10)) })
+            c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(4), dp(4), dp(10)) })
 
         val now = System.currentTimeMillis()
         list.forEach { g ->
@@ -184,7 +184,7 @@ class TrashActivity : Activity() {
     }
 
     private fun dayChip(label: String, selected: Boolean, onClick: () -> Unit): TextView =
-        text(label, if (selected) c.primary else c.onSurfaceVariant, 12.5f, selected).apply {
+        text(label, if (selected) c.primary else c.onSurfaceVariant, Typo.label, selected).apply {
             setPadding(dp(12), dp(6), dp(12), dp(6))
             background = RippleDrawable(
                 ColorStateList.valueOf(tint(c.primary, 0.12f)),
@@ -209,14 +209,14 @@ class TrashActivity : Activity() {
         }
         card.addView(appIcon(pm, g.pkg, 36))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(text(app, c.onSurfaceVariant, 12.5f))
-        col.addView(text(g.title.ifEmpty { g.latestText }.ifEmpty { "（无标题）" }, c.onSurface, 15f, true)
+        col.addView(text(app, c.onSurfaceVariant, Typo.label))
+        col.addView(text(g.title.ifEmpty { g.latestText }.ifEmpty { "（无标题）" }, c.onSurface, Typo.body, true)
             .apply { setPadding(0, dp(2), 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-        col.addView(text("${g.count} 条 · 删除于 ${rel(g.delTs, now)} · 点一下恢复", c.onSurfaceVariant, 11.5f)
+        col.addView(text("${g.count} 条 · 删除于 ${rel(g.delTs, now)} · 点一下恢复", c.onSurfaceVariant, Typo.micro)
             .apply { setPadding(0, dp(2), 0, 0) })
         card.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
 
-        card.addView(text("彻底", c.error, 12.5f, true).apply {
+        card.addView(text("彻底", c.error, Typo.label, true).apply {
             setPadding(dp(10), dp(6), dp(10), dp(6))
             background = rounded(this@TrashActivity, tint(c.error, 0.12f), 12)
             isClickable = true
@@ -238,10 +238,10 @@ class TrashActivity : Activity() {
         if (hidden.isEmpty()) {
             content.addView(text(
                 "暂无屏蔽规则。\n在「消息」里左滑一条通知 → 屏蔽，该类型以后到达会自动撤销，规则会列在这里（永不过期）。",
-                c.onSurfaceVariant, 14f).apply { setPadding(0, dp(12), 0, 0) })
+                c.onSurfaceVariant, Typo.bodySmall).apply { setPadding(0, dp(12), 0, 0) })
         } else {
             content.addView(text("共 ${hidden.size} 条 · 按 应用 + 类型 生效 · 永不过期 · 点一条可恢复",
-                c.onSurfaceVariant, 12.5f).apply { setPadding(dp(4), dp(8), dp(4), dp(8)) })
+                c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(8), dp(4), dp(8)) })
             val box = card(c, c.surfaceContainerLow, 20, 0)
             hidden.sortedByDescending { Hidden.info(this, it)?.createdAt ?: 0L }
                 .forEachIndexed { idx, key ->
@@ -255,7 +255,7 @@ class TrashActivity : Activity() {
         content.addView(text(
             "恢复只删规则：之后该类型的新通知正常显示，已撤销的旧通知回不来。\n" +
                 "屏蔽不改系统的通知渠道设置，也不影响回收站里的记录。",
-            c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(10), dp(4), 0) })
+            c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(10), dp(4), 0) })
         rulesFooter(hidden.size, snoozed.size)
     }
 
@@ -272,16 +272,16 @@ class TrashActivity : Activity() {
             setOnClickListener { confirmHidden(key, pkg, chId, name, chName ?: chId, ri, uid) }
         }
         val r1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        r1.addView(text(name, c.onSurface, 15f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        r1.addView(text(name, c.onSurface, Typo.body, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         r1.addView(tag("启用中", Tags.GREEN, c.isDark))
         row.addView(r1)
-        row.addView(text("类型：${chName ?: chId}（$chId）", c.onSurfaceVariant, 12f)
+        row.addView(text("类型：${chName ?: chId}（$chId）", c.onSurfaceVariant, Typo.label)
             .apply { setPadding(0, dp(3), 0, 0) })
-        row.addView(text("包名：$pkg" + (if (uid != 0) " · 分身（user $uid）" else ""), c.onSurfaceVariant, 12f)
+        row.addView(text("包名：$pkg" + (if (uid != 0) " · 分身（user $uid）" else ""), c.onSurfaceVariant, Typo.label)
             .apply { setPadding(0, dp(2), 0, 0) })
         row.addView(text(
             "创建：${Hidden.fmtTime(ri?.createdAt ?: 0L)} · 最近命中：${Hidden.fmtTime(ri?.lastHit ?: 0L)} · 命中 ${ri?.hits ?: 0} 次",
-            c.onSurfaceVariant, 12f).apply { setPadding(0, dp(2), 0, 0) })
+            c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(2), 0, 0) })
         return row
     }
 
@@ -304,10 +304,10 @@ class TrashActivity : Activity() {
         if (snoozed.isEmpty()) {
             content.addView(text(
                 "暂无延时规则。\n在通知上选「延时通知…」会按通知类型设置延时，到期自动失效。",
-                c.onSurfaceVariant, 14f).apply { setPadding(0, dp(12), 0, 0) })
+                c.onSurfaceVariant, Typo.bodySmall).apply { setPadding(0, dp(12), 0, 0) })
         } else {
             content.addView(text("共 ${snoozed.size} 条 · 按通知类型生效 · 到期自动恢复 · 点一条可取消",
-                c.onSurfaceVariant, 12.5f).apply { setPadding(dp(4), dp(8), dp(4), dp(8)) })
+                c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(8), dp(4), dp(8)) })
             val box = card(c, c.surfaceContainerLow, 20, 0)
             snoozed.entries.sortedBy { it.value.until }.forEachIndexed { idx, (key, r) ->
                 val rk = RuleKey.split(key) ?: return@forEachIndexed
@@ -318,7 +318,7 @@ class TrashActivity : Activity() {
         }
         content.addView(text(
             "取消后删掉这条规则，之后这个类型的新通知正常显示，并把当时延时的通知拉回来。",
-            c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(10), dp(4), 0) })
+            c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(10), dp(4), 0) })
         rulesFooter(hidden.size, snoozed.size)
     }
 
@@ -333,12 +333,12 @@ class TrashActivity : Activity() {
             background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
             setOnClickListener { confirmUnsnooze(pkg, chId, uid, name, chName, r) }
         }
-        row.addView(text("$name · $chName", c.onSurface, 15f, true))
+        row.addView(text("$name · $chName", c.onSurface, Typo.body, true))
         row.addView(text("包名：$pkg" + (if (uid != 0) " · 分身（user $uid）" else "") + " · 渠道：$chId",
-            c.onSurfaceVariant, 12f).apply { setPadding(0, dp(3), 0, 0) })
+            c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(3), 0, 0) })
         row.addView(text(
             "延时到：${Hidden.fmtTime(r.until)}" + (if (r.hits > 0) " · 已自动延时 ${r.hits} 次" else ""),
-            c.onSurfaceVariant, 12f).apply { setPadding(0, dp(2), 0, 0) })
+            c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(2), 0, 0) })
         return row
     }
 
@@ -522,9 +522,9 @@ class TrashActivity : Activity() {
             setOnClickListener { onClick() }
         }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(text(label, c.onSurface, 15f, true))
+        col.addView(text(label, c.onSurface, Typo.body, true))
         if (sub.isNotEmpty()) {
-            col.addView(text(sub, c.onSurfaceVariant, 12f).apply { setPadding(0, dp(3), 0, 0) })
+            col.addView(text(sub, c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(3), 0, 0) })
         }
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(text("›", c.onSurfaceVariant, 18f).apply { setPadding(dp(8), 0, 0, 0) })

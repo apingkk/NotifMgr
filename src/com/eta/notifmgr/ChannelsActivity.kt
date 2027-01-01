@@ -160,7 +160,7 @@ class ChannelsActivity : Activity() {
         head.addView(appIcon(pm, pkg, 44))
         val hcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         hcol.addView(text(label, c.onSurface, 19f, true))
-        hcol.addView(text(if (ver.isEmpty()) pkg else "版本 $ver", c.onSurfaceVariant, 13f)
+        hcol.addView(text(if (ver.isEmpty()) pkg else "版本 $ver", c.onSurfaceVariant, Typo.caption)
             .apply { setPadding(0, dp(1), 0, 0) })
         head.addView(hcol, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
         head.addView(text("ⓘ", c.onSurfaceVariant, 21f).apply {
@@ -174,7 +174,7 @@ class ChannelsActivity : Activity() {
         // 允许通知 卡片（点整块去系统设置）
         val allowCard = card(c, c.surfaceContainerHigh, 20, 16, onClick = { openAppNotificationSettings() })
         val ar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        ar.addView(text("允许通知", if (allow == false) c.onSurfaceVariant else c.onSurface, 16f, true),
+        ar.addView(text("允许通知", if (allow == false) c.onSurfaceVariant else c.onSurface, Typo.bodyLarge, true),
             lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         ar.addView(m3Switch(allow != false, c))
         allowCard.addView(ar)
@@ -185,12 +185,12 @@ class ChannelsActivity : Activity() {
             false -> "这个应用的通知总开关是关的。"
             else -> "总开关状态来自 root 读取；改开关请到系统设置。"
         }
-        content.addView(text(hint, c.onSurfaceVariant, 13f).apply { setPadding(dp(4), dp(8), dp(4), 0) })
+        content.addView(text(hint, c.onSurfaceVariant, Typo.caption).apply { setPadding(dp(4), dp(8), dp(4), 0) })
 
         // 渠道级放行（不接管 = 白名单 包名|渠道ID）：已放行的渠道列出来，可取消
         if (chanAllow.isNotEmpty()) {
             val ac = card(c, c.surfaceContainerLow, 20, 0)
-            ac.addView(text("已放行此渠道（不接管）${chanAllow.size}", c.onSurfaceVariant, 12.5f, true)
+            ac.addView(text("已放行此渠道（不接管）${chanAllow.size}", c.onSurfaceVariant, Typo.label, true)
                 .apply { setPadding(dp(18), dp(12), dp(18), dp(4)) })
             chanAllow.forEachIndexed { i, key ->
                 val chId = RuleKey.split(key)?.second ?: return@forEachIndexed
@@ -206,10 +206,10 @@ class ChannelsActivity : Activity() {
                     setPadding(dp(18), dp(11), dp(12), dp(11))
                 }
                 val c1 = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                c1.addView(text(chName, c.onSurface, 14.5f, true))
-                c1.addView(text(chId, c.onSurfaceVariant, 11.5f).apply { setPadding(0, dp(2), 0, 0) })
+                c1.addView(text(chName, c.onSurface, Typo.bodySmall, true))
+                c1.addView(text(chId, c.onSurfaceVariant, Typo.micro).apply { setPadding(0, dp(2), 0, 0) })
                 r.addView(c1, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                r.addView(text("取消放行", c.error, 12.5f, true).apply {
+                r.addView(text("取消放行", c.error, Typo.label, true).apply {
                     setPadding(dp(10), dp(6), dp(10), dp(6))
                     isClickable = true
                     background = RippleDrawable(ColorStateList.valueOf(tint(c.error, 0.12f)),
@@ -226,11 +226,11 @@ class ChannelsActivity : Activity() {
             content.addView(ac, lp().apply { topMargin = dp(12) })
         }
 
-        content.addView(text("通知渠道", c.onSurfaceVariant, 14f, true).apply { setPadding(dp(4), dp(22), 0, dp(8)) })
+        content.addView(text("通知渠道", c.onSurfaceVariant, Typo.bodySmall, true).apply { setPadding(dp(4), dp(22), 0, dp(8)) })
 
         val noCh = items.filter { it.channel.isNullOrEmpty() }
         if (chs.isEmpty() && noCh.isEmpty()) {
-            content.addView(text("没有可显示的渠道。\n（没 root 时只能显示已经收到过通知的渠道）", c.onSurfaceVariant, 14f))
+            content.addView(text("没有可显示的渠道。\n（没 root 时只能显示已经收到过通知的渠道）", c.onSurfaceVariant, Typo.bodySmall))
             return
         }
 
@@ -245,7 +245,7 @@ class ChannelsActivity : Activity() {
 
         content.addView(text("点击渠道：展开该渠道下正在显示的通知，再点通知可关闭 / 延时 / 隐藏此类\n长按渠道：系统渠道设置 · 放行渠道 · 屏蔽类型 · 延时\n" +
             "方式：关闭 = 通知监听撤销；延时此类型 = 整类延时（之后同类新通知也自动延时，到期恢复）；隐藏此类 = 本机规则（旧通知无法恢复）",
-            c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(6), dp(4), 0) })
+            c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(6), dp(4), 0) })
     }
 
     private fun channelCard(ch: Chan, notifs: List<ListenerService.Item>, hiddenSet: Set<String>, isChannel: Boolean): LinearLayout {
@@ -270,7 +270,7 @@ class ChannelsActivity : Activity() {
         val name = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id.ifEmpty { "无渠道通知" }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(text(name, if (dim) c.onSurfaceVariant else c.onSurface, 17f, true))
-        col.addView(text(descOf(ch.imp, ch.deleted), c.onSurfaceVariant, 13f).apply { setPadding(0, dp(3), dp(0), 0) })
+        col.addView(text(descOf(ch.imp, ch.deleted), c.onSurfaceVariant, Typo.caption).apply { setPadding(0, dp(3), dp(0), 0) })
         head.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         if (notifs.isNotEmpty()) {
@@ -304,17 +304,17 @@ class ChannelsActivity : Activity() {
                     setOnClickListener { notifActions(n, c) { forceRefresh() } }
                 }
                 val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                r.addView(text(if (n.title.isEmpty()) "(无标题)" else n.title, c.onSurface, 15f, true),
+                r.addView(text(if (n.title.isEmpty()) "(无标题)" else n.title, c.onSurface, Typo.body, true),
                     lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 if (n.ongoing) {
                     r.addView(tag("常驻", Tags.GRAY, c.isDark),
                         lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                             .apply { marginEnd = dp(6) })
                 }
-                r.addView(text(n.time, c.onSurfaceVariant, 12f))
+                r.addView(text(n.time, c.onSurfaceVariant, Typo.label))
                 row.addView(r)
                 if (n.text.isNotEmpty()) {
-                    row.addView(text(n.text, c.onSurfaceVariant, 13f).apply { setPadding(0, dp(3), 0, 0) })
+                    row.addView(text(n.text, c.onSurfaceVariant, Typo.caption).apply { setPadding(0, dp(3), 0, 0) })
                 }
                 cd.addView(row)
             }

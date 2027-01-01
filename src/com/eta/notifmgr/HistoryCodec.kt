@@ -17,6 +17,14 @@ import org.json.JSONObject
  */
 object HistoryCodec {
 
+    /**
+     * 文件格式版本（history.json 顶层的 `"v"`）。
+     * - v0：顶层就是一个数组（2026-01-01 之前写的文件）
+     * - v1：`{"v":1,"data":[ …原来的数组… ]}` —— 以后改字段就 +1，在 [decode] 里按版本逐级升级
+     * 读到旧版本一律把 repaired 置 true，让 History 顺手写回新格式（一次性迁移，不用 prefs flag）。
+     */
+    const val SCHEMA = 1
+
     data class Decoded(val groups: List<HistGroup>, val repaired: Boolean)
 
     /**
@@ -41,7 +49,7 @@ object HistoryCodec {
         return out.take(History.MAX_ENTRIES)
     }
 
-    /** 序列化成 history.json 的内容（和旧版字段名保持一致） */
+    /** 序列化成 history.json 的内容（数组里的字段名和旧版保持一致，外面套一层 `{v, data}`） */
     fun encode(list: List<HistGroup>): String {
         val arr = JSONArray()
         for (g in list) {
@@ -66,14 +74,32 @@ object HistoryCodec {
                 put("entries", en)
             })
         }
-        return arr.toString()
+        return JSONObject().put("v", SCHEMA).put("data", arr).toString()
+    }
+
+    /**
+     * 从文件内容里取出数据数组：`{"v":N,"data":[…]}` 取 data；
+     * 顶层是数组 = v0 旧文件，原样返回并回调 [onLegacy]（让调用方安排写回新格式）。
+     * 解析失败照旧抛异常。
+     */
+    private fun readArray(text: String, onLegacy: () -> Unit): JSONArray {
+        val t = text.trim()
+        if (t.startsWith("[")) {
+            onLegacy()
+            return JSONArray(t)
+        }
+        val root = JSONObject(t)
+        val v = root.optInt("v", 0)
+        if (v < SCHEMA) onLegacy()
+        // 以后有 v2 就在这之前加 when (v) { 1 -> migrateV1ToV2(root) }，逐级升上来
+        return root.optJSONArray("data") ?: JSONArray()
     }
 
     /** 解析 + 就地修复。JSON 非法时抛异常，由调用方决定怎么兜（备份 .bad）。 */
     fun decode(text: String, ownPkg: String = ""): Decoded {
         val groups = ArrayList<HistGroup>()
         var repaired = false
-        val arr = JSONArray(text)
+        val arr = readArray(text) { repaired = true }
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val pkg = o.optString("pkg", "")

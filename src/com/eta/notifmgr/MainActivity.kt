@@ -128,14 +128,14 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(p, dp(14), dp(8), dp(2))
             }
-            head.addView(text("应用", c.onSurface, 26f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            head.addView(text("应用", c.onSurface, Typo.display, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             // 权限方式在 设置 → 权限方式 里改；刷新用下拉刷新
             val menuBtn = roundIconBtn(c, R.drawable.ic_menu_hamburger, "菜单") { v -> showMenu(v) }
             attachIconTip(menuBtn, "菜单", c)
             head.addView(menuBtn)
             header.addView(head, lp())
 
-            tvStatus = text("", c.onSurfaceVariant, 13f).apply {
+            tvStatus = text("", c.onSurfaceVariant, Typo.caption).apply {
                 setPadding(p, dp(2), p, dp(8))
                 setOnClickListener {
                     // 未连接时点一下 = 请求系统重新绑定监听器；已连接 = 去系统通知使用权页
@@ -242,7 +242,7 @@ class MainActivity : Activity() {
 
 
     private fun chip(label: String, selected: Boolean, onClick: () -> Unit): TextView =
-        text(label, if (selected) c.primary else c.onSurfaceVariant, 12.5f, selected).apply {
+        text(label, if (selected) c.primary else c.onSurfaceVariant, Typo.label, selected).apply {
             setPadding(dp(12), dp(6), dp(12), dp(6))
             background = RippleDrawable(
                 ColorStateList.valueOf(tint(c.primary, 0.12f)),
@@ -437,7 +437,7 @@ class MainActivity : Activity() {
 
         if (cloneRows.isNotEmpty()) {
             listBox.addView(text("分身应用（${cloneRows.size}）· 只在分身空间里，和主空间分开放行",
-                c.onSurfaceVariant, 12.5f, true).apply { setPadding(dp(4), dp(2), dp(4), dp(8)) })
+                c.onSurfaceVariant, Typo.label, true).apply { setPadding(dp(4), dp(2), dp(4), dp(8)) })
             cloneRows.forEach { r -> listBox.addView(appRow(r), lp().apply { bottomMargin = dp(8) }) }
             listBox.addView(View(this).apply {
                 setBackgroundColor(tint(c.outlineVariant, 0.5f))
@@ -455,12 +455,12 @@ class MainActivity : Activity() {
                         scope == 3 -> "还没有放行的应用。\n在应用卡片右侧把「接管」关掉，就是放行（通知照常留在通知栏）。"
                         else -> "没有匹配的应用。\n换个关键词，或切到「全部」。"
                     },
-                    c.onSurfaceVariant, 14f).apply { setPadding(0, dp(8), 0, 0) })
+                    c.onSurfaceVariant, Typo.bodySmall).apply { setPadding(0, dp(8), 0, 0) })
             }
             return
         }
         // 末尾「加载更多」占位，卡片插在它前面（懒加载：一次建 200+ 个卡片太重）
-        val f = text("", c.onSurfaceVariant, 12f).apply {
+        val f = text("", c.onSurfaceVariant, Typo.label).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, dp(10))
             visibility = View.GONE
@@ -515,7 +515,7 @@ class MainActivity : Activity() {
         }
         row.addView(appIcon(pm, pkg, 46))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(text(r.label, c.onSurface, 16.5f, true))
+        col.addView(text(r.label, c.onSurface, Typo.heading, true))
 
         // 标签行（自动换行）：计数标签（>0 才显示）在前，类型 / 状态标签在后
         val chips = FlowLayout(this, dp(6), dp(6)).apply { setPadding(0, dp(7), 0, 0) }

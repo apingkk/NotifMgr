@@ -84,11 +84,16 @@ object CapStore {
     private const val PREFS = "capstate"
     private const val K_HELD = "held"
     private const val K_RELEASED = "released"
+    /** 这份 prefs 的格式版本（schema）：字段结构一变就 +1，[load] 里按版本补默认值 / 迁移 */
+    private const val K_SCHEMA = "schema"
+    const val SCHEMA = 1
 
     private fun sp(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun load(c: Context): CapState {
         val p = sp(c)
+        // 版本号目前只读不判：老文件没有这个键（=0），字段结构 = v1，直接读就行；
+        // 以后字段含义变了在这里按 p.getInt(K_SCHEMA, 0) 分流，别再加 migrate_xxx 一次性 bool。
         return CapState(
             held = decode(p.getStringSet(K_HELD, null)),
             released = decode(p.getStringSet(K_RELEASED, null))
@@ -98,6 +103,7 @@ object CapStore {
     fun save(c: Context, s: CapState) {
         try {
             sp(c).edit()
+                .putInt(K_SCHEMA, SCHEMA)
                 .putStringSet(K_HELD, encode(s.held))
                 .putStringSet(K_RELEASED, encode(s.released))
                 .apply()

@@ -10,16 +10,14 @@
     <ID>CyclomaticComplexMethod:ListenerService.kt:ListenerService$private fun handle</ID>
     <ID>CyclomaticComplexMethod:ListenerService.kt:ListenerService.Companion$@Synchronized fun syncActive: Int</ID>
     <ID>CyclomaticComplexMethod:LogExport.kt:LogExport$fun build: String</ID>
-    <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$override fun onCreate</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$private fun refresh</ID>
     <ID>CyclomaticComplexMethod:Running.kt:Running$fun load: Snap</ID>
     <ID>CyclomaticComplexMethod:RunningActivity.kt:RunningActivity$override fun onCreate</ID>
     <ID>CyclomaticComplexMethod:SettingsActivity.kt:SettingsActivity$private fun sectionPerm</ID>
     <ID>CyclomaticComplexMethod:SettingsActivity.kt:SettingsActivity$private fun sectionStatus</ID>
-    <ID>CyclomaticComplexMethod:Ui.kt:fun Activity.menuPopup</ID>
+    <ID>CyclomaticComplexMethod:UiDialog.kt:fun Activity.menuPopup</ID>
     <ID>LargeClass:RunningActivity.kt:RunningActivity : Activity</ID>
     <ID>LargeClass:SettingsActivity.kt:SettingsActivity : Activity</ID>
-    <ID>LongMethod:MainActivity.kt:MainActivity$override fun onCreate</ID>
     <ID>LongMethod:RunningActivity.kt:RunningActivity$override fun onCreate</ID>
     <ID>LongMethod:SettingsActivity.kt:SettingsActivity$private fun sectionPerm</ID>
     <ID>LongMethod:SettingsActivity.kt:SettingsActivity$private fun sectionStatus</ID>

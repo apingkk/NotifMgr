@@ -144,12 +144,12 @@ fun Activity.showUpdateDialog(info: Update.Info, c: M3, auto: Boolean) {
         setPadding(dp(24), dp(24), dp(24), dp(12))
         background = glassBg(c, 28)
     }
-    box.addView(text("发现新版本 ${info.tag}", c.onSurface, 20f, true))
-    box.addView(text("当前 v${Update.currentVersion(this)} → 最新 v${info.version}", c.onSurfaceVariant, 13f)
+    box.addView(text("发现新版本 ${info.tag}", c.onSurface, Typo.title, true))
+    box.addView(text("当前 v${Update.currentVersion(this)} → 最新 v${info.version}", c.onSurfaceVariant, Typo.caption)
         .apply { setPadding(0, dp(6), 0, 0) })
     val notes = Update.cleanNotes(info.notes).take(1200).ifEmpty { "（这个 release 没写更新说明）" }
     val sv = android.widget.ScrollView(this).apply {
-        addView(text(notes, c.onSurfaceVariant, 13f).apply {
+        addView(text(notes, c.onSurfaceVariant, Typo.caption).apply {
             setLineSpacing(0f, 1.2f)
             setPadding(0, dp(12), 0, 0)
         })
@@ -161,7 +161,7 @@ fun Activity.showUpdateDialog(info: Update.Info, c: M3, auto: Boolean) {
         gravity = android.view.Gravity.END
         setPadding(0, dp(8), 0, 0)
     }
-    row.addView(text("跳过此版本", c.onSurfaceVariant, 13f).apply {
+    row.addView(text("跳过此版本", c.onSurfaceVariant, Typo.caption).apply {
         setPadding(dp(12), dp(10), dp(12), dp(10))
         isClickable = true
         setOnClickListener {
@@ -170,7 +170,7 @@ fun Activity.showUpdateDialog(info: Update.Info, c: M3, auto: Boolean) {
             Toast.makeText(this@showUpdateDialog, "已跳过 ${info.tag}，下个版本再提示", Toast.LENGTH_SHORT).show()
         }
     })
-    row.addView(text("稍后", c.onSurfaceVariant, 13f).apply {
+    row.addView(text("稍后", c.onSurfaceVariant, Typo.caption).apply {
         setPadding(dp(12), dp(10), dp(12), dp(10))
         isClickable = true
         setOnClickListener { d.dismiss() }
@@ -183,7 +183,7 @@ fun Activity.showUpdateDialog(info: Update.Info, c: M3, auto: Boolean) {
     box.addView(text(
         if (auto) "自动检查更新可在 设置 → 关于 里关闭（只访问 GitHub API，不上传任何本机数据）"
         else "只会打开浏览器下载，应用本身不会替你安装",
-        c.onSurfaceVariant, 11.5f).apply { setPadding(0, dp(4), 0, 0) })
+        c.onSurfaceVariant, Typo.micro).apply { setPadding(0, dp(4), 0, 0) })
     d.setContentView(box)
     dialogWindow(d)
 }

@@ -30,7 +30,7 @@ class AboutActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(c.surface)
         }
-        root.addView(topBar(c, "关于", onBack = { finish() }, titleSize = 26f).statusBarPadding(), lp())
+        root.addView(topBar(c, "关于", onBack = { finish() }, titleSize = Typo.display).statusBarPadding(), lp())
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -47,7 +47,7 @@ class AboutActivity : Activity() {
         content.addView(icon, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { topMargin = dp(20) })
 
-        content.addView(text("通知管理", c.onSurface, 26f, true).apply { setPadding(0, dp(14), 0, 0) },
+        content.addView(text("通知管理", c.onSurface, Typo.display, true).apply { setPadding(0, dp(14), 0, 0) },
             lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val verName = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Throwable) { "" }
@@ -57,7 +57,7 @@ class AboutActivity : Activity() {
                 @Suppress("DEPRECATION") pi.versionCode.toLong()
             }
         } catch (_: Throwable) { 0L }
-        content.addView(text("v$verName", c.onSurfaceVariant, 15f).apply { setPadding(0, dp(4), 0, 0) },
+        content.addView(text("v$verName", c.onSurfaceVariant, Typo.body).apply { setPadding(0, dp(4), 0, 0) },
             lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // ---- 信息卡片 ----
@@ -73,9 +73,9 @@ class AboutActivity : Activity() {
                 r.background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
                 r.setOnClickListener { onClick() }
             }
-            r.addView(text(label, c.onSurfaceVariant, 12f))
-            r.addView(text(value, c.onSurface, 15f).apply { setPadding(0, dp(3), 0, 0) })
-            if (sub.isNotEmpty()) r.addView(text(sub, c.onSurfaceVariant, 12f).apply { setPadding(0, dp(2), 0, 0) })
+            r.addView(text(label, c.onSurfaceVariant, Typo.label))
+            r.addView(text(value, c.onSurface, Typo.body).apply { setPadding(0, dp(3), 0, 0) })
+            if (sub.isNotEmpty()) r.addView(text(sub, c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(2), 0, 0) })
             return r
         }
 
@@ -114,7 +114,7 @@ class AboutActivity : Activity() {
         cardBox.addView(box, lp())
         content.addView(cardBox, lp().apply { topMargin = dp(24) })
 
-        content.addView(text("© 2026 通知管理", c.onSurfaceVariant, 12f).apply { setPadding(0, dp(18), 0, 0) },
+        content.addView(text("© 2026 通知管理", c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(18), 0, 0) },
             lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         root.addView(ScrollView(this).apply { addView(content) },

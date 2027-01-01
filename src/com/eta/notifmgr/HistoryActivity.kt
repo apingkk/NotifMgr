@@ -104,10 +104,10 @@ class HistoryActivity : Activity() {
                 icons = listOf(
                     TopIcon(R.drawable.ic_menu_hamburger, "菜单") { v -> showMenu(v) }
                 ),
-                titleSize = 26f), lp())
+                titleSize = Typo.display), lp())
 
             // 标题下的副标题：条数 + 存储说明（数量会随刷新变，所以自己拿着 TextView）
-            tvSub = text("", c.onSurfaceVariant, 12.5f).apply { setPadding(dp(18), 0, dp(16), dp(8)) }
+            tvSub = text("", c.onSurfaceVariant, Typo.label).apply { setPadding(dp(18), 0, dp(16), dp(8)) }
             header.addView(tvSub, lp())
 
             // 时间筛选 + 排序（一行可横滑）
@@ -122,7 +122,7 @@ class HistoryActivity : Activity() {
             }, lp())
 
             // 有新记录提示条（展开查看时暂停自动刷新，点了才重建）
-            newBar = text("有新记录 · 点这里刷新", c.onPrimary, 12.5f, true).apply {
+            newBar = text("有新记录 · 点这里刷新", c.onPrimary, Typo.label, true).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(10), dp(7), dp(10), dp(7))
                 background = rounded(this@HistoryActivity, c.primary, 12)
@@ -201,7 +201,7 @@ class HistoryActivity : Activity() {
     }
 
     private fun chip(label: String, selected: Boolean, onClick: () -> Unit): TextView =
-        text(label, if (selected) c.primary else c.onSurfaceVariant, 12.5f, selected).apply {
+        text(label, if (selected) c.primary else c.onSurfaceVariant, Typo.label, selected).apply {
             setPadding(dp(12), dp(6), dp(12), dp(6))
             background = RippleDrawable(
                 ColorStateList.valueOf(tint(c.primary, 0.12f)),
@@ -245,12 +245,12 @@ class HistoryActivity : Activity() {
             content.addView(text(
                 if (all.isEmpty()) "还没有历史记录。\n收到过的通知会记在这里（本机保存，最多 ${History.MAX_GROUPS} 条通知）。"
                 else "这个时间范围内没有记录。\n换个筛选项看看。",
-                c.onSurfaceVariant, 14f).apply { setPadding(0, dp(8), 0, 0) })
+                c.onSurfaceVariant, Typo.bodySmall).apply { setPadding(0, dp(8), 0, 0) })
             scroll.post { scroll.scrollTo(0, 0) }
             return
         }
         // 分批加载（和「应用」页同一套）：先建一批，滑到下面再追加
-        val f = text("", c.onSurfaceVariant, 12f).apply {
+        val f = text("", c.onSurfaceVariant, Typo.label).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, dp(10))
             visibility = View.GONE
@@ -329,21 +329,21 @@ class HistoryActivity : Activity() {
         head.addView(appIcon(pm, g.pkg, 36))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val line1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        line1.addView(text(app, c.onSurfaceVariant, 12.5f), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        line1.addView(text(app, c.onSurfaceVariant, Typo.label), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (!g.channel.isNullOrEmpty() && Hidden.contains(this, g.pkg, g.channel, g.userId)) {
-            line1.addView(text("已屏蔽", c.tertiary, 11f, true).apply {
+            line1.addView(text("已屏蔽", c.tertiary, Typo.micro, true).apply {
                 setPadding(dp(6), dp(1), dp(6), dp(1))
                 background = rounded(this@HistoryActivity, tint(c.tertiary, 0.14f), 8)
             }, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { marginEnd = dp(8) })
         }
-        line1.addView(text(relTime(g.lastTs, now), c.onSurfaceVariant, 12f))
+        line1.addView(text(relTime(g.lastTs, now), c.onSurfaceVariant, Typo.label))
         col.addView(line1)
-        col.addView(text(g.title.ifEmpty { "（无标题）" }, c.onSurface, 15.5f, true)
+        col.addView(text(g.title.ifEmpty { "（无标题）" }, c.onSurface, Typo.body, true)
             .apply { setPadding(0, dp(2), 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         if (!open && g.latestText.isNotEmpty()) {
-            col.addView(text(g.latestText, c.onSurfaceVariant, 13.5f).apply {
+            col.addView(text(g.latestText, c.onSurfaceVariant, Typo.caption).apply {
                 setPadding(0, dp(3), 0, 0); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
             })
         }
@@ -352,14 +352,14 @@ class HistoryActivity : Activity() {
         // 右侧：条数角标 + 折叠箭头
         val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         if (g.count > 1) {
-            right.addView(text("${g.count}", c.primary, 12f, true).apply {
+            right.addView(text("${g.count}", c.primary, Typo.label, true).apply {
                 setPadding(dp(7), dp(2), dp(7), dp(2))
                 background = rounded(this@HistoryActivity, tint(c.primary, 0.14f), 9)
             })
-            right.addView(text(if (open) "⌃" else "⌄", c.onSurfaceVariant, 16f)
+            right.addView(text(if (open) "⌃" else "⌄", c.onSurfaceVariant, Typo.bodyLarge)
                 .apply { setPadding(0, dp(2), 0, 0) })
         } else {
-            right.addView(text(if (open) "⌃" else "⌄", c.onSurfaceVariant, 16f))
+            right.addView(text(if (open) "⌃" else "⌄", c.onSurfaceVariant, Typo.bodyLarge))
         }
         head.addView(right, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
@@ -375,11 +375,11 @@ class HistoryActivity : Activity() {
                     isClickable = true
                     setOnClickListener { openApp(g.pkg, app, g.userId) }
                 }
-                row.addView(text(hhmm(e.ts), c.onSurfaceVariant, 11.5f)
+                row.addView(text(hhmm(e.ts), c.onSurfaceVariant, Typo.micro)
                     .apply { setPadding(0, dp(2), 0, 0); minWidth = dp(40) })
-                row.addView(text(e.text.ifEmpty { "（无内容）" }, c.onSurface, 13.5f),
+                row.addView(text(e.text.ifEmpty { "（无内容）" }, c.onSurface, Typo.caption),
                     lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
-                if (i == 0) row.addView(text("最新", c.primary, 11f, true).apply {
+                if (i == 0) row.addView(text("最新", c.primary, Typo.micro, true).apply {
                     setPadding(dp(6), dp(1), dp(6), dp(1))
                     background = rounded(this@HistoryActivity, tint(c.primary, 0.14f), 8)
                 }, LinearLayout.LayoutParams(
@@ -387,7 +387,7 @@ class HistoryActivity : Activity() {
                 card.addView(row, lp())
             }
             // 底部：打开应用
-            val openBtn = text("打开 $app ›", c.primary, 13f, true).apply {
+            val openBtn = text("打开 $app ›", c.primary, Typo.caption, true).apply {
                 setPadding(dp(12), dp(7), dp(12), dp(7))
                 background = RippleDrawable(ColorStateList.valueOf(tint(c.primary, 0.14f)),
                     rounded(this@HistoryActivity, tint(c.primary, 0.10f), 14,
@@ -625,7 +625,7 @@ class HistoryActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(dp(20), dp(20))
         }
         box.addView(iv)
-        box.addView(text(label, fg, 11.5f, true).apply {
+        box.addView(text(label, fg, Typo.micro, true).apply {
             gravity = Gravity.CENTER
             maxLines = 1
             setPadding(0, dp(4), 0, 0)

@@ -84,8 +84,52 @@ class HistoryCodecTest {
         assertEquals(src, d.groups)
     }
 
-    @Test fun decode_of_empty_array_is_empty() {
+    @Test fun decode_of_empty_envelope_is_empty() {
+        val d = HistoryCodec.decode("{\"v\":1,\"data\":[]}", "com.eta.notifmgr")
+        assertTrue(d.groups.isEmpty())
+        assertFalse(d.repaired)
+    }
+
+    // ---- 文件格式版本（schema） ----
+
+    @Test fun encode_writes_schema_envelope() {
+        val out = HistoryCodec.encode(listOf(g()))
+        // org.json 的 JSONObject 不保证键顺序，所以按字段取，不按前缀匹配
+        val root = JSONObject(out)
+        assertEquals(HistoryCodec.SCHEMA, root.getInt("v"))
+        assertEquals(1, root.getJSONArray("data").length())
+        // 数组里的字段名没变（旧版解码器也能读 data 里那份）
+        assertEquals("1|tag", root.getJSONArray("data").getJSONObject(0).getString("nkey"))
+    }
+
+    @Test fun legacy_top_level_array_is_read_and_marked_repaired() {
+        // v0 旧文件：顶层直接是数组；读出来要标 repaired（让 History 顺手写回新格式）
+        val one = JSONObject().apply {
+            put("pkg", "com.a"); put("channel", "ch"); put("title", "T"); put("nkey", "1|tag")
+            put("entries", JSONArray().put(JSONObject().apply { put("text", "x"); put("ts", 100L); put("imp", 3) }))
+        }
+        val legacy = JSONArray().put(one).toString()
+        val d = HistoryCodec.decode(legacy, "com.eta.notifmgr")
+        assertTrue(d.repaired)
+        assertEquals(1, d.groups.size)
+        assertEquals("com.a", d.groups[0].pkg)
+    }
+
+    @Test fun legacy_empty_array_is_marked_repaired() {
         val d = HistoryCodec.decode("[]", "com.eta.notifmgr")
+        assertTrue(d.groups.isEmpty())
+        assertTrue(d.repaired)   // v0 空文件也要写回成 {v,data}
+    }
+
+    @Test fun older_schema_version_is_marked_repaired() {
+        val enc = HistoryCodec.encode(listOf(g())).replace("\"v\":${HistoryCodec.SCHEMA}", "\"v\":0")
+        val d = HistoryCodec.decode(enc, "com.eta.notifmgr")
+        assertEquals(1, d.groups.size)
+        assertTrue(d.repaired)
+    }
+
+    @Test fun envelope_without_data_is_empty() {
+        val d = HistoryCodec.decode("{\"v\":1}", "com.eta.notifmgr")
         assertTrue(d.groups.isEmpty())
         assertFalse(d.repaired)
     }

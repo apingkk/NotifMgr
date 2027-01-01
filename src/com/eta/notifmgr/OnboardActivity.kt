@@ -77,7 +77,7 @@ class OnboardActivity : Activity() {
         head.addView(text(
             "下面 ${perms.size} 项设完后，通知才能实时到手、不被系统清掉。\n" +
                 "设完不用回来确认，App 每次回到前台都会重新检测。",
-            c.onSurfaceVariant, 12.5f).apply { setPadding(0, dp(6), 0, 0) })
+            c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(6), 0, 0) })
         content.addView(head, lp().apply { bottomMargin = dp(10) })
 
         perms.forEachIndexed { i, it ->
@@ -113,7 +113,7 @@ class OnboardActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.TOP
         }
-        row.addView(text("$no", if (st.ok == true) c.primary else c.onSurfaceVariant, 15f, true).apply {
+        row.addView(text("$no", if (st.ok == true) c.primary else c.onSurfaceVariant, Typo.body, true).apply {
             gravity = Gravity.CENTER
             setPadding(dp(10), dp(4), dp(10), dp(4))
             background = rounded(this@OnboardActivity,
@@ -123,7 +123,7 @@ class OnboardActivity : Activity() {
         val titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         }
-        titleRow.addView(text(st.title, c.onSurface, 15f, true),
+        titleRow.addView(text(st.title, c.onSurface, Typo.body, true),
             lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         titleRow.addView(text(
             when (st.ok) {
@@ -134,11 +134,11 @@ class OnboardActivity : Activity() {
                 true -> c.primary
                 false -> c.error
                 null -> c.onSurfaceVariant
-            }, 12f, true))
+            }, Typo.label, true))
         col.addView(titleRow)
-        col.addView(text(st.desc, c.onSurfaceVariant, 12.5f).apply { setPadding(0, dp(4), 0, 0) })
+        col.addView(text(st.desc, c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(4), 0, 0) })
         if (st.ok != true) {
-            col.addView(text(st.actionText + " ›", c.primary, 13.5f, true).apply {
+            col.addView(text(st.actionText + " ›", c.primary, Typo.caption, true).apply {
                 setPadding(dp(12), dp(7), dp(12), dp(7))
                 background = RippleDrawable(ColorStateList.valueOf(tint(c.primary, 0.14f)),
                     rounded(this@OnboardActivity, tint(c.primary, 0.10f), 14,
@@ -185,8 +185,8 @@ class OnboardActivity : Activity() {
             setOnClickListener { onClick() }
         }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(text(label, c.onSurface, 15f, true))
-        if (sub.isNotEmpty()) col.addView(text(sub, c.onSurfaceVariant, 12f).apply { setPadding(0, dp(3), 0, 0) })
+        col.addView(text(label, c.onSurface, Typo.body, true))
+        if (sub.isNotEmpty()) col.addView(text(sub, c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(3), 0, 0) })
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(text("›", c.onSurfaceVariant, 18f).apply { setPadding(dp(8), 0, 0, 0) })
         return row
@@ -202,8 +202,8 @@ class OnboardActivity : Activity() {
             setOnClickListener { onClick() }
         }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(text(title, c.onSurface, 15f, true))
-        if (sub.isNotEmpty()) col.addView(text(sub, c.onSurfaceVariant, 12f).apply { setPadding(0, dp(3), 0, 0) })
+        col.addView(text(title, c.onSurface, Typo.body, true))
+        if (sub.isNotEmpty()) col.addView(text(sub, c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(3), 0, 0) })
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(m3Switch(checked, c))
         return row

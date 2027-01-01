@@ -178,7 +178,10 @@ src/com/eta/notifmgr/
   LogExport.kt               # 日志导出
   M3.kt / Theme.kt           # Material 3 色板（含玻璃三色 token）与主题偏好
   Tags.kt                    # 非主题语义色（tag 基色 + 前景/淡底派生）
-  Ui.kt                      # 原生 View 基础工具与控件
+  Typo.kt                    # 字号 / 间距 token
+  Ui.kt                      # Ui 基础层（dp / tint / blend / 圆角 / 文本 / 玻璃）
+  UiControls.kt              # Ui 组件层（按钮 / 卡片 / 顶栏 / 开关 / 输入框）
+  UiDialog.kt                # Ui 弹窗层（对话框 / 菜单 / 窗口）
 res/                         # 图标与字符串
 config/detekt/detekt.yml      # detekt 规则（只开复杂度/大文件类）
 config/detekt/baseline.xml    # 现存问题冻结（只拦新增）

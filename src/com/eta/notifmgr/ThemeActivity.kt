@@ -143,14 +143,14 @@ class ThemeActivity : Activity() {
 
         content.addView(text(
             "改了立即生效：当前页原地重画，其它页面返回时自动换色。Monet 需要 Android 12+。",
-            c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(10), dp(4), 0) })
+            c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(10), dp(4), 0) })
     }
 
     // ---------------- 小组件 ----------------
 
     private fun header(title: String): View {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val back = text("←", c.onSurface, 22f).apply {
+        val back = text("←", c.onSurface, Typo.symbol).apply {
             setPadding(dp(6), dp(4), dp(14), dp(4))
             isClickable = true
             background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
@@ -187,7 +187,7 @@ class ThemeActivity : Activity() {
         })
         card.addView(inner)
         col.addView(card)
-        col.addView(text(label, if (active) c.primary else c.onSurfaceVariant, 12.5f, active)
+        col.addView(text(label, if (active) c.primary else c.onSurfaceVariant, Typo.label, active)
             .apply { setPadding(0, dp(8), 0, dp(4)) })
         return col
     }
@@ -227,9 +227,9 @@ class ThemeActivity : Activity() {
             alpha = if (enabled) 1f else 0.45f
         }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(text(title, c.onSurface, 15f, true))
+        col.addView(text(title, c.onSurface, Typo.body, true))
         if (sub.isNotEmpty()) {
-            col.addView(text(sub, c.onSurfaceVariant, 12f).apply { setPadding(0, dp(3), 0, 0) })
+            col.addView(text(sub, c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(3), 0, 0) })
         }
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(m3Switch(checked, c))
@@ -245,8 +245,8 @@ class ThemeActivity : Activity() {
             background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
             setOnClickListener { onClick() }
         }
-        row.addView(text(title, c.onSurface, 15f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(text(value, c.onSurfaceVariant, 13f))
+        row.addView(text(title, c.onSurface, Typo.body, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(text(value, c.onSurfaceVariant, Typo.caption))
         row.addView(text("›", c.onSurfaceVariant, 18f).apply { setPadding(dp(8), 0, 0, 0) })
         return row
     }

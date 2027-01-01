@@ -70,7 +70,7 @@ fun Context.bottomNav(c: M3, current: Tab, onPick: (Tab) -> Unit): View {
         iv.setColorFilter(if (sel) c.primary else c.onSurfaceVariant, android.graphics.PorterDuff.Mode.SRC_IN)
         item.addView(iv, LinearLayout.LayoutParams(dp(22), dp(22)))
         // 竖排里 addView 默认宽 MATCH_PARENT，文字要显式 WRAP_CONTENT
-        val label = text(t.label, if (sel) c.primary else c.onSurfaceVariant, 11f, sel)
+        val label = text(t.label, if (sel) c.primary else c.onSurfaceVariant, Typo.micro, sel)
             .apply { setPadding(0, dp(3), 0, 0); gravity = Gravity.CENTER_HORIZONTAL }
         item.addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // 每项等宽（weight=1）撑满整条
@@ -216,13 +216,13 @@ fun Context.pageHeader(c: M3, title: String, actions: List<Pair<String, () -> Un
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(18), dp(8), dp(8), dp(2))
     }
-    row.addView(text(title, c.onSurface, 26f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    row.addView(text(title, c.onSurface, Typo.display, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     actions.forEach { (label, act) ->
         if (label == "⟳") {
             // 刷新改成图标按钮（40dp 视觉 / 48dp 触达、透明底、点击涟漪）
             row.addView(roundIconBtn(c, R.drawable.ic_menu_refresh, "刷新") { act() })
         } else {
-            row.addView(text(label, c.primary, 14.5f, true).apply {
+            row.addView(text(label, c.primary, Typo.bodySmall, true).apply {
                 setPadding(dp(14), dp(8), dp(14), dp(8))
                 isClickable = true
                 background = RippleDrawable(ColorStateList.valueOf(tint(c.primary, 0.10f)), null, null)

@@ -175,7 +175,7 @@ class SettingsActivity : Activity() {
             background = rounded(this@SettingsActivity, levelColor, 5)
             layoutParams = LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(10) }
         })
-        titleRow.addView(text(if (r == null) "检查中…" else r.title, c.onSurface, 20f, true),
+        titleRow.addView(text(if (r == null) "检查中…" else r.title, c.onSurface, Typo.title, true),
             lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (r != null) {
             titleRow.addView(tag(
@@ -212,8 +212,8 @@ class SettingsActivity : Activity() {
                         background = rounded(this@SettingsActivity,
                             tint(c.surfaceContainerLowest, if (c.isDark) 0.55f else 0.75f), 11)
                     }
-                    tile.addView(text(label, c.onSurfaceVariant, 10.5f))
-                    tile.addView(text(value, c.onSurface, 14f, true).apply { setPadding(0, dp(1), 0, 0) })
+                    tile.addView(text(label, c.onSurfaceVariant, Typo.micro))
+                    tile.addView(text(value, c.onSurface, Typo.bodySmall, true).apply { setPadding(0, dp(1), 0, 0) })
                     // 「已屏蔽 / 已延时」点一下直达回收站对应分栏（规则统一收在回收站里）
                     val jump = when (label) { "已屏蔽" -> 1; "已延时" -> 2; else -> -1 }
                     if (jump >= 0) {
@@ -244,7 +244,7 @@ class SettingsActivity : Activity() {
 
         // 自检详情（默认折叠）
         box.addView(text(if (selfCheckOpen) "收起自检详情 ▴" else "查看自检详情 ▾",
-            c.primary, 13.5f, true).apply {
+            c.primary, Typo.caption, true).apply {
             setPadding(0, dp(12), 0, 0)
             isClickable = true
             setOnClickListener { selfCheckOpen = !selfCheckOpen; refresh() }
@@ -267,12 +267,12 @@ class SettingsActivity : Activity() {
                 }
                 head.addView(text(when (it.level) {
                     SelfCheck.OK -> "✓"; else -> "!"
-                }, color, 14f, true))
-                head.addView(text("${it.name} · ${it.detail}", c.onSurface, 13f)
+                }, color, Typo.bodySmall, true))
+                head.addView(text("${it.name} · ${it.detail}", c.onSurface, Typo.caption)
                     .apply { setPadding(dp(8), 0, 0, 0) }, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 col.addView(head)
                 if (it.hint.isNotEmpty()) {
-                    val hint = text(it.hint, if (it.level == SelfCheck.OK) c.onSurfaceVariant else color, 12f)
+                    val hint = text(it.hint, if (it.level == SelfCheck.OK) c.onSurfaceVariant else color, Typo.label)
                         .apply { setPadding(dp(20), dp(3), 0, 0) }
                     if (it.name == "通知使用权" && it.level != SelfCheck.OK) {
                         hint.setOnClickListener {
@@ -291,7 +291,7 @@ class SettingsActivity : Activity() {
             (r.hidden > 0 || r.snooze > 0)) {
             content.addView(text(
                 "规则仍保留在本机，但当前读不到系统渠道和总开关（权限方式失效）。",
-                c.onSurfaceVariant, 12f).apply { setPadding(dp(6), dp(8), dp(6), 0) })
+                c.onSurfaceVariant, Typo.label).apply { setPadding(dp(6), dp(8), dp(6), 0) })
         }
     }
 
@@ -310,14 +310,14 @@ class SettingsActivity : Activity() {
             }
         }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(text(title, c.onSurfaceVariant, 14f, true))
+        col.addView(text(title, c.onSurfaceVariant, Typo.bodySmall, true))
         if (sub.isNotEmpty()) {
-            col.addView(text(sub, c.onSurfaceVariant, 11.5f).apply {
+            col.addView(text(sub, c.onSurfaceVariant, Typo.micro).apply {
                 setPadding(0, dp(2), dp(16), 0)
             })
         }
         head.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        head.addView(text(if (folded) "▸" else "▾", c.onSurfaceVariant, 14f))
+        head.addView(text(if (folded) "▸" else "▾", c.onSurfaceVariant, Typo.bodySmall))
         content.addView(head)
         if (!folded) body()
     }
@@ -359,7 +359,7 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(10))
         }
-        top.addView(text("权限方式", c.onSurfaceVariant, 12.5f, true).apply { setPadding(dp(4), 0, 0, dp(8)) })
+        top.addView(text("权限方式", c.onSurfaceVariant, Typo.label, true).apply { setPadding(dp(4), 0, 0, dp(8)) })
         val seg = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
@@ -376,7 +376,7 @@ class SettingsActivity : Activity() {
                     if (sel) rounded(this@SettingsActivity, tint(c.primary, 0.14f), 11) else null, null)
                 setOnClickListener { select(m) }
             }
-            cell.addView(text(m.short, if (sel) c.primary else c.onSurfaceVariant, 13.5f, sel)
+            cell.addView(text(m.short, if (sel) c.primary else c.onSurfaceVariant, Typo.caption, sel)
                 .apply { gravity = Gravity.CENTER_HORIZONTAL })
             seg.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = dp(2); marginEnd = dp(2)
@@ -393,7 +393,7 @@ class SettingsActivity : Activity() {
             Mode.SHIZUKU -> if (ok) "Shizuku 已授权，可读取通知总开关和渠道。" else st.ifEmpty { "正在检查…" }
             null -> "还没选过权限方式"
         }
-        val tvSt = text(line, if (ok) c.onSurfaceVariant else c.error, 12.5f)
+        val tvSt = text(line, if (ok) c.onSurfaceVariant else c.error, Typo.label)
             .apply { setPadding(dp(4), dp(8), dp(4), 0) }
         if (cur == Mode.SHIZUKU && Sh.shizukuAlive() && !Sh.shizukuGranted()) {
             tvSt.setOnClickListener { Sh.requestShizukuPermission() }
@@ -402,7 +402,7 @@ class SettingsActivity : Activity() {
         top.addView(tvSt)
 
         top.addView(text(if (permHelpOpen) "收起权限说明 ▴" else "查看权限说明 ▾",
-            c.primary, 13f, true).apply {
+            c.primary, Typo.caption, true).apply {
             setPadding(dp(4), dp(8), dp(4), 0)
             isClickable = true
             setOnClickListener { permHelpOpen = !permHelpOpen; refresh() }
@@ -418,7 +418,7 @@ class SettingsActivity : Activity() {
                     "本应用声明 15；若系统实际是 3，静默通知与常驻（前台服务）通知可能收不到。\n" +
                     "系统策略文件是 /data/system/notification_policy.xml。\n" +
                     "可用 Root 改其中的 types 后重启，但不同 ROM 可能有校验或被系统重新生成，修改后请回来重新自检。",
-                c.onSurfaceVariant, 12f).apply {
+                c.onSurfaceVariant, Typo.label).apply {
                 setLineSpacing(0f, 1.15f)
                 setPadding(dp(4), dp(6), dp(4), 0)
             })
@@ -457,9 +457,9 @@ class SettingsActivity : Activity() {
         })
         box.addView(text(
             "接管 = 收到 → 记历史 → 从通知栏收起 → 一条聚合常驻通知；白名单（已放行）除外。",
-            c.onSurfaceVariant, 12f).apply { setPadding(dp(18), 0, dp(18), dp(4)) })
+            c.onSurfaceVariant, Typo.label).apply { setPadding(dp(18), 0, dp(18), dp(4)) })
         box.addView(text(if (captureHelpOpen) "收起接管说明 ▴" else "接管怎么工作 ▾",
-            c.primary, 13f, true).apply {
+            c.primary, Typo.caption, true).apply {
             setPadding(dp(18), dp(6), dp(18), dp(8))
             isClickable = true
             setOnClickListener { captureHelpOpen = !captureHelpOpen; refresh() }
@@ -472,7 +472,7 @@ class SettingsActivity : Activity() {
                     "· 一直不释放也没事：24 小时后系统会自动让它回来\n" +
                     "· 本应用自己的通知不接管\n" +
                     "· 声音 / 振动 / 横幅已经发生了，收起只能去掉通知栏里的残留",
-                c.onSurfaceVariant, 12f).apply {
+                c.onSurfaceVariant, Typo.label).apply {
                 setLineSpacing(0f, 1.15f)
                 setPadding(dp(18), 0, dp(18), dp(10))
             })
@@ -514,8 +514,8 @@ class SettingsActivity : Activity() {
             setOnClickListener { startActivity(Intent(this@SettingsActivity, ThemeActivity::class.java)) }
         }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(text("主题设置", c.onSurface, 15f, true))
-        col.addView(text(Theme.summary(this), c.onSurfaceVariant, 12f).apply { setPadding(0, dp(3), 0, 0) })
+        col.addView(text("主题设置", c.onSurface, Typo.body, true))
+        col.addView(text(Theme.summary(this), c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(3), 0, 0) })
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(text("›", c.onSurfaceVariant, 18f).apply { setPadding(dp(8), 0, 0, 0) })
         val box = card(c, c.surfaceContainerLow, 20, 0)
@@ -556,8 +556,8 @@ class SettingsActivity : Activity() {
             setOnClickListener { onClick() }
         }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(text(title, c.onSurface, 15f, true))
-        if (sub.isNotEmpty()) col.addView(text(sub, c.onSurfaceVariant, 12f).apply { setPadding(0, dp(3), 0, 0) })
+        col.addView(text(title, c.onSurface, Typo.body, true))
+        if (sub.isNotEmpty()) col.addView(text(sub, c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(3), 0, 0) })
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(m3Switch(checked, c))
         return row
@@ -596,21 +596,21 @@ class SettingsActivity : Activity() {
         box.addView(text(
             "本应用不修改渠道开关、重要度、锁屏和铃声设置。\n" +
                 "只做三件事：撤销当前通知、按渠道延时、保存本机隐藏规则。",
-            c.onSurface, 13.5f))
+            c.onSurface, Typo.caption))
         box.addView(text(
             "1. 撤销当前通知：系统可能拒绝，例如常驻或前台服务通知。\n" +
                 "2. 延时通知：同类新通知也会自动延时，到期自动恢复。\n" +
                 "3. 隐藏规则：之后同渠道的通知到达时自动撤销。\n" +
                 "4. 屏蔽 / 延时规则存在本机（SharedPreferences），重启后仍在；在「回收站 → 已屏蔽 / 已延时」里查看、恢复和导出备份。\n" +
                 "5. 修改渠道设置请到系统「应用通知设置」。",
-            c.onSurfaceVariant, 12.5f).apply {
+            c.onSurfaceVariant, Typo.label).apply {
             setLineSpacing(0f, 1.2f)
             setPadding(0, dp(8), 0, 0)
         })
         box.addView(text(
             "已经撤销的历史通知通常无法恢复；隐藏规则可以恢复，但不会重新显示旧通知。\n" +
                 "Root 失效后规则仍可能保留，但读不到系统渠道和总开关。",
-            Tags.AMBER, 12f).apply { setPadding(0, dp(10), 0, 0) })
+            Tags.AMBER, Typo.label).apply { setPadding(0, dp(10), 0, 0) })
         content.addView(box, lp().apply { topMargin = dp(8) })
     }
 
@@ -632,9 +632,9 @@ class SettingsActivity : Activity() {
             setOnClickListener { onClick() }
         }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(text(label, c.onSurface, 15f, true))
+        col.addView(text(label, c.onSurface, Typo.body, true))
         if (sub.isNotEmpty()) {
-            col.addView(text(sub, c.onSurfaceVariant, 12f).apply { setPadding(0, dp(3), 0, 0) })
+            col.addView(text(sub, c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(3), 0, 0) })
         }
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(text("›", c.onSurfaceVariant, 18f).apply { setPadding(dp(8), 0, 0, 0) })
@@ -693,13 +693,13 @@ class SettingsActivity : Activity() {
             setPadding(dp(24), dp(24), dp(24), dp(12))
             background = glassBg(c, 28)
         }
-        box.addView(text("日志已导出", c.onSurface, 20f, true))
+        box.addView(text("日志已导出", c.onSurface, Typo.title, true))
         val kb = (bytes + 1023) / 1024
         box.addView(text(
             "文件：${f.absolutePath}\n大小：$kb KB（$bytes 字节）\n\n" +
                 "包含：设备与系统版本、应用版本、权限方式、状态自检、隐藏 / 延时规则摘要、设置、" +
                 "listener.log、diag.log、logcat 片段。\n不含通知标题和正文。",
-            c.onSurfaceVariant, 13f).apply { setLineSpacing(0f, 1.2f); setPadding(0, dp(12), 0, 0) })
+            c.onSurfaceVariant, Typo.caption).apply { setLineSpacing(0f, 1.2f); setPadding(0, dp(12), 0, 0) })
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
         row.addView(button("复制路径", Btn.TEXT, c) {
             try {

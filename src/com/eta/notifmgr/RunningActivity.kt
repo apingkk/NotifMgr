@@ -106,9 +106,9 @@ class RunningActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        tvMem = text("读取中…", c.onSurface, 16f, true)
+        tvMem = text("读取中…", c.onSurface, Typo.bodyLarge, true)
         mr.addView(tvMem, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        tvMemChevron = text("▾", c.onSurfaceVariant, 16f).apply { setPadding(dp(8), 0, dp(2), 0) }
+        tvMemChevron = text("▾", c.onSurfaceVariant, Typo.bodyLarge).apply { setPadding(dp(8), 0, dp(2), 0) }
         mr.addView(tvMemChevron, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         memCard.addView(mr)
         bar = LinearLayout(this).apply {
@@ -117,7 +117,7 @@ class RunningActivity : Activity() {
             clipToOutline = true
         }
         memCard.addView(bar, lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)).apply { topMargin = dp(10) })
-        tvSub = text("", c.onSurfaceVariant, 13f).apply { setPadding(0, dp(8), 0, 0) }
+        tvSub = text("", c.onSurfaceVariant, Typo.caption).apply { setPadding(0, dp(8), 0, 0) }
         memCard.addView(tvSub)
         statChips = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -139,7 +139,7 @@ class RunningActivity : Activity() {
             isClickable = true
             setOnClickListener { tipsOpen = !tipsOpen; renderTips() }
         }
-        tvTips = text("", c.primary, 12.5f, true)
+        tvTips = text("", c.primary, Typo.label, true)
         tipsRow.addView(tvTips)
         content.addView(tipsRow)
         tvTipsBody = text(
@@ -148,7 +148,7 @@ class RunningActivity : Activity() {
                 "缓存属于可回收内存，不是被真正占满。\n" +
                 "RSS 来自 ps，含共享页，通常偏大；PSS 来自 /proc/*/smaps_rollup，按比例分摊共享页，和系统设置里显示的一致。\n" +
                 "刷新：进入本页时自动读取一次，之后下拉刷新或点右上 ⟳。",
-            c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(4), dp(4), 0) }
+            c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(4), dp(4), 0) }
         content.addView(tvTipsBody)
         renderTips()
 
@@ -166,7 +166,7 @@ class RunningActivity : Activity() {
         }
         fun seg(t: String, pss: Boolean): TextView = TextView(this).apply {
             text = t
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, Typo.label)
             setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
             setPadding(dp(9), dp(5), dp(9), dp(5))
             isClickable = true
@@ -203,7 +203,7 @@ class RunningActivity : Activity() {
         buildChips()
         styleToggle()
 
-        tvHint = text("", c.error, 13f).apply {
+        tvHint = text("", c.error, Typo.caption).apply {
             setPadding(dp(4), dp(12), dp(4), 0)
             visibility = View.GONE
         }
@@ -317,13 +317,13 @@ class RunningActivity : Activity() {
         val d = memDetail
         if (d == null) {
             if (memDetailLoading) {
-                memDetailBox.addView(text("读取中…（dumpsys meminfo 要几秒）", c.onSurfaceVariant, 12f)
+                memDetailBox.addView(text("读取中…（dumpsys meminfo 要几秒）", c.onSurfaceVariant, Typo.label)
                     .apply { setPadding(0, dp(10), 0, 0) })
             }
             return
         }
         if (!d.ok) {
-            memDetailBox.addView(text(d.err.ifEmpty { "读取失败" }, c.error, 12f)
+            memDetailBox.addView(text(d.err.ifEmpty { "读取失败" }, c.error, Typo.label)
                 .apply { setPadding(0, dp(10), 0, 0) })
             return
         }
@@ -375,11 +375,11 @@ class RunningActivity : Activity() {
         memDetailBox.addView(text(
             (if (memDetailLoading) "数据：dumpsys meminfo · 刷新中…\n" else "数据：dumpsys meminfo\n") +
                 "点卡片收起；进页面时会后台预读一次（约 5 秒，只读一次）",
-            c.onSurfaceVariant, 11.5f).apply { setPadding(0, dp(10), 0, 0) })
+            c.onSurfaceVariant, Typo.micro).apply { setPadding(0, dp(10), 0, 0) })
     }
 
     private fun detailTitle(t: String) {
-        memDetailBox.addView(text(t, c.onSurface, 14f, true).apply { setPadding(0, dp(14), 0, 0) })
+        memDetailBox.addView(text(t, c.onSurface, Typo.bodySmall, true).apply { setPadding(0, dp(14), 0, 0) })
     }
 
     /** 两段/多段比例条（按数值切分整条宽度） */
@@ -433,8 +433,8 @@ class RunningActivity : Activity() {
             background = rounded(this@RunningActivity, color, 4, tint(c.onSurface, 0.18f), 1)
             layoutParams = LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(8) }
         })
-        row.addView(text(label, c.onSurfaceVariant, 13f), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(text(value, c.onSurface, 13f, true))
+        row.addView(text(label, c.onSurfaceVariant, Typo.caption), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(text(value, c.onSurface, Typo.caption, true))
         return row
     }
 
@@ -444,8 +444,8 @@ class RunningActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(8), 0, 0)
         }
-        row.addView(text(label, c.onSurfaceVariant, 13f), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(text(value, c.onSurface, 13f, true))
+        row.addView(text(label, c.onSurfaceVariant, Typo.caption), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(text(value, c.onSurface, Typo.caption, true))
         return row
     }
 
@@ -580,7 +580,7 @@ class RunningActivity : Activity() {
             val s = if (n > 0) "$raw ($n)" else raw
             val tv = TextView(this).apply {
                 text = s
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, Typo.label)
                 setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
                 setTextColor(if (sel) c.onSecondaryContainer else c.onSurfaceVariant)
                 setPadding(dp(9), dp(6), dp(9), dp(6))
@@ -616,12 +616,12 @@ class RunningActivity : Activity() {
             }
         }
         if (out.isEmpty()) {
-            listBox.addView(text("没有匹配的应用", c.onSurfaceVariant, 14f))
+            listBox.addView(text("没有匹配的应用", c.onSurfaceVariant, Typo.bodySmall))
             return
         }
         curList = out
         // 末尾的“加载更多”占位，卡片插在它前面
-        footer = text("", c.onSurfaceVariant, 12f).apply {
+        footer = text("", c.onSurfaceVariant, Typo.label).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, dp(10))
             visibility = View.GONE
@@ -677,12 +677,12 @@ class RunningActivity : Activity() {
         row.addView(appIcon(packageManager, a.pkg, 44))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(text(displayName(a), c.onSurface, 17f, true))
-        col.addView(text(if (a.system) "${a.pkg} · 系统" else a.pkg, c.onSurfaceVariant, 12f)
+        col.addView(text(if (a.system) "${a.pkg} · 系统" else a.pkg, c.onSurfaceVariant, Typo.label)
             .apply { setPadding(0, dp(2), 0, 0) })
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
         row.addView(tag(Running.KIND_NAMES[a.kind], kindColor(a.kind), c.isDark))
         cd.addView(row)
-        val sub = text(subText(a), c.onSurfaceVariant, 13f).apply { setPadding(0, dp(6), 0, 0) }
+        val sub = text(subText(a), c.onSurfaceVariant, Typo.caption).apply { setPadding(0, dp(6), 0, 0) }
         cd.addView(sub)
         cardSubs[a.pkg] = sub
         return cd
@@ -704,22 +704,22 @@ class RunningActivity : Activity() {
         hr.addView(appIcon(packageManager, a.pkg, 40))
         val hc = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         hc.addView(text(displayName(a), c.onSurface, 19f, true))
-        hc.addView(text(a.pkg, c.onSurfaceVariant, 12f).apply { setPadding(0, dp(2), 0, 0) })
+        hc.addView(text(a.pkg, c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(2), 0, 0) })
         hr.addView(hc, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
         hr.addView(tag(Running.KIND_NAMES[a.kind], kindColor(a.kind), c.isDark))
         root.addView(hr)
 
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        body.addView(text("进程（${a.procs.size}）", c.onSurfaceVariant, 13f, true)
+        body.addView(text("进程（${a.procs.size}）", c.onSurfaceVariant, Typo.caption, true)
             .apply { setPadding(0, dp(14), 0, 0) })
         a.procs.forEach { p -> body.addView(procRow(a, p, d)) }
         if (a.procs.isNotEmpty()) {
-            body.addView(text("点进程可结束它（kill -9）", c.onSurfaceVariant, 11f).apply { setPadding(0, dp(2), 0, dp(4)) })
+            body.addView(text("点进程可结束它（kill -9）", c.onSurfaceVariant, Typo.micro).apply { setPadding(0, dp(2), 0, dp(4)) })
         }
 
         if (a.svcs.isNotEmpty()) {
-            body.addView(text("服务（${a.svcs.size}）", c.onSurfaceVariant, 13f, true)
+            body.addView(text("服务（${a.svcs.size}）", c.onSurfaceVariant, Typo.caption, true)
                 .apply { setPadding(0, dp(12), 0, 0) })
             a.svcs.forEach { s -> body.addView(svcRow(s)) }
         }
@@ -761,11 +761,11 @@ class RunningActivity : Activity() {
         }
         r.addView(tag(Running.KIND_NAMES[k], kindColor(k), c.isDark))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(text("pid ${p.pid}", c.onSurface, 14f, true))
-        col.addView(text(p.name, c.onSurfaceVariant, 12f).apply { setPadding(0, dp(1), 0, 0) })
+        col.addView(text("pid ${p.pid}", c.onSurface, Typo.bodySmall, true))
+        col.addView(text(p.name, c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(1), 0, 0) })
         r.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(10) })
         val pv = memOf(p)
-        r.addView(text(if (pv > 0) "${memLabel()} ${mb(pv)}" else "${memLabel()} —", c.onSurfaceVariant, 12f))
+        r.addView(text(if (pv > 0) "${memLabel()} ${mb(pv)}" else "${memLabel()} —", c.onSurfaceVariant, Typo.label))
         return r
     }
 
@@ -777,8 +777,8 @@ class RunningActivity : Activity() {
         }
         r.addView(tag(if (s.fg) "前台服务" else "服务", if (s.fg) Tags.PURPLE else Tags.GRAY, c.isDark))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(text(s.cls, c.onSurface, 14f, true))
-        col.addView(text(s.comp, c.onSurfaceVariant, 11f).apply { setPadding(0, dp(1), 0, 0) })
+        col.addView(text(s.cls, c.onSurface, Typo.bodySmall, true))
+        col.addView(text(s.comp, c.onSurfaceVariant, Typo.micro).apply { setPadding(0, dp(1), 0, 0) })
         r.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(10) })
         return r
     }

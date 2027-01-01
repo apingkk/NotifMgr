@@ -96,13 +96,13 @@ class NotiSheetActivity : Activity() {
             setPadding(dp(12), 0, dp(12), dp(6))
         }
         head.addView(text("最近通知", c.onSurface, 17f, true))
-        head.addView(text("  ·  $total 条", c.onSurfaceVariant, 12.5f),
+        head.addView(text("  ·  $total 条", c.onSurfaceVariant, Typo.label),
             lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // 右上角：清除全部通知
         val clearBtn = roundIconBtn(c, R.drawable.ic_menu_clear, "清除全部通知") { askClearAll() }
         attachIconTip(clearBtn, "清除全部通知", c)
         head.addView(clearBtn, LinearLayout.LayoutParams(dp(40), dp(40)))
-        head.addView(text("查看全部 ›", c.primary, 13f, true).apply {
+        head.addView(text("查看全部 ›", c.primary, Typo.caption, true).apply {
             setPadding(dp(10), dp(6), dp(8), dp(6))
             isClickable = true
             setOnClickListener {
@@ -127,7 +127,7 @@ class NotiSheetActivity : Activity() {
         val now = System.currentTimeMillis()
         val show = list.take(MAX)
         if (show.isEmpty()) {
-            cards.addView(text("还没有收到通知。\n收到过的通知会出现在这里。", c.onSurfaceVariant, 13.5f)
+            cards.addView(text("还没有收到通知。\n收到过的通知会出现在这里。", c.onSurfaceVariant, Typo.caption)
                 .apply { setPadding(dp(12), dp(10), dp(12), dp(14)) })
         } else {
             show.forEach { g ->
@@ -210,7 +210,7 @@ class NotiSheetActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = FrameLayout.LayoutParams(swipeW, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)
         }
-        val del = text("删除", c.error, 12.5f, true).apply {
+        val del = text("删除", c.error, Typo.label, true).apply {
             gravity = Gravity.CENTER
             setPadding(dp(4), 0, dp(4), 0)
             background = RippleDrawable(ColorStateList.valueOf(tint(c.error, 0.14f)),
@@ -320,20 +320,20 @@ class NotiSheetActivity : Activity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
         val line1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        line1.addView(text(app, c.onSurfaceVariant, 12.5f), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        line1.addView(text(relTime(g.lastTs, now), c.onSurfaceVariant, 12f))
+        line1.addView(text(app, c.onSurfaceVariant, Typo.label), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        line1.addView(text(relTime(g.lastTs, now), c.onSurfaceVariant, Typo.label))
         col.addView(line1)
-        col.addView(text(g.title.ifEmpty { "（无标题）" }, c.onSurface, 15.5f, true)
+        col.addView(text(g.title.ifEmpty { "（无标题）" }, c.onSurface, Typo.body, true)
             .apply { setPadding(0, dp(2), 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         if (g.latestText.isNotEmpty()) {
-            col.addView(text(g.latestText, c.onSurfaceVariant, 13.5f).apply {
+            col.addView(text(g.latestText, c.onSurfaceVariant, Typo.caption).apply {
                 setPadding(0, dp(3), 0, 0); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
             })
         }
         head.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
 
         if (g.count > 1) {
-            head.addView(text("${g.count}", c.primary, 12f, true).apply {
+            head.addView(text("${g.count}", c.primary, Typo.label, true).apply {
                 setPadding(dp(7), dp(2), dp(7), dp(2))
                 background = rounded(this@NotiSheetActivity, tint(c.primary, 0.14f), 9)
             }, LinearLayout.LayoutParams(

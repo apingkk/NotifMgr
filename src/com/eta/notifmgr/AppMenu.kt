@@ -303,8 +303,8 @@ fun Activity.showHelp(c: M3) {
         setPadding(dp(24), dp(22), dp(24), dp(12))
         background = glassBg(c, 28)
     }
-    box.addView(text("使用说明", c.onSurface, 20f, true))
-    val body = text(helpText, c.onSurfaceVariant, 13f).apply { setLineSpacing(0f, 1.25f) }
+    box.addView(text("使用说明", c.onSurface, Typo.title, true))
+    val body = text(helpText, c.onSurfaceVariant, Typo.caption).apply { setLineSpacing(0f, 1.25f) }
     box.addView(ScrollView(this).apply { addView(body) },
         lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(12) })
     val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
