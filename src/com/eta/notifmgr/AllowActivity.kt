@@ -231,7 +231,8 @@ class AllowActivity : Activity() {
         if (rows.isEmpty()) {
             listBox.addView(text(if (loaded) "没有匹配的应用。\n换个关键词，或切到「全部」。" else "正在读取应用列表…",
                 c.onSurfaceVariant, 14f).apply { setPadding(0, dp(8), 0, 0) })
-            tvSub.text = "共 ${apps.size} 个应用 · 已放行 ${pkgAllow.size} 个"
+            tvSub.text = if (!loaded) "正在读取应用列表…"
+                         else "共 ${apps.size} 个应用 · 已放行 ${pkgAllow.size} 个"
             return
         }
         tvSub.text = "共 ${apps.size} 个应用 · 已放行 ${pkgAllow.size} 个 · 不接管勾选的应用"
@@ -265,8 +266,16 @@ class AllowActivity : Activity() {
                 rounded(this@AllowActivity, c.surfaceContainerLow, 16), null)
             isClickable = true
             setOnClickListener {
-                if (on) Capture.removeAllow(this@AllowActivity, a.pkg) else Capture.addAllow(this@AllowActivity, a.pkg)
-                toast(if (on) "已取消放行：${a.label}" else "已放行：${a.label}（不接管）")
+                if (on) {
+                    Capture.removeAllow(this@AllowActivity, a.pkg)
+                    toast("已取消放行：${a.label}")
+                } else {
+                    Capture.addAllow(this@AllowActivity, a.pkg)
+                    // 白名单只对「之后到达」的通知生效；之前已被收纳（snooze）的立即释放回来
+                    val n = releaseHeld(a.pkg)
+                    toast(if (n > 0) "已放行：${a.label}，并释放了 $n 条已收纳的通知"
+                          else "已放行：${a.label}（不接管）")
+                }
                 forceRefresh()
             }
             contentDescription = "${a.label} ${a.pkg} ${if (on) "已放行" else "接管中"}"
@@ -290,6 +299,17 @@ class AllowActivity : Activity() {
         }
         row.addView(box)
         return row
+    }
+
+    /** 把该包「已被托管、还 snooze 在系统里」的通知立刻释放回通知栏，返回释放条数 */
+    private fun releaseHeld(pkg: String): Int {
+        val pend = History.pendingRelease(this).filter { it.pkg == pkg }
+        if (pend.isEmpty()) return 0
+        var n = 0
+        pend.forEach { g ->
+            if (ListenerService.releaseHeld(g.fkey)) { History.markReleased(this, g.key()); n++ }
+        }
+        return n
     }
 
     private fun toast(s: String) {

@@ -137,11 +137,16 @@ object Capture {
     fun markReleased(key: String) {
         heldKeys.remove(key)
         releasedKeys.add(key)
-        justReleased[key] = System.currentTimeMillis()
+        val now = System.currentTimeMillis()
+        justReleased[key] = now
+        // 顺手清掉 10 秒前的老记录，避免长期运行后 map 只增不减
+        if (justReleased.size > 64) {
+            justReleased.entries.removeAll { now - it.value > 10_000L }
+        }
     }
 
     /** key → 释放（snooze(1) 让它回来）的时间戳；只用于 10 秒窗口内识别回调 */
-    private val justReleased = java.util.Collections.synchronizedMap(HashMap<String, Long>())
+    private val justReleased = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /** 这条 key 是不是刚刚被我们释放回来的（10 秒内） */
     fun wasJustReleased(key: String?): Boolean {
