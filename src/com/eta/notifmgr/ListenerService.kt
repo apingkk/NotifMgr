@@ -317,17 +317,24 @@ class ListenerService : NotificationListenerService() {
         if (item != null && !capture && Capture.isHeld(sbn.key)) Capture.clearHeld(sbn.key)
         if (capture) {
             try {
-                snoozeNotification(sbn.key, Capture.CAPTURE_SNOOZE_MS)
-                Capture.hold(sbn.key)
-                // 又被收纳一次 → 回到「未放回」，下次进 App 再放回
-                try {
-                    History.resetReleased(this, "${sbn.packageName}|${History.slotKey(sbn.key)}|${item.title}")
-                } catch (_: Throwable) { }
+                if (item.ongoing) {
+                    // 常驻 / 前台服务通知：cancel 会被系统拒绝，只能 snooze 收纳（24h 后自动回来，可放回）
+                    snoozeNotification(sbn.key, Capture.CAPTURE_SNOOZE_MS)
+                    Capture.hold(sbn.key)
+                    try {
+                        History.resetReleased(this, "${sbn.packageName}|${History.slotKey(sbn.key)}|${item.title}")
+                    } catch (_: Throwable) { }
+                    dbg("CAPTURE ${sbn.packageName} ${briefKey(sbn.key)} snoozed")
+                } else {
+                    // 普通通知：直接撤销。**不能 snooze**——snooze 会把槽位压住 24h，同槽新消息监听器收不到
+                    cancelNotification(sbn.key)
+                    Capture.untrack(sbn.key)
+                    dbg("CAPTURE ${sbn.packageName} ${briefKey(sbn.key)} cancelled")
+                }
                 Capture.noteCancel(sbn.packageName)
                 removeByKey(sbn.key)
-                dbg("CAPTURE ${sbn.packageName} ${briefKey(sbn.key)} snoozed")
                 Capture.noteCaptured(this)
-            } catch (t: Throwable) { Log.w(TAG, "capture snooze failed", t) }
+            } catch (t: Throwable) { Log.w(TAG, "capture failed", t) }
         }
     }
 
@@ -361,8 +368,15 @@ class ListenerService : NotificationListenerService() {
                 while (idx < end) {
                     val sbn = targets[idx++]
                     try {
-                        s.snoozeNotification(sbn.key, Capture.CAPTURE_SNOOZE_MS)
-                        Capture.hold(sbn.key)
+                        val ongoing = (sbn.notification?.flags ?: 0) and Notification.FLAG_ONGOING_EVENT != 0
+                        if (ongoing) {
+                            s.snoozeNotification(sbn.key, Capture.CAPTURE_SNOOZE_MS)
+                            Capture.hold(sbn.key)
+                        } else {
+                            // 普通通知直接撤销，不压槽位（见 Capture 文件头注释）
+                            s.cancelNotification(sbn.key)
+                            Capture.untrack(sbn.key)
+                        }
                         removeByKey(sbn.key)
                         total++
                     } catch (_: Throwable) { }
@@ -391,6 +405,8 @@ class ListenerService : NotificationListenerService() {
             val n = syncActive()
             dbg("SYNC active n=$n")
             if (Capture.enabled(this)) {
+                // 旧版 snooze 收纳压住槽位的普通通知先放回（一次性），再接管
+                try { Capture.migrateSnoozeCaptures(this) } catch (_: Throwable) { }
                 Capture.update(this)
                 // 接管开着：连上就把通知栏里还挂着的也收一遍（白名单除外），常驻同样收
                 try { sweepCapture() } catch (_: Throwable) { }

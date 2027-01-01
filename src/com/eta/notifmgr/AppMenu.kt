@@ -112,9 +112,9 @@ private fun Activity.tst(s: String) {
     Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 }
 
-/** 把还收纳着的普通通知释放回通知栏：snooze(key, 1) → 原通知立刻回来；一次最多 30 条 */
+/** 把还收纳着的常驻通知释放回通知栏：snooze(key, 1) → 原通知立刻回来；一次最多 30 条 */
 fun Activity.releaseHeldAll(refresh: () -> Unit = {}) {
-    val pend = History.pendingRelease(this)
+    val pend = History.pendingRelease(this, includeOngoing = true)
     if (pend.isEmpty()) { tst("没有要释放的通知"); return }
     var ok = 0
     pend.take(30).forEach { g ->

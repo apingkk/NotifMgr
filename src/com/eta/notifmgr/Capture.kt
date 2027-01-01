@@ -20,13 +20,14 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * 「接管通知」：把通知从通知栏收进本应用（历史通知），用一条常驻聚合通知代替。
  *
- * 原理：不是拦截（系统没有拦截 API），而是「收到 → 记历史 → snoozeNotification(24h) → 更新聚合通知」。
- * 用 snooze 而不是 cancel：通知还在系统里（只是被延后隐藏），进 App 时
- * snoozeNotification(key, 1) 能让**原通知原样回到通知栏**（原 App 的图标/内容/点击都在）。
- * 如果一直不放回，24h 后系统也会自动让它回来，不会丢。
+ * 原理：不是拦截（系统没有拦截 API），而是「收到 → 记历史 → 从通知栏拿掉 → 更新聚合通知」。
  *
- * 常驻 / 前台服务通知（FLAG_ONGOING_EVENT）同样接管：cancel 会被系统拒绝，但 snooze 可以，
- * 所以统一走 snooze；想留在状态栏的应用加进白名单即可。
+ * 拿掉的方式分两种（v1.11.0 起）：
+ * - 普通通知：cancelNotification 直接撤销。**不能用 snooze**：snooze 会让系统把这个槽位（key）
+ *   压住 24h，期间同一槽位的新通知被系统继续延后、监听器根本收不到（实测：清除全部后，
+ *   分身微信和各种推送全部静默）。代价是撤销的普通通知不能原样放回（历史记录仍在）。
+ * - 常驻 / 前台服务通知（FLAG_ONGOING_EVENT）：cancel 会被系统拒绝，只能 snoozeNotification(24h) 收纳，
+ *   可以原样放回；想一直显示就把它加进白名单（放行）。
  * 不做接管的：本应用自己的通知、白名单包（整包或某渠道）、短时间反复重发的包（防死循环，见 noteCancel）。
  */
 object Capture {
@@ -196,6 +197,12 @@ object Capture {
     /** 这条 key 是不是用户手动释放回通知栏的（不再自动收纳；重新被收纳后 hold() 会清掉） */
     fun isReleased(key: String): Boolean = releasedKeys.contains(key)
 
+    /** 普通通知撤销接管后清掉两条状态：之后同 key 的新通知照常可以再被接管 */
+    fun untrack(key: String) {
+        heldKeys.remove(key)
+        releasedKeys.remove(key)
+    }
+
     /** 这条 key 是不是刚刚被我们释放回来的（10 秒内） */
     fun wasJustReleased(key: String?): Boolean {
         if (key == null) return false
@@ -222,6 +229,30 @@ object Capture {
         if (isPaused(pkg)) return false                  // 死循环保护
         if (key != null && releasedKeys.contains(key)) return false   // 刚放回的不再收
         return true
+    }
+
+    /**
+     * 一次性迁移（v1.11.0）：旧版把普通通知也 snooze 收纳，槽位被系统压住 24h，同槽新消息收不到。
+     * 把还压着的普通通知（History 里 relTs=0、非 ongoing、有完整 key）全部放回通知栏，解除槽位压制；
+     * 延时规则（Snoozed）里的 key 不动。
+     */
+    fun migrateSnoozeCaptures(c: Context): Int {
+        val sp = sp(c)
+        if (sp.getBoolean("migrate_unsnooze_v4", false)) return 0
+        // 包括已经进回收站的记录：清除全部时它们被移进回收站，但系统里那条 snooze 还在，槽位照样被压着
+        val pend = History.heldSnoozedAnywhere(c)
+            .filter { !it.ongoing }
+            .filter { Snoozed.get(c, it.pkg, it.channel ?: "") == null }
+        var n = 0
+        pend.forEach { g ->
+            if (ListenerService.releaseHeld(g.fkey)) {
+                History.markReleased(c, g.key())
+                n++
+            }
+        }
+        sp.edit().putBoolean("migrate_unsnooze_v4", true).apply()
+        if (n > 0) try { Diag.d(c, "migrate unsnooze $n held normal notifications") } catch (_: Throwable) { }
+        return n
     }
 
     // ---------------- 聚合通知 ----------------
@@ -298,7 +329,8 @@ object Capture {
     fun buildNotification(c: Context): Notification {
         ensureChannel(c)
         val list = History.all(c)
-        val total = capturedCount(c)
+        // 计数被「清除全部」归零后，列表里还有记录时按列表条数显示，免得标题写「暂无新通知」却列着 App
+        val total = capturedCount(c).let { if (it > 0) it else list.sumOf { g -> g.count } }
         val title = if (total > 0) "已收 $total 条通知" else "接管中 · 暂无新通知"
         val labels = list.take(5).map { AppMeta.label(c.packageManager, it.pkg) }
 

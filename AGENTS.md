@@ -142,6 +142,23 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   （`Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`，manifest 已加 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 权限）。
 - 想减少被杀只能靠系统侧：Honor「设置 → 应用 → 应用启动管理」关掉自动管理、开允许自启动/关联启动/后台活动；最近任务锁定；电池设为不限制。app 没有前台服务，不保活。
 
+### 接管：普通通知必须 cancel，不能 snooze（v1.11.x 实测踩坑）
+
+- 现象：v1.10 的「清除全部」之后，消息页只剩 Eta 的东西，微信分身发消息、抖音/红果推送全都收不到；
+  `listener.log` 里根本没有这些包的 HANDLE。
+- 原因：接管原来统一用 `snoozeNotification(key, 24h)` 收纳。**同一个 key（通知槽位）被 snooze 后，
+  系统会把该槽位后续的新通知继续延后**，不会通知监听器 —— 实测分身微信槽位 `128|com.tencent.mm|1823724676`
+  被 snooze 到第二天，这期间分身微信新消息全静默。清除全部把几十个槽位一次性 snooze 24h，于是所有应用「收不到」。
+- 修复（v1.11.0+）：`ListenerService.handle()` / `sweepCapture()` 里——
+  普通通知 `cancelNotification(key)`（撤销，不压槽位）；**只有** `FLAG_ONGOING_EVENT` 的常驻/前台服务通知
+  才继续 snooze + `Capture.hold(key)`（cancel 会被系统拒绝，只能收纳，可放回）。
+  撤销后的普通通知不可原样放回（历史记录仍在）；`Capture.untrack(key)` 清掉 held/released 状态。
+- 一次性迁移 `Capture.migrateSnoozeCaptures()`（在 `onListenerConnected` 里，flag `migrate_unsnooze_v4`）：
+  把 `History.heldSnoozedAnywhere(c)`（含已进回收站但系统里仍 snooze 着的）里非 ongoing 的全部
+  `releaseHeld` 放回，解除槽位压制（实测放出 12 条）；延时规则（Snoozed）里的 key 不动。
+- 聚合通知标题：`capture_count` 被清零时用 `History.all` 的条数兜底，避免「暂无新通知」却列着 App。
+- 「释放已收纳通知」（`releaseHeldAll`）改成 `includeOngoing = true`，现在只对常驻通知有意义。
+
 ### 通知
 - 重要度来自 `RankingMap`（`onNotificationPosted(sbn, rankingMap)` / `currentRanking`），不需要 root。
 - 类别全集 + 「允许通知」总开关：`dumpsys notification --noredact`（root / Shizuku）。
@@ -314,6 +331,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 ## 版本历史（各版本实现要点，从长期记忆归档而来）
 
+- **v1.11.3（60）** 接管改为「普通通知 cancel、常驻才 snooze 收纳」（修同槽位被 snooze 压住 24h 导致收不到新通知）；迁移把旧的 snooze 收纳（含回收站里还压着的）放回；聚合通知标题用历史条数兜底。
 - **v1.10.1（56）** 「接管白名单」跳转应用页的 `EXTRA_FILTER=allowed` 改成只在本次启动生效，不再写回 `app_scope`（否则点一次白名单入口，以后打开应用页都停在「已放行」）。
 - **v1.10.0（55）** 白名单页并入「应用」页：`AllowActivity.kt` + manifest 条目删除；应用卡片右侧加接管开关（关 = 放行，挂「已放行」标签、带 `releaseHeldNow` 释放已收纳）、筛选加「已放行」（`scope=3`）、页首「分身应用」区块（开关写 `pkg|u128`）；渠道级放行（`pkg|ch`）搬到 `ChannelsActivity`（顶部「已放行此渠道」卡片可取消 + 长按类别菜单「放行此渠道 / 取消放行此渠道」）；设置里「接管通知（全局）」组删掉并进「权限与后台」组（接管开关 + 「接管怎么工作 ▾」折叠 + 接管白名单行跳应用页已放行），组副标题「Root 模式 · 接管已开 · 放行 N」；`AppMenu` 与设置的「接管白名单」入口改跳 `MainActivity(EXTRA_FILTER=allowed)`。
 - **v1.9.0（54）** 设置里删掉「隐藏 / 延时规则」分组（`sectionRules` / 导出导入 / `onActivityResult` 全搬到 `TrashActivity`，`RulesActivity.kt` 与 manifest 条目删除）；回收站改成三个胶囊分栏「已删除 N / 已屏蔽 N / 已延时 N」，已屏蔽 / 已延时就是原来的隐藏 / 延时规则（永不过期，清空回收站不动它们），两栏底部放 导出规则 / 导入规则 / 清空全部规则；状态卡改叫「已屏蔽 / 已延时」并可点击跳对应分栏。

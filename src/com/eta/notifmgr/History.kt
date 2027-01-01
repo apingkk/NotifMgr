@@ -304,6 +304,14 @@ object History {
             it.delTs == 0L && it.relTs == 0L && it.fkey.isNotEmpty() && (includeOngoing || !it.ongoing)
         }
 
+    /**
+     * 一次性迁移用：所有「还压着系统槽位」的记录（delTs 也算——它们可能已进回收站但系统里仍 snooze 着）。
+     * 只挑非 ongoing、有完整 key、还没放回的。
+     */
+    @Synchronized
+    fun heldSnoozedAnywhere(c: Context): List<HistGroup> =
+        load(c).filter { it.relTs == 0L && it.fkey.isNotEmpty() }
+
     /** 标记已放回 */
     @Synchronized
     fun markReleased(c: Context, key: String) {
