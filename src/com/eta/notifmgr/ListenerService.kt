@@ -157,6 +157,7 @@ class ListenerService : NotificationListenerService() {
             if (key == null) return false
             return try {
                 s.snoozeNotification(key, 1L)
+                Capture.attach(s)
                 Capture.markReleased(key)
                 removeByKey(key)
                 Log.i(TAG, "release OK ${briefKey2(key)}")
@@ -429,6 +430,8 @@ class ListenerService : NotificationListenerService() {
             if (Capture.enabled(this)) {
                 // 旧版 snooze 收纳压住槽位的普通通知先放回（一次性），再接管
                 try { Capture.migrateSnoozeCaptures(this) } catch (_: Throwable) { }
+                // 和 History 对账：进程重启 / 重连后 held 以 History 里还压着槽位的记录为准（幂等）
+                try { Capture.reconcile(this) } catch (_: Throwable) { }
                 Capture.update(this)
                 // 接管开着：连上就把通知栏里还挂着的也收一遍（白名单除外），常驻同样收
                 try { sweepCapture() } catch (_: Throwable) { }

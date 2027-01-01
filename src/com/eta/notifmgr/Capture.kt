@@ -41,10 +41,42 @@ object Capture {
     /** 收纳 = snooze 这么久；到期系统自动放回（兜底，不放回也不会丢） */
     const val CAPTURE_SNOOZE_MS = 24 * 3600_000L
 
-    /** 被收纳（已 snooze、还没放回）的通知 key */
-    private val heldKeys = java.util.Collections.synchronizedSet(HashSet<String>())
-    /** 已放回、正在通知栏里正常显示的 key（避免又被收纳） */
-    private val releasedKeys = java.util.Collections.synchronizedSet(HashSet<String>())
+    // ---------------- 收纳 / 放回状态（CapState + 持久化） ----------------
+    // 单一串行入口：所有改状态的事件都从 dispatch() 进，锁内 reduce 完立刻存盘（capstate prefs）。
+    // 进程重启后 state 由 CapStore.load 恢复，再由 reconcile() 和 History 对账（状态只是加速器，不是真相）。
+    private val stateLock = Any()
+    @Volatile private var state: CapState = CapState()
+    @Volatile private var appCtx: Context? = null
+    private var stateLoaded = false
+
+    /** 记住 application context（不持有 Activity）。任何带 Context 的入口都会调一次 */
+    private fun bind(c: Context) {
+        appCtx = c.applicationContext
+    }
+
+    /** 给没有 Context 参数的调用方补绑一次（如 releaseHeld 里） */
+    fun attach(c: Context) = bind(c)
+
+    /** 首次使用时从 capstate prefs 读回来，并清掉过期条目（只能在 stateLock 内调） */
+    private fun ensureLoadedLocked() {
+        if (stateLoaded) return
+        val c = appCtx ?: return          // 还没绑定 Context：先按空状态跑，等有 Context 再读盘
+        state = CapStore.load(c).reduce(CapEvent.Prune(System.currentTimeMillis()))
+        stateLoaded = true
+    }
+
+    /** 唯一改状态的入口：reduce 之后立刻持久化（apply 异步写，量小） */
+    private fun dispatch(ev: CapEvent) {
+        val next: CapState
+        val c: Context?
+        synchronized(stateLock) {
+            ensureLoadedLocked()
+            next = state.reduce(ev)
+            state = next
+            c = appCtx
+        }
+        if (c != null) CapStore.save(c, next)
+    }
 
     private val main = Handler(Looper.getMainLooper())
     private var lastPost = 0L
@@ -52,7 +84,10 @@ object Capture {
 
     private fun sp(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    fun enabled(c: Context): Boolean = sp(c).getBoolean(KEY_ON, false)
+    fun enabled(c: Context): Boolean {
+        bind(c)
+        return sp(c).getBoolean(KEY_ON, false)
+    }
 
     fun setEnabled(c: Context, on: Boolean) {
         sp(c).edit().putBoolean(KEY_ON, on).putInt(KEY_COUNT, 0).apply()
@@ -84,6 +119,7 @@ object Capture {
         if (userId == 0) "$pkg|$channel" else "$pkg|$channel|u$userId"
 
     fun isAllowed(c: Context, pkg: String, channel: String?, userId: Int = 0): Boolean {
+        bind(c)
         val a = allow(c)
         if (a.contains(appKey(pkg, userId))) return true
         if (!channel.isNullOrEmpty() && a.contains(chanKey(pkg, channel, userId))) return true
@@ -109,6 +145,7 @@ object Capture {
      * 放行（勾选白名单）后调用：白名单只对「之后到达」的通知生效，已收纳的要主动放回。
      */
     fun releaseHeldNow(c: Context, pkg: String, userId: Int = 0, channel: String? = null): Int {
+        bind(c)
         val pend = History.pendingRelease(c, includeOngoing = true)
             .filter { it.pkg == pkg && it.userId == userId && (channel == null || it.channel == channel) }
         if (pend.isEmpty()) return 0
@@ -173,61 +210,53 @@ object Capture {
         return true
     }
 
-    /** 这条通知要不要接管 */
     // ---------------- 收纳 / 释放 状态 ----------------
 
     /** 记下「这条被我们收纳了」（等放回） */
-    fun hold(key: String) {
-        releasedKeys.remove(key)
-        heldKeys.add(key)
-    }
+    fun hold(key: String) = dispatch(CapEvent.Hold(key, System.currentTimeMillis()))
 
-    /** 解除「收纳中」标记（不再算 held，但也不进 releasedKeys —— 之后还能再被接管） */
-    fun clearHeld(key: String) {
-        heldKeys.remove(key)
-    }
+    /** 解除「收纳中」标记（不再算 held，但也不进 released —— 之后还能再被接管） */
+    fun clearHeld(key: String) = dispatch(CapEvent.ClearHeld(key))
 
     /** 是否仍被收纳着（snooze 掉的、还没放回） */
-    fun isHeld(key: String): Boolean = heldKeys.contains(key) && !releasedKeys.contains(key)
+    fun isHeld(key: String): Boolean {
+        synchronized(stateLock) { ensureLoadedLocked() }
+        return state.isHeld(key)
+    }
 
     /** 放回后标记：不再被收纳；并记下时间戳，用来识别「释放回来的同一条通知」避免重复记历史 */
-    fun markReleased(key: String) {
-        heldKeys.remove(key)
-        releasedKeys.add(key)
-        val now = System.currentTimeMillis()
-        justReleased[key] = now
-        // 顺手清掉 10 秒前的老记录，避免长期运行后 map 只增不减
-        if (justReleased.size > 64) {
-            justReleased.entries.removeAll { now - it.value > 10_000L }
-        }
-    }
-
-    /** key → 释放（snooze(1) 让它回来）的时间戳；只用于 10 秒窗口内识别回调 */
-    private val justReleased = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    fun markReleased(key: String) = dispatch(CapEvent.Release(key, System.currentTimeMillis()))
 
     /** 这条 key 是不是用户手动释放回通知栏的（不再自动收纳；重新被收纳后 hold() 会清掉） */
-    fun isReleased(key: String): Boolean = releasedKeys.contains(key)
+    fun isReleased(key: String): Boolean {
+        synchronized(stateLock) { ensureLoadedLocked() }
+        return state.isReleased(key)
+    }
 
     /** 普通通知撤销接管后清掉两条状态：之后同 key 的新通知照常可以再被接管 */
-    fun untrack(key: String) {
-        heldKeys.remove(key)
-        releasedKeys.remove(key)
-    }
+    fun untrack(key: String) = dispatch(CapEvent.Untrack(key))
 
     /** 这条 key 是不是刚刚被我们释放回来的（10 秒内） */
     fun wasJustReleased(key: String?): Boolean {
         if (key == null) return false
-        val t = justReleased[key] ?: return false
-        val ok = System.currentTimeMillis() - t < 10_000L
-        if (!ok) justReleased.remove(key)
-        return ok
+        synchronized(stateLock) { ensureLoadedLocked() }
+        return state.wasJustReleased(key, System.currentTimeMillis())
     }
 
     /** 通知真的没了（被用户清掉/被 App 撤掉）：清掉两边的记录 */
-    fun forgetKey(key: String) {
-        if (isHeld(key)) return          // 是我们 snooze 的（系统也会回调 removed），保留 held 记着
-        heldKeys.remove(key)
-        releasedKeys.remove(key)
+    fun forgetKey(key: String) = dispatch(CapEvent.Removed(key))
+
+    /**
+     * 重连 / 重启后对账：History 里「还压着系统槽位」的记录（relTs=0 且有完整 fkey）才算 held；
+     * 不在其中的 held 丢掉，released 只按 TTL（24h）留。幂等，可反复调。
+     */
+    fun reconcile(c: Context) {
+        bind(c)
+        val pending = try {
+            History.heldSnoozedAnywhere(c).map { it.fkey }.filter { it.isNotEmpty() }.toSet()
+        } catch (_: Throwable) { emptySet<String>() }
+        dispatch(CapEvent.Reconcile(pending, System.currentTimeMillis()))
+        try { Diag.d(c, "capture reconcile held=${state.held.size} released=${state.released.size} pending=${pending.size}") } catch (_: Throwable) { }
     }
 
     fun shouldCapture(c: Context, pkg: String, channel: String?, ongoing: Boolean, key: String? = null,
@@ -238,7 +267,7 @@ object Capture {
         // 所以收纳统一走 snooze，常驻不再单独排除；想留在状态栏的应用加白名单即可。
         if (isAllowed(c, pkg, channel, userId)) return false   // 白名单放行（整包或某渠道，按用户空间分开）
         if (isPaused(pkg)) return false                  // 死循环保护
-        if (key != null && releasedKeys.contains(key)) return false   // 刚放回的不再收
+        if (key != null && isReleased(key)) return false   // 刚放回的不再收
         return true
     }
 

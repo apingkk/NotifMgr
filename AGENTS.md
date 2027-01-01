@@ -110,6 +110,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 | `priv/Privilege.kt` | 工厂：`Privilege.of(ctx)` / `forMode(m)` → RootShell / ShizukuShell / NormalShell（null 归普通） |
 | `Hidden.kt` | 隐藏规则（`hidden` prefs：`set` = 包名\|渠道ID；`seen` = 见过的渠道（v2.0.0 起 RuleKey 格式按空间存，旧 `pkg|ch` 算主空间）；`m:包名\|渠道ID` = `createdAt\|lastHit\|hits\|imp\|chanName`） |
 | `RuleKey.kt` | 规则键通用格式（v2.0.0 起 Hidden / Snoozed / 渠道放行共用）：`of(pkg, ch, userId)` → 主用户 `pkg\|ch`、分身 `pkg\|ch\|u128`；`split(key)` → `(pkg, ch, userId)`，渠道 ID 可含 `\|`，只从最后一段判 `uN` |
+| `CapState.kt` | 接管收纳状态（纯数据 + 纯函数）：`CapState(held, released)`、`CapEvent` + `CapState.reduce(ev)` 单一入口；`CapStore` 存到独立 prefs 文件 `capstate`（**不写 cfg**，LogExport 只导 cfg）。常量 `SNOOZE_TTL_MS`/`RELEASED_TTL_MS` 24h、`JUST_RELEASED_MS` 10s |
 | `LogSink.kt` | 日志落盘（`LogBuffer` + `LogSink`）：内存缓冲 + 单 `log-sink` 线程批量写；`LISTENER` / `DIAG` 两个 channel；`flushNow` / `flushAll` |
 | `Diag.kt` | 操作日志 `files/diag.log`（`d(x, msg)` 只入队 LogSink；只记包名 / 渠道 / 结果 / 错误，不记通知标题正文） |
 | `LogExport.kt` + `LogProvider` | 日志导出：`build()` 拼文本（设备 / 自检 / 规则 / 设置 / listener.log / diag.log / logcat）、`save()` 写 `Android/data/<pkg>/files/logs/notifmgr-log-yyyyMMdd-HHmmss.txt`；`LogProvider`（authority `com.eta.notifmgr.logs`）只读打开该目录文件并用 ACTION_SEND 分享，`query` 返回 DISPLAY_NAME/SIZE |
@@ -212,6 +213,14 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 日志落盘统一走 `LogSink.kt`（`object LogSink` + 纯内存可测的 `LogBuffer(cap)`）：两个 channel `LISTENER`（listener.log，400KB 上限，epoch 秒级时间戳前缀）和 `DIAG`（diag.log，300KB，`MM-dd HH:mm:ss`）。调用方（`ListenerService.dbg()` / `Diag.d()`）只 `LogSink.put(ctx, ch, msg)` 入队——不碰文件系统、不阻塞；`log-sink` 单 HandlerThread 每 1s 批量 `appendText`，单文件超上限先 `writeText("")` 再写；队列满丢最旧（500 行）。`SimpleDateFormat` 用 ThreadLocal（put 里格式化时间戳），不在多线程共用。
   落盘不依赖 `onDestroy()`（进程被杀不会调）：靠周期写；`LogExport.build()` 读日志前先 `LogSink.flushAll(c)`（`flushNow` 用 `CountDownLatch` 等写线程最多 1.5s）。`ListenerService.onDestroy()` 只做尽力而为的 flush。
 - 单测 `test/com/eta/notifmgr/LogBufferTest.kt`（5 个）：顺序 / 清空 / 超 cap 丢最旧 / cap<1 归一到 1 / 4 线程并发写 2000 行不丢。
+- **接管状态（CapState）**：`Capture` 原来的 `heldKeys`/`releasedKeys`（进程内 synchronizedSet）和 `justReleased` 收敛成 `CapState(held, released)`——`wasJustReleased` 直接由 `released[key]` 的时间戳推（10s 窗口），不再单独存。
+  - 所有改动走 `Capture.dispatch(CapEvent)`：`synchronized(stateLock)` 内 `ensureLoadedLocked()` → `state.reduce(ev)` → 赋值 → 锁外 `CapStore.save`（`apply()` 异步）。读操作 `isHeld/isReleased/wasJustReleased` 先 `ensureLoadedLocked()` 再读 `@Volatile state`。
+  - 首次用到时从 `capstate` prefs 读回来并 `Prune`（held 超 24h = snooze 已到期；released 超 24h 失效，之后同 key 可以重新接管——旧的 releasedKeys 是进程内永不过期，这是行为变化）。
+  - `Capture.reconcile(c)`（`onListenerConnected` 里 `migrateSnoozeCaptures` 之后调）以 `History.heldSnoozedAnywhere(c)` 的 fkey 集合对账：held 只留还在里面的（且没过期），released 去掉仍在 held 里的、按 TTL 留。幂等。**状态只是加速器，History + 系统才是真相**。
+  - `Capture.bind(c)` 在 `enabled()/isAllowed()/releaseHeldNow()/reconcile()/setEnabled()` 里把 applicationContext 记进 `appCtx`（供没有 Context 参数的 `hold()/markReleased()/untrack()` 落盘用）；`ListenerService.releaseHeld` 里显式 `Capture.attach(s)`。`appCtx == null` 时不读盘也不写盘（空状态内存跑）。
+  - ⚠ **别用控制字符（\u0001 等）当 prefs StringSet 的分隔符**：SharedPreferences 的 XML 解析不了会整份状态变空。CapStore 每条用 JSON 对象 `{"k":key,"t":ts}`（JSON 自己转义），单测 `codec_entry_is_json_object_so_control_chars_survive` 守着。
+  - 排查：`diag.log` 有 `capture reconcile held=N released=N pending=N` 一行（只有数字，不含 key）；`capstate.xml` 在 `/data/user/0/com.eta.notifmgr/shared_prefs/capstate.xml`。
+  - 单测 `test/com/eta/notifmgr/CapStateTest.kt`（20 个）：各事件转移、wasJustReleased 10s 窗口、Prune 边界、Reconcile（丢未知 / 保留仍然 held / 幂等 / 过期 / 空 pending）、JSON 编解码（含特殊字符、坏数据跳过、模拟重启）。
 - `cancelVerified()` 的 350ms 回读从 `Thread{Thread.sleep}` 改成主线程 `verifyHandler.postDelayed`；回调现在在**主线程**（调用方 `runOnUiThread` 保留也无害）。
 - 单测仍只有纯函数 24 个（Update/SelfCheck/PrivShell/RuleKey/RuleBackup）；ListenerService / Capture / History 没有自动化测试，改动这三处要真机验证（看 `listener.log` 是否照常落盘、`history.json` 是否完好）。
 - 文档版本号：`build.gradle.kts` 声明 Compose 插件 2.5.0（KGP 随之对齐 2.5.0），README badge 与 `docs/development.md` 已同步改口，别写回 2.2.10。

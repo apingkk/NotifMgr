@@ -148,6 +148,7 @@ src/com/eta/notifmgr/
   priv/Privilege.kt          # 工厂：按当前模式返回实现
   Hidden.kt                  # 隐藏规则
   Snoozed.kt                 # 延时规则
+  CapState.kt                # 接管收纳状态（纯函数状态机 + capstate prefs 持久化）
   LogSink.kt                 # 日志落盘（内存缓冲 + log-sink 单线程，listener.log / diag.log 共用）
   Diag.kt                    # 操作日志（写走 LogSink）
   LogExport.kt               # 日志导出
