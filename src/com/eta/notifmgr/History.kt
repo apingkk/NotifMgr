@@ -418,11 +418,15 @@ object History {
             )
             // 同一条又来了：保留 relTs（已放回的不要变回未放回，否则每次进 App 都重放），
             // 但清掉 delTs（删过之后 App 又发了新通知 → 让它回到列表里，历史里已有先例）
-            groups.add(0, HistGroup(g.pkg, g.channel, g.title, entries,
+            groups.add(HistGroup(g.pkg, g.channel, g.title, entries,
                 if (g.nkey.isEmpty()) nk else g.nkey, 0L, it.key, g.relTs, it.ongoing, it.userId))
         } else {
-            groups.add(0, HistGroup(it.pkg, it.channel, it.title, listOf(entry), nk, 0L, it.key, 0L, it.ongoing, it.userId))
+            groups.add(HistGroup(it.pkg, it.channel, it.title, listOf(entry), nk, 0L, it.key, 0L, it.ongoing, it.userId))
         }
+        // 始终按「最近一次时间」倒序维护数组顺序（不用 add(0) 无条件顶到最前）：
+        // syncActive() 会把通知栏里仍活跃的旧通知重新 record 一遍（ts = 原 postTime 很旧），
+        // 无条件 add(0) 会把这些旧记录顶到最前，列表看起来就不是按时间排的了。
+        groups.sortByDescending { it.lastTs }
         while (groups.size > MAX_GROUPS) groups.removeAt(groups.size - 1)
         rev++
         dirty = true

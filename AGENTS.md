@@ -332,6 +332,8 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 ## 版本历史（各版本实现要点，从长期记忆归档而来）
 
+- **v2.0.1（68）** 修消息页顺序不对（新通知没排在最前、旧的 Eta 记录顶在上面）：`History.record()` 原来无条件 `groups.add(0, …)`；`syncActive()` 把通知栏里仍活跃的旧通知按原 postTime 重新 record 一遍时（ts 是旧的），这些旧组被顶到数组最前 → 列表顺序 ≠ 时间顺序。现在 record 末尾统一 `groups.sortByDescending { it.lastTs }`（稳定排序，同时间保持原序），`load()` 的排序保留；`HistoryActivity.refresh` 在 `asc=false` 时也显式 `sortedByDescending { lastTs }` 兜底。实测（装机后）：文件里的顺序 = lastTs 倒序；重新绑监听器触发 syncActive 后顺序仍正确、最前是最新一条（微信 / Eta 按时间正常交错）。
+
 - **v2.0.0（67）** 分身空间的规则口径统一（两件遗留一起修）：
   1) `Snoozed` 键加用户空间维度（新建 `RuleKey.kt`，Hidden/Snoozed/渠道放行共用 `pkg|ch` / `pkg|ch|uN`；`get/put/hit/remove/restore` 多 `userId=0`；旧键 = 主用户，无需迁移）。调用点全量带 userId：ListenerService 两处（`uid0` / `uid`）、Actions（`snoozeTypeNow`/`cancelSnoozeTypeNow`/`snoozeDialog`/`cancelTypeSnooze`）、Capture 迁移过滤、RuleBackup 导出/导入 `userId` 字段、TrashActivity 规则行、MainActivity 标签计数按 `包名|用户号` 分组（原来分身「延时 N」会与主用户合并）。
   2) `ChannelsActivity` 支持用户空间：Intent extra `userId`（MainActivity 点击卡片时传）；`ChanStore.all()` 缓存键改 `ChanStore.key(pkg, userId)`，解析 `AppSettings: pkg (12810264)` 时 `userId = uid / 100000`（实测本机有 `com.tencent.mm (12810264)` 分身块）；`ChanStore.chanName(..., userId)`；页内 items/Hidden/Snoozed/放行/隐藏/延时全部带 userId；分身不跳系统渠道设置页（改 toast）；MainActivity 候选应用只取不含 `|` 的 chans 键（避免 `pkg|uN` 被当包名）；SelfCheck/Settings 的应用数文案含分身。

@@ -242,7 +242,8 @@ class HistoryActivity : Activity() {
 
         val now = System.currentTimeMillis()
         val all = History.all(this)
-        val list = all.filter { match(it, now) }.let { if (asc) it.sortedBy { g -> g.lastTs } else it }
+        val list = all.filter { match(it, now) }
+            .let { if (asc) it.sortedBy { g -> g.lastTs } else it.sortedByDescending { g -> g.lastTs } }
 
         content.removeAllViews()
         swipeViews.clear()
