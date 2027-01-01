@@ -33,9 +33,27 @@ class HistoryCodecTest {
         ))
         assertEquals(listOf(
             HistEntry("完成了", 50_000L, 3),
-            // 合并后保留较新的 ts；imp 沿用后到那条（现有 clean() 的行为，改这里就是改语义）
-            HistEntry("生成中", 40_000L, 2)
+            // 合并后取较新的 ts；imp 取两者较大值（0 是没拿到 RankingMap 的兜底值，不能盖掉真实值）
+            HistEntry("生成中", 40_000L, 4)
         ), out)
+    }
+
+    @Test fun clean_zero_imp_does_not_override_real_imp() {
+        // 首次 post 时 RankingMap 还没有这条（impOf 返回 0），ranking 更新后才拿到 3：
+        // 无论 0 出现在新还是旧的那条，合并后都应该是 3
+        val zeroOlder = HistoryCodec.clean(listOf(
+            HistEntry("提示", 40_000L, 3),
+            HistEntry("提示", 10_000L, 0)
+        ))
+        assertEquals(3, zeroOlder.single().imp)
+        assertEquals(40_000L, zeroOlder.single().ts)
+
+        val zeroNewer = HistoryCodec.clean(listOf(
+            HistEntry("提示", 40_000L, 0),
+            HistEntry("提示", 10_000L, 3)
+        ))
+        assertEquals(3, zeroNewer.single().imp)
+        assertEquals(40_000L, zeroNewer.single().ts)
     }
 
     @Test fun clean_keeps_same_text_far_apart() {

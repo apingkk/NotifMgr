@@ -24,12 +24,16 @@ object HistoryCodec {
      * 不同时间的同文本（如每小时一条「已完成」）保留 —— 否则时间线会被吃掉。
      */
     fun clean(entries: List<HistEntry>): List<HistEntry> {
+        // sorted 是时间倒序：prev 是较新的那条，e 是较旧的那条。
+        // 合并时 ts 取较新的；imp 取两者较大值 —— imp 里 0 是「还没拿到 RankingMap」的兜底值
+        // （impOf() 在 rm == null 时返回 0），取 max 才能让后来 ranking 更新出的真实值盖过它，
+        // 也和 History.record() 的 same 分支（取新 imp）保持一致。
         val sorted = entries.sortedByDescending { it.ts }
         val out = ArrayList<HistEntry>(sorted.size)
         for (e in sorted) {
             val prev = out.lastOrNull()
             if (prev != null && prev.text == e.text && kotlin.math.abs(prev.ts - e.ts) <= 60_000L) {
-                out[out.size - 1] = prev.copy(ts = maxOf(prev.ts, e.ts), imp = e.imp)
+                out[out.size - 1] = prev.copy(ts = maxOf(prev.ts, e.ts), imp = maxOf(prev.imp, e.imp))
             } else {
                 out.add(e)
             }
