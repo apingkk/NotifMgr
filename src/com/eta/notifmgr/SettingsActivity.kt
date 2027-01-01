@@ -62,6 +62,7 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        registerBackToMsg(Tab.SET)
         c = M3.of(this)
         themeKey0 = Theme.key(this)
         val rootF = FrameLayout(this).apply { setBackgroundColor(c.surface) }
@@ -98,6 +99,12 @@ class SettingsActivity : Activity() {
         setContentView(rootF)
         m3Window(c)
         refresh()
+    }
+
+    /** 返回键 / 返回手势：从「设置」页回「消息」页，不直接退出（见 BottomNav.backToMsgTab）。 */
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (!backToMsgTab(Tab.SET)) super.onBackPressed()
     }
 
     override fun onResume() {

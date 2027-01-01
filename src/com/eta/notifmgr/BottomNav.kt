@@ -1,6 +1,8 @@
 package com.eta.notifmgr
 
 import android.app.Activity
+import android.os.Build
+import android.window.OnBackInvokedDispatcher
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -34,6 +36,34 @@ fun Activity.switchTab(to: Tab) {
     startActivity(Intent(this, to.cls).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
     overridePendingTransition(0, 0)
     finish()
+}
+
+/**
+ * 一级页面（消息 / 应用 / 设置）按返回键或返回手势时：不在「消息」页就切回「消息」页，
+ * 已在「消息」页返回 false（由调用方走系统默认的退出）。
+ *
+ * 之所以要这一下：切 tab 是「startActivity 新页 + finish 旧页」（见 [switchTab]），
+ * 从「消息」切到「应用」后 Activity 栈里就只剩「应用」一页，不拦的话返回键会直接退到桌面。
+ */
+@Suppress("DEPRECATION")
+fun Activity.backToMsgTab(current: Tab): Boolean {
+    if (current == Tab.MSG) return false
+    switchTab(Tab.MSG)
+    return true
+}
+
+/**
+ * 给一级页接上「返回回消息页」：Android 13+ 走 `OnBackInvokedDispatcher`
+ * （targetSdk 35+ 预测性返回默认开启，返回键/手势**不会**再调 `onBackPressed()`，只注册它才拦得住）；
+ * 13 以下由各 Activity 的 `onBackPressed()` 兜底。「消息」页不注册，保持系统默认退出。
+ */
+fun Activity.registerBackToMsg(current: Tab) {
+    if (current == Tab.MSG) return
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        onBackInvokedDispatcher.registerOnBackInvokedCallback(
+            OnBackInvokedDispatcher.PRIORITY_DEFAULT
+        ) { backToMsgTab(current) }
+    }
 }
 
 /**

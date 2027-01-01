@@ -684,7 +684,7 @@
     <string name="settings_025">All</string>
     <string name="settings_026">Not read</string>
     <string name="settings_027">App / channel</string>
-    <string name="settings_028">Apps %1$s\nChannels %2$s</string>
+    <string name="settings_028">%1$s / %2$s</string>
     <string name="settings_029">Block rules</string>
     <plurals name="settings_030">
         <item quantity="one">%1$d item</item>

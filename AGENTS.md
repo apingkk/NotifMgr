@@ -127,7 +127,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 |---|---|
 | `MainActivity.kt` | 「应用」页（底部导航 Tab 2）：已装应用列表（淡色卡片，含分身应用区块，`pm list packages -3 --user N`）；卡片右侧开关 = 接管开关（关 = 放行，写 `Capture.appKey` 并 `Capture.releaseHeldNow` 释放已收纳）；筛选 全部/用户/系统/已放行 + 搜索（排序固定、无排序开关：有通知置顶→组数多的在前→屏蔽+延时规则多的在前→按名称）；「有通知」用 `History.all()`（按 userId 分组），不用 `ListenerService.items()`；卡片标签用 `FlowLayout` 自动换行（通知 N / 渠道 N / 屏蔽 N / 延时 N，>0 才显示）+ 类型标签 + 状态标签；`EXTRA_FILTER="allowed"` 启动即停在已放行 |
 | `PageScaffold.kt` | 一级 tab 页公共外壳：`Activity.buildPageScaffold(c, tab, contentPadH=12, contentPadBottom=84, onRefresh=null, onScroll=null) { header -> … }` → 根 FrameLayout(surface) + 顶栏容器（`statusBarPadding`，浮层）+ `ScrollView(content)`（`padTopFor(header)`）+ 底部导航浮层（`bottomInsetPadding(nav)`）+ 可选 `SwipeRefreshLayout`（`progressBelow(header)`）+ `NavHider` 接好 + `bringToFront` + `setContentView` + `m3Window`；返回 `PageScaffold(content, scroll, swipe, nav)`。**目前只接了「消息」「应用」两个一级页**（页面里的 `content/scroll/swipe` 改从它拿，别自己再 new） |
-| `BottomNav.kt` | 底部小号居中胶囊导航：`Tab` 枚举（MSG / APP / SET，**2026-01-01 起只有 3 个，RUN 已移除**）+ `bottomNav(c, current) { switchTab(it) }` + `NavHider`（上滑隐藏）+ `pageHeader(c, title, actions)` 大标题顶栏 |
+| `BottomNav.kt` | 底部小号居中胶囊导航：`Tab` 枚举（MSG / APP / SET，**2026-01-01 起只有 3 个，RUN 已移除**）+ `bottomNav(c, current) { switchTab(it) }` + `NavHider`（上滑隐藏）+ `pageHeader(c, title, actions)` 大标题顶栏 + `backToMsgTab(current)` / `registerBackToMsg(current)`（一级页返回手势回「消息」页，见下） |
 | `ChannelsActivity.kt` | 应用通知类别页（开关状态、类别列表、展开类别下的活跃通知）；Intent extra `pkg` + `userId`（v2.0.0 起按用户空间走：渠道列表查 `ChanStore.all()[ChanStore.key(pkg, userId)]`，通知/隐藏/延时/放行全部带 userId；分身不跳系统设置页，改为 toast 提示）；顶部「已放行此渠道（不接管）」卡片（`Capture.channelAllowKeys(pkg, userId)`，可取消放行）；长按类别弹 `optionsDialog`：系统类别设置 / 放行此渠道 / 屏蔽此类型（`hideTypeNow`）/ 延时 1 小时·1 天·30 天·永久（`snoozeTypeNow`），已屏蔽或延时中时多「取消屏蔽」「取消延时」项，说明行写当前状态（v1.12.0 起） |
 | `RunningActivity.kt` | 正在运行的应用 —— **二级页**（2026-01-01 起不再是底部导航 tab）：顶栏是 `topBar(..., onBack)`、无 navHider/底部导航；入口 = 渠道页顶栏「运行」（带 `EXTRA_PKG` 预填搜索框）+ 设置 → 常用操作 + ☰ 菜单「常用」组。内存卡、过滤、RSS/PSS 切换、懒加载卡片、详情 Dialog、强制停止/杀进程 |
 | `Running.kt` | 运行中数据的**读取**（dumpsys activity lru / services / ps / smaps_rollup 的 shell 调用与组装）；纯文本解析在 `RunningParse.kt` |
@@ -403,6 +403,18 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 列表里的服务数可能把同组多个实例算在一起（按 `ServiceRecord` 计数）；`Running.A.procs`/`svcs` 是聚合后的。
 - 待办想法：把「强制停止 / 杀进程」的结果 toast 改成带失败明细；运行页加「暂停自动刷新」开关（目前无定时器，不需要）。
 
+## 一级页返回手势（2026-01-02 起）
+
+「应用」「设置」两页按返回键 / 返回手势 = 回「消息」页（`BottomNav.backToMsgTab(Tab.APP / Tab.SET)` → `switchTab(Tab.MSG)`），
+「消息」页不拦、按返回退出。原因：`switchTab` 是「startActivity 新页 + finish 旧页」，切过 tab 后栈里只剩当前页，
+不拦就会直接退到桌面。
+
+- **坑**：targetSdk 35+ 预测性返回默认开启，返回键/手势**不再调 `onBackPressed()`**。真正生效的是
+  `registerBackToMsg(current)`（`onBackInvokedDispatcher.registerOnBackInvokedCallback`，API 33+，在 `onCreate` 的 `super` 之后调）；
+  两个 Activity 里的 `onBackPressed()` 覆写只是 API < 33 的兜底。以后再加一级页也要照这两处接。
+- 没做「消息页再按一次才退出」（连按两次退出的 Toast）：需要就注册 MSG 页的回调 + 时间戳判断。
+- 真机验证：`am start -n com.eta.notifmgr/.SettingsActivity` → `input keyevent 4` → `dumpsys activity activities | grep -m1 topResumedActivity` 应变成 `.HistoryActivity`。
+
 ## 多语言（i18n，2026-01-01 起）
 
 界面文案已全部抽到 Android 字符串资源，中文 / 英文两套：
@@ -429,7 +441,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   也可以用 `<file>_<n>` 的规则手工补）；同一句话在不同文件出现会各有一条 key（不跨文件复用）。
 - Android 13+ 按应用语言：`res/xml/locales_config.xml` + manifest `android:localeConfig`；
   真机验证可用 `cmd locale set-app-locales com.eta.notifmgr --user 0 --locales en-US`，清掉用不带 `--locales` 的同命令。
-- 还没上 plurals 的多数量串：`settings_028`、`check_026`、`running_030`、`running_035`、`check_044`、
+- 还没上 plurals 的多数量串：`check_026`、`running_030`、`running_035`、`check_044`、
   `trash_068` / `trash_072` / `trash_101`（「3 block · 2 snooze」这类名词无单复数变化的算可接受）。
 - 复数真机验证：`cmd locale set-app-locales com.eta.notifmgr --user 0 --locales en-US`，看回收站 / 设置页的
   `1 item` / `0 items` / `Block rule 1` 等，验完用不带 `--locales` 的同命令清掉。

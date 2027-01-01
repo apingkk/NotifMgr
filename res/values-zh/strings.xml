@@ -654,7 +654,7 @@
     <string name="settings_025">全部</string>
     <string name="settings_026">未读取</string>
     <string name="settings_027">应用 / 渠道</string>
-    <string name="settings_028">应用 %1$s\n渠道 %2$s</string>
+    <string name="settings_028">%1$s / %2$s</string>
     <string name="settings_029">屏蔽规则</string>
     <plurals name="settings_030">
         <item quantity="other">%1$d 条</item>

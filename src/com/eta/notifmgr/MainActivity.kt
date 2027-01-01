@@ -102,6 +102,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        registerBackToMsg(Tab.APP)
         c = M3.of(this)
         themeKey0 = Theme.key(this)
         // 筛选 / 排序记住上次选的
@@ -312,6 +313,12 @@ class MainActivity : Activity() {
                 forceRefresh()
             }
         }.start()
+    }
+
+    /** 返回键 / 返回手势：从「应用」页回「消息」页，不直接退出（见 BottomNav.backToMsgTab）。 */
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (!backToMsgTab(Tab.APP)) super.onBackPressed()
     }
 
     override fun onResume() {
