@@ -2,6 +2,13 @@
 
 本文件是给未来的自己（或协作者 / AI 助手）看的工程交接：怎么编、怎么装、怎么验、踩过哪些坑。
 
+## 架构与色彩的目标态（仅作收敛参考）
+
+颜色与架构的「重来一次会怎么搭」写在 Skill `android-tool-app-kit` 的 `references/design-v2.md`
+（离线调色板三层 token / 动态色只换 accent / 对比度单测 / 单 Activity + Fragment / reducer + schema 版本号 / RecyclerView）。
+**只作后续收敛的对照，不推倒重写**：现有「每页一个 Activity + switchTab + ScrollView 分批」继续沿用。
+碰到某块代码要改时顺手收敛那一步即可（收敛清单 A~E 见该文件第三节）。
+
 ## 仓库与产物
 
 - 源码唯一真相：本目录（`/workspace/NotifMgr`）。它和 GitHub `Apingkk/NotifMgr` 的 `main` 同步。
