@@ -93,7 +93,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 |---|---|
 | `MainActivity.kt` | 「应用」页（底部导航 Tab 2）：已装应用列表（淡色卡片，含分身应用区块，`pm list packages -3 --user N`）；卡片右侧开关 = 接管开关（关 = 放行，写 `Capture.appKey` 并 `Capture.releaseHeldNow` 释放已收纳）；筛选 全部/用户/系统/已放行 + 搜索（排序固定、无排序开关：有通知置顶→组数多的在前→屏蔽+延时规则多的在前→按名称）；「有通知」用 `History.all()`（按 userId 分组），不用 `ListenerService.items()`；卡片标签用 `FlowLayout` 自动换行（通知 N / 渠道 N / 屏蔽 N / 延时 N，>0 才显示）+ 类型标签 + 状态标签；`EXTRA_FILTER="allowed"` 启动即停在已放行 |
 | `BottomNav.kt` | 底部小号居中胶囊导航：`Tab` 枚举（NOTI / RUN / SET）+ `bottomNav(c, current) { switchTab(it) }` + `NavHider`（上滑隐藏）+ `pageHeader(c, title, actions)` 大标题顶栏 |
-| `ChannelsActivity.kt` | 应用通知类别页（开关状态、类别列表、展开类别下的活跃通知）；顶部「已放行此渠道（不接管）」卡片（`Capture.channelAllowKeys`，可取消放行）；长按类别弹 `optionsDialog`：系统类别设置 / 放行此渠道 / 屏蔽此类型（`hideTypeNow`）/ 延时 1 小时·1 天·30 天·永久（`snoozeTypeNow`），已屏蔽或延时中时多「取消屏蔽」「取消延时」项，说明行写当前状态（v1.12.0 起） |
+| `ChannelsActivity.kt` | 应用通知类别页（开关状态、类别列表、展开类别下的活跃通知）；Intent extra `pkg` + `userId`（v1.13.2 起按用户空间走：渠道列表查 `ChanStore.all()[ChanStore.key(pkg, userId)]`，通知/隐藏/延时/放行全部带 userId；分身不跳系统设置页，改为 toast 提示）；顶部「已放行此渠道（不接管）」卡片（`Capture.channelAllowKeys(pkg, userId)`，可取消放行）；长按类别弹 `optionsDialog`：系统类别设置 / 放行此渠道 / 屏蔽此类型（`hideTypeNow`）/ 延时 1 小时·1 天·30 天·永久（`snoozeTypeNow`），已屏蔽或延时中时多「取消屏蔽」「取消延时」项，说明行写当前状态（v1.12.0 起） |
 | `RunningActivity.kt` | 正在运行的应用（内存卡、过滤、RSS/PSS 切换、懒加载卡片、详情 Dialog、强制停止/杀进程） |
 | `Running.kt` | 运行中数据的读取与解析（dumpsys activity lru / services / ps / smaps_rollup） |
 | `SettingsActivity.kt` | 设置：状态卡 + 可折叠分组（权限与后台 / 常用操作 / 外观 / 关于 / 工作原理与限制）。「权限与后台」一组里依次是：权限方式分段、4 项权限、后台常驻开关、**接管全部通知开关 + 「接管怎么工作 ▾」折叠说明 + 接管白名单行**（v1.10.0 起接管不再单独成组；白名单行跳到应用页已放行）；`actionRow(title, sub)` 带副标题 + › |
@@ -101,17 +101,18 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 | `ComposeUi.kt` | Compose 公共层：`M3.toColorScheme()` 把 M3 色板映射成 Compose `ColorScheme`，`M3Theme {}` |
 | `ListenerService.kt` | NotificationListenerService；维护 items（按 key 幂等）、隐藏渠道自动 cancel、`files/listener.log` 调试日志 |
 | `Actions.kt` | 单条通知的操作对话框（关闭当前 / 延时 / 隐藏此类） |
-| `Channels.kt` | `Chan`、`ChanStore`（dumpsys 解析 + 60s 缓存）、`AppMeta`（label/version） |
+| `Channels.kt` | `Chan`、`ChanStore`（dumpsys 解析 + 60s 缓存；v1.13.2 起缓存键 = `ChanStore.key(pkg, userId)` = 主用户 `pkg`、分身 `pkg\|u128`，uid/100000 得 userId，`chanName` 多一个 `userId = 0` 参数）、`AppMeta`（label/labelFor/version） |
 | `Sh.kt` | 权限方式的配置与状态（`mode` / `setMode` / `trySetMode` / `status`）；不再跑命令，命令走 `priv/` |
 | `priv/PrivShell.kt` | `ExecResult(code,out,err)` + `PrivShell { mode; exec(cmd, timeoutMs=8000); probe() }` |
 | `priv/NormalShell.kt` | 普通模式：`exec` 直接返回 `code=-1` +「需要 Root 或 Shizuku」；`probe()` 恒 true |
 | `priv/RootShell.kt` | `su -c` 子进程，`join(timeout)`+`destroy`，超时 `code=-1`；`probe()` 跑 `id -u` |
 | `priv/ShizukuShell.kt` | 远程 `newProcess`；`alive()` / `granted()` 的实现在这里（`Sh` 只是转发） |
 | `priv/Privilege.kt` | 工厂：`Privilege.of(ctx)` / `forMode(m)` → RootShell / ShizukuShell / NormalShell（null 归普通） |
-| `Hidden.kt` | 隐藏规则（`hidden` prefs：`set` = 包名\|渠道ID；`seen` = 见过的渠道；`m:包名\|渠道ID` = `createdAt\|lastHit\|hits\|imp\|chanName`） |
+| `Hidden.kt` | 隐藏规则（`hidden` prefs：`set` = 包名\|渠道ID；`seen` = 见过的渠道（v1.13.2 起 RuleKey 格式按空间存，旧 `pkg|ch` 算主空间）；`m:包名\|渠道ID` = `createdAt\|lastHit\|hits\|imp\|chanName`） |
+| `RuleKey.kt` | 规则键通用格式（v1.13.2 起 Hidden / Snoozed / 渠道放行共用）：`of(pkg, ch, userId)` → 主用户 `pkg\|ch`、分身 `pkg\|ch\|u128`；`split(key)` → `(pkg, ch, userId)`，渠道 ID 可含 `\|`，只从最后一段判 `uN` |
 | `Diag.kt` | 操作日志 `files/diag.log`（`d(x, msg)`；只记包名 / 渠道 / 结果 / 错误，不记通知标题正文） |
 | `LogExport.kt` + `LogProvider` | 日志导出：`build()` 拼文本（设备 / 自检 / 规则 / 设置 / listener.log / diag.log / logcat）、`save()` 写 `Android/data/<pkg>/files/logs/notifmgr-log-yyyyMMdd-HHmmss.txt`；`LogProvider`（authority `com.eta.notifmgr.logs`）只读打开该目录文件并用 ACTION_SEND 分享，`query` 返回 DISPLAY_NAME/SIZE |
-| `Snoozed.kt` | 按通知类型延时（`snooze` prefs：`r:包名\|渠道ID` = `until\u0001createdAt\u0001hits\u0001chanName\u0001keys(\u0002 分隔)`） |
+| `Snoozed.kt` | 按通知类型延时（`snooze` prefs：`r:RuleKey` = `until\u0001createdAt\u0001hits\u0001chanName\u0001keys(\u0002 分隔)`；v1.13.2 起键带用户空间 `pkg\|ch` / `pkg\|ch\|u128`，`get/put/hit/remove/restore` 都多一个 `userId = 0` 参数） |
 | `SelfCheck.kt` | 状态自检（通知使用权 / 监听器连接 / 权限方式 / 类别读取 / types 实际值 / 规则数） |
 | `M3.kt` | Material 3 配色：`M3.of(ctx)` 唯一入口（动态色 / 固定预设都从这里出），`seeded(seed, dark)` 按种子生成整套色板（CIELAB 近似 tone） |
 | `Theme.kt` | 主题偏好（`cfg` prefs：`theme_mode` system/light/dark 默认 system、`theme_follow_system` 默认 true、`theme_preset` 默认 purple、`theme_pure_black` 默认 false）+ `ThemePreset` 6 套内置配色（紫/蓝/绿/橙/青/粉）+ `Theme.dark(ctx)`（强制深浅优先于 uiMode）+ `Theme.key(ctx)` 主题指纹 + `Theme.summary(ctx)` |
@@ -331,6 +332,20 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 ## 版本历史（各版本实现要点，从长期记忆归档而来）
 
+- **v1.13.2（66）** 分身空间的规则口径统一（两件遗留一起修）：
+  1) `Snoozed` 键加用户空间维度（新建 `RuleKey.kt`，Hidden/Snoozed/渠道放行共用 `pkg|ch` / `pkg|ch|uN`；`get/put/hit/remove/restore` 多 `userId=0`；旧键 = 主用户，无需迁移）。调用点全量带 userId：ListenerService 两处（`uid0` / `uid`）、Actions（`snoozeTypeNow`/`cancelSnoozeTypeNow`/`snoozeDialog`/`cancelTypeSnooze`）、Capture 迁移过滤、RuleBackup 导出/导入 `userId` 字段、TrashActivity 规则行、MainActivity 标签计数按 `包名|用户号` 分组（原来分身「延时 N」会与主用户合并）。
+  2) `ChannelsActivity` 支持用户空间：Intent extra `userId`（MainActivity 点击卡片时传）；`ChanStore.all()` 缓存键改 `ChanStore.key(pkg, userId)`，解析 `AppSettings: pkg (12810264)` 时 `userId = uid / 100000`（实测本机有 `com.tencent.mm (12810264)` 分身块）；`ChanStore.chanName(..., userId)`；页内 items/Hidden/Snoozed/放行/隐藏/延时全部带 userId；分身不跳系统渠道设置页（改 toast）；MainActivity 候选应用只取不含 `|` 的 chans 键（避免 `pkg|uN` 被当包名）；SelfCheck/Settings 的应用数文案含分身。
+  3) `Hidden.seen` 也按用户空间（`remember(pkg, ch, userId)` 写 RuleKey 格式，旧 `pkg|ch` 算主空间）：修分身渠道页用 `Hidden.seen` 兜底补出主空间渠道的串台。
+  4) 按外部评审做的加固（并入同一提交）：
+     - `RuleKey`：`MAX_USER_ID = 21474`（`uid = userId*100000 + appId`，Int 上限）；`split` 只认最后一段 `u`+纯数字且 1..21474 的用户号（`u0`、`u12x`、`u9999999999`、`u21475`、大写 `U` 都算渠道名）；空包名 / 空渠道 → null；非法 userId 在 `of()` 里归主空间（不生成 `u0` 键）；新增 `countByUser(keys)`（MainActivity 的 屏蔽 N / 延时 N 都用它）。
+     - `ListenerService.userOf(sbn)`：优先 `StatusBarNotification.getUserId()`（公开 API，API 21+；本机 37.1 SDK 有 `getUserId()`），取不到才退回 key 第一段；`makeItem` / `syncActive` / `handle` / `clearShade` 全改用它；`listener.log` 的 HANDLE 行加 `u=<userId>`（实测 `u=0`；`u=128` 待分身通知出现时核对）。
+     - `RuleBackup.userIdOf(o)`（internal 供单测）：缺字段 / null → 0（旧备份兼容）；非整数、负数、> 21474 → null，调用方 `skip++`（**不静默改成 0**，否则分身规则会变宽成主空间规则）。
+     - 单测：`test/.../RuleKeyTest.kt`（9 个：旧键、u128、渠道含 `|`、非法后缀、MAX 边界、of 往返、countByUser）+ `test/.../RuleBackupTest.kt`（3 个：缺字段、合法、非法拒绝）。`./gradlew testDebugUnitTest` 24 项全过（PrivShell 4 / RuleKey 9 / RuleBackup 3 / SelfCheck 4 / Update 4）。
+  实测（v1.13.2 装机）：
+  - 分身「微信 · 分身」卡片 渠道 4；点进渠道页（标题「微信 · 分身」）只有分身 4 个渠道（修 seen 前多一个主空间的 `voip_norify_channel_silent1768636395795` 兜底项）；放行 → `cfg.xml` 的 `capture_allow` 写 `com.tencent.mm|reminder_channel_id|u128`（取消后删除）；延时 → `snooze.xml` 写 `r:com.tencent.mm|reminder_channel_id|u128`（取消延时后清空）；diag 的 `allow +/-` / `snooze +/-` 带 `u128` 后缀。
+  - 手工在 `snooze.xml` 写同渠道两条规则（`r:tv.danmaku.bili|test_ch` 与 `…|u128`）后重启 App：回收站「已延时 2」分别显示「哔哩哔哩 · 测试渠道」/「哔哩哔哩 · 分身 · 测试渠道（分身（user 128））」；点分身那条的确认框有「空间：分身（user 128）」，主空间那条没有该行。取消主空间那条后剩 1 条。
+  - **分身卸载测试**（分身 128 的哔哩哔哩 `tv.danmaku.bili` 总开关 importance=NONE、无渠道）：`pm uninstall --user 128 tv.danmaku.bili` 后——分身应用区块 2 → 1（只剩微信）、回收站的分身规则仍在（标 user 128）、主空间「哔哩哔哩」卡片搜索显示只有「渠道 5」没有「延时」标签（分身规则没错计到主空间）、取消分身规则后 `snooze.xml` 清空。**注：`sbn.userId` 对 128 的值还没在真机日志看到（要等分身微信来新通知），目前只验证了 `u=0`。**
+  - **备份导入校验**：/sdcard/Download/notifmgr-rules-test.json（hidden 6 条：u0/u128/无 userId 各 1 + userId=-1/"abc"/99999 各 1；snooze 2 条：u128 + userId=-2）→ 回收站「导入规则」SAF 选文件 → 结果 `hidden=3 snooze=1 skipped=4`（diag 有 `rules import …`）；写入 `fake_ch_main`（u0）、`fake_ch_clone|u128`、`fake_ch_nouser`（→ 无后缀 = u0）、`r:com.eta.notifmgr|fake_sn_clone|u128`。测试数据已清（hidden 剩 1 条原来的 month_1st_notification，snooze 空，测试 JSON 已删）。
 - **v1.13.1（65）** 修标签被裁：`FlowLayout` 原来没把 padding 算进测量/布局（`clipToPadding` 默认 true），setPadding(top 7dp) 把每个标签顶部裁掉 ~21px、看起来互相压住。现在 onMeasure/onLayout 都按 padding 偏移、`clipToPadding = false`，宽高交给 `resolveSize`，子项用 AT_MOST 可用宽度测量。实测（uiautomator bounds）：FlowLayout 高 68→89，标签 y 从 1149+21=1170 开始，不再重叠。
 - **v1.13.0（64）** 界面术语「类别」统一改名「渠道」（全部界面文案 + README/docs）；应用卡片改成胶囊标签：`FlowLayout`（Ui.kt 新增，自动换行）里依次 通知 N（`hist.size`，主题色）/ 渠道 N（TAG_GRAY）/ 屏蔽 N（`Hidden.all` 按 pkg+uid 计数，`c.error`）/ 延时 N（`Snoozed.all` 按包名计数，新增 `TAG_AMBER`），>0 才显示；后面跟类型标签（横幅/响铃/静默/其他）和状态标签（已放行/总开关已关/系统），原来的「N 条通知 · M 个渠道」文字行和「已隐藏 N」标签去掉；排序在通知数之后加一级「屏蔽+延时规则数多的在前」；渠道页小标题改「通知渠道」。
 - **v1.12.1（63）** 修「有通知优先」不生效：原来判断「有通知」用 `ListenerService.items()`（通知栏实时项），接管把通知收走后它几乎为空，所有应用都算「没通知」；改用 `History.all()`（最近 48 小时通知组，按 userId 分组）。同时砍掉排序功能（sortMode / 排序 chip / app_sort 偏好全删），排序固定为 有通知置顶 → 组数多的在前 → 同数按名称 → 没通知按名称；`sig` 里加 `History.stamp()`。

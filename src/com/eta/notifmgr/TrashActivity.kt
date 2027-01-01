@@ -262,7 +262,7 @@ class TrashActivity : Activity() {
     private fun hiddenRow(key: String, pkg: String, chId: String, uid: Int = 0): View {
         val ri = Hidden.info(this, key)
         val chName = ri?.chanName?.takeIf { it.isNotEmpty() }
-            ?: ChanStore.chanName(this, pkg, chId).takeIf { it.isNotEmpty() }
+            ?: ChanStore.chanName(this, pkg, chId, uid).takeIf { it.isNotEmpty() }
         val name = AppMeta.labelFor(packageManager, pkg, uid)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -310,10 +310,9 @@ class TrashActivity : Activity() {
                 c.onSurfaceVariant, 12.5f).apply { setPadding(dp(4), dp(8), dp(4), dp(8)) })
             val box = card(c, c.surfaceContainerLow, 20, 0)
             snoozed.entries.sortedBy { it.value.until }.forEachIndexed { idx, (key, r) ->
-                val i = key.indexOf('|')
-                if (i <= 0) return@forEachIndexed
+                val rk = RuleKey.split(key) ?: return@forEachIndexed
                 if (idx > 0) box.addView(divider())
-                box.addView(snoozeRow(key.substring(0, i), key.substring(i + 1), r))
+                box.addView(snoozeRow(rk.first, rk.second, rk.third, r))
             }
             content.addView(box, lp().apply { topMargin = dp(4) })
         }
@@ -323,34 +322,37 @@ class TrashActivity : Activity() {
         rulesFooter(hidden.size, snoozed.size)
     }
 
-    private fun snoozeRow(pkg: String, chId: String, r: SnoozeRule): View {
+    private fun snoozeRow(pkg: String, chId: String, uid: Int, r: SnoozeRule): View {
         val chName = r.chanName.takeIf { it.isNotEmpty() }
-            ?: ChanStore.chanName(this, pkg, chId).takeIf { it.isNotEmpty() } ?: chId
-        val name = AppMeta.label(packageManager, pkg)
+            ?: ChanStore.chanName(this, pkg, chId, uid).takeIf { it.isNotEmpty() } ?: chId
+        val name = AppMeta.labelFor(packageManager, pkg, uid)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(12), dp(18), dp(12))
             isClickable = true
             background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
-            setOnClickListener { confirmUnsnooze(pkg, chId, name, chName, r) }
+            setOnClickListener { confirmUnsnooze(pkg, chId, uid, name, chName, r) }
         }
         row.addView(text("$name · $chName", c.onSurface, 15f, true))
-        row.addView(text("包名：$pkg · 渠道：$chId", c.onSurfaceVariant, 12f).apply { setPadding(0, dp(3), 0, 0) })
+        row.addView(text("包名：$pkg" + (if (uid != 0) " · 分身（user $uid）" else "") + " · 渠道：$chId",
+            c.onSurfaceVariant, 12f).apply { setPadding(0, dp(3), 0, 0) })
         row.addView(text(
             "延时到：${Hidden.fmtTime(r.until)}" + (if (r.hits > 0) " · 已自动延时 ${r.hits} 次" else ""),
             c.onSurfaceVariant, 12f).apply { setPadding(0, dp(2), 0, 0) })
         return row
     }
 
-    private fun confirmUnsnooze(pkg: String, chId: String, appName: String, chName: String, r: SnoozeRule) {
+    private fun confirmUnsnooze(pkg: String, chId: String, uid: Int, appName: String, chName: String, r: SnoozeRule) {
         confirmDialog("取消延时？",
-            "类型：$appName · $chName\n包名：$pkg\n渠道：$chId\n延时到：${Hidden.fmtTime(r.until)}\n\n" +
+            "类型：$appName · $chName\n包名：$pkg\n" +
+                (if (uid != 0) "空间：分身（user $uid）\n" else "") +
+                "渠道：$chId\n延时到：${Hidden.fmtTime(r.until)}\n\n" +
                 "取消后删除这条规则，之后这个类型的新通知正常显示；\n" +
                 "已被延时的通知会尝试立刻拉回来（个别拉不回就等它自然到期）。",
             "取消延时", c) {
             var back = 0
             r.keys.forEach { k -> if (ListenerService.unsnoozeKey(k)) back++ }
-            Snoozed.remove(this, pkg, chId)
+            Snoozed.remove(this, pkg, chId, uid)
             content.postDelayed({ if (!isFinishing) refresh() }, 600)
             toast("已取消延时" + if (back > 0) "，$back 条通知已拉回" else "")
             refresh()

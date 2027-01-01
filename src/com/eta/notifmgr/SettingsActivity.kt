@@ -340,7 +340,7 @@ class SettingsActivity : Activity() {
                 val err = ChanStore.suError
                 runOnUiThread {
                     chansBusy = false
-                    toast(if (err.isEmpty()) "已读取，共 ${m.size} 个应用" else "读取失败：${err.take(100)}")
+                    toast(if (err.isEmpty()) "已读取，共 ${m.size} 个应用（含分身空间）" else "读取失败：${err.take(100)}")
                     runSelfCheck()
                     forceRefresh()
                 }

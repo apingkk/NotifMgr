@@ -119,13 +119,24 @@ object Capture {
         return n
     }
 
-    /** 某个应用所有「渠道级」放行键（`包名|渠道ID` / `包名|渠道ID|uN`），不含整包与整包分身键 */
-    fun channelAllowKeys(c: Context, pkg: String): List<String> {
-        val userRe = Regex("^u\\d+$")
-        return allow(c).filter { k ->
+    /**
+     * 某个应用在某个用户空间里所有「渠道级」放行键（`包名|渠道ID` / `包名|渠道ID|uN`），
+     * 不含整包键（`包名`）与整包分身键（`包名|uN`）。
+     */
+    fun channelAllowKeys(c: Context, pkg: String, userId: Int = 0): List<String> {
+        val out = ArrayList<String>()
+        for (k in allow(c)) {
             val parts = k.split('|')
-            parts.size >= 2 && parts[0] == pkg && !userRe.matches(parts[1])
-        }.sorted()
+            if (parts.size < 2 || parts[0] != pkg) continue
+            val last = parts.last()
+            val hasUser = parts.size >= 3 && last.length > 1 && last[0] == 'u' && last.substring(1).all { it.isDigit() }
+            val end = if (hasUser) parts.size - 1 else parts.size
+            if (end < 2) continue                       // pkg|uN = 整包分身键，不是渠道键
+            val uid = if (hasUser) last.substring(1).toIntOrNull() ?: 0 else 0
+            if (uid != userId) continue
+            out.add(k)
+        }
+        return out.sorted()
     }
 
     // ---------------- 死循环保护 ----------------
@@ -242,7 +253,7 @@ object Capture {
         // 包括已经进回收站的记录：清除全部时它们被移进回收站，但系统里那条 snooze 还在，槽位照样被压着
         val pend = History.heldSnoozedAnywhere(c)
             .filter { !it.ongoing }
-            .filter { Snoozed.get(c, it.pkg, it.channel ?: "") == null }
+            .filter { Snoozed.get(c, it.pkg, it.channel ?: "", it.userId) == null }
         var n = 0
         pend.forEach { g ->
             if (ListenerService.releaseHeld(g.fkey)) {

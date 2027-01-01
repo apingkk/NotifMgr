@@ -31,6 +31,16 @@ class ListenerService : NotificationListenerService() {
         @JvmField @Volatile var instance: ListenerService? = null
         private var lastRetryAt = 0L
 
+        /**
+         * 通知所属的用户空间：优先用公开 API `StatusBarNotification.getUserId()`（API 21+）；
+         * 万一取不到才退回通知 key 的第一段（key = "user|pkg|id|tag|uid"）。
+         */
+        fun userOf(sbn: StatusBarNotification): Int {
+            val u = try { sbn.userId } catch (_: Throwable) { -1 }
+            if (u >= 0) return u
+            return sbn.key.split('|').firstOrNull()?.toIntOrNull() ?: 0
+        }
+
         /** 当前还在通知栏里的通知（posted 进、removed 出） */
         @Synchronized
         fun items(): List<Item> = ArrayList(ITEMS)
@@ -56,7 +66,7 @@ class ListenerService : NotificationListenerService() {
             val ts = sbn.postTime
             val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts))
             val ongoing = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0
-            val userId = sbn.key.split('|').firstOrNull()?.toIntOrNull() ?: 0
+            val userId = userOf(sbn)
             return Item(sbn.packageName, str(n, Notification.EXTRA_TITLE), str(n, Notification.EXTRA_TEXT),
                 time, sbn.key, n.channelId, imp, ts, ongoing, userId)
         }
@@ -92,18 +102,18 @@ class ListenerService : NotificationListenerService() {
                 if (pkg == s.packageName && (ch == Capture.CHANNEL || ch == KeepService.CHANNEL_IDLE)) continue
                 // 被收纳（snooze）的还在 activeNotifications 里，但它不在通知栏，别算进列表
                 if (Capture.isHeld(sbn.key)) continue
-                if (ch != null) Hidden.remember(s, pkg, ch)
+                val uid0 = userOf(sbn)
+                if (ch != null) Hidden.remember(s, pkg, ch, uid0)
                 // 隐藏规则（按用户空间分开）：常驻通知系统会拒绝撤销 → 跳过（不记命中、不反复尝试）
-                val uid0 = sbn.key.split('|').firstOrNull()?.toIntOrNull() ?: 0
                 if (ch != null && Hidden.contains(s, pkg, ch, uid0)) {
                     if ((n.flags and Notification.FLAG_ONGOING_EVENT) == 0) {
                         try { s.cancelNotification(sbn.key) } catch (_: Throwable) { }
                     }
                     continue
                 }
-                // 延时规则：继续按剩余时间延时
+                // 延时规则：继续按剩余时间延时（按用户空间分开）
                 if (ch != null) {
-                    val sr = Snoozed.get(s, pkg, ch)
+                    val sr = Snoozed.get(s, pkg, ch, uid0)
                     if (sr != null) {
                         val remain = (sr.until - now).coerceAtLeast(1L)
                         try { s.snoozeNotification(sbn.key, remain) } catch (_: Throwable) { }
@@ -208,7 +218,7 @@ class ListenerService : NotificationListenerService() {
             for (sbn in cur) {
                 if (sbn == null || sbn.notification == null) continue
                 if (sbn.packageName == s.packageName) continue          // 本应用的聚合 / 保活不动
-                val uid0 = sbn.key.split('|').firstOrNull()?.toIntOrNull() ?: 0
+                val uid0 = userOf(sbn)
                 if (Capture.isAllowed(s, sbn.packageName, sbn.notification.channelId, uid0)) continue  // 白名单 = 留在状态栏
                 if (Capture.isHeld(sbn.key)) continue                   // 已收纳的跳过
                 val ongoing = (sbn.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
@@ -268,14 +278,14 @@ class ListenerService : NotificationListenerService() {
 
     private fun handle(sbn: StatusBarNotification?, rm: RankingMap?) {
         if (sbn == null) return
-        dbg("HANDLE ${sbn.packageName} ${briefKey(sbn.key)} nnull=${sbn.notification == null}")
+        dbg("HANDLE ${sbn.packageName} u=${userOf(sbn)} ${briefKey(sbn.key)} nnull=${sbn.notification == null}")
         if (sbn.notification == null) return
         val ch = sbn.notification.channelId
         // 本应用自己的聚合常驻 / 保活通知：不记历史、不上列表（否则接管模式下会被自己刷屏）
         if (sbn.packageName == packageName && (ch == Capture.CHANNEL || ch == KeepService.CHANNEL_IDLE)) return
-        if (ch != null) Hidden.remember(this, sbn.packageName, ch)
+        val uid = userOf(sbn)
+        if (ch != null) Hidden.remember(this, sbn.packageName, ch, uid)
         // 规则：该包该渠道被标了【隐藏】→ 立刻撤销（按用户空间分开：分身 128 与主空间互不影响）
-        val uid = sbn.key.split('|').firstOrNull()?.toIntOrNull() ?: 0
         if (ch != null && Hidden.contains(this, sbn.packageName, ch, uid)) {
             val ongoing = (sbn.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
             if (ongoing) {
@@ -294,12 +304,12 @@ class ListenerService : NotificationListenerService() {
         }
         // 规则：这个通知类型在延时中 → 继续按剩余时间延时（到期后规则自动失效）
         if (ch != null) {
-            val sr = Snoozed.get(this, sbn.packageName, ch)
+            val sr = Snoozed.get(this, sbn.packageName, ch, uid)
             if (sr != null) {
                 val remain = (sr.until - System.currentTimeMillis()).coerceAtLeast(1L)
                 try {
                     snoozeNotification(sbn.key, remain)
-                    Snoozed.hit(this, sbn.packageName, ch, sbn.key)
+                    Snoozed.hit(this, sbn.packageName, ch, sbn.key, uid)
                     dbg("SNOOZE-RULE ${sbn.packageName} / $ch → snooze ${remain / 60_000}m")
                     Log.i(TAG, "snooze-rule ${sbn.packageName} / $ch remain=${remain / 60_000}m")
                 } catch (t: Throwable) { Log.w(TAG, "snooze rule failed", t) }
@@ -357,7 +367,7 @@ class ListenerService : NotificationListenerService() {
             if (sbn == null || sbn.notification == null) continue
             val ch = sbn.notification.channelId
             if (sbn.packageName == packageName) continue
-            val uid2 = sbn.key.split('|').firstOrNull()?.toIntOrNull() ?: 0
+            val uid2 = userOf(sbn)
             if (Capture.isAllowed(s, sbn.packageName, ch, uid2)) continue
             if (Capture.isHeld(sbn.key)) continue
             if (Capture.isReleased(sbn.key)) continue     // 手动释放回通知栏的，别又收回去

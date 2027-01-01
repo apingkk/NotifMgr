@@ -22,7 +22,10 @@ object ChanStore {
 
     @Volatile var suError: String = ""
 
-    /** pkg -> (允许通知开关 / null=未知, 渠道列表) */
+    /** 缓存键：主用户 = 包名；分身 = `包名|u128` */
+    fun key(pkg: String, userId: Int = 0): String = if (userId == 0) pkg else "$pkg|u$userId"
+
+    /** key -> (允许通知开关 / null=未知, 渠道列表) */
     @Volatile private var cache: Map<String, Pair<Boolean?, List<Chan>>> = emptyMap()
     @Volatile private var cacheAt = 0L
 
@@ -39,12 +42,12 @@ object ChanStore {
 
         val chs = HashMap<String, ArrayList<Chan>>()
         val allow = HashMap<String, Boolean>()
-        var curPkg: String? = null
+        var curKey: String? = null
         var cur: Chan? = null
 
         fun flush() {
             val cc = cur ?: return
-            val p = curPkg ?: return
+            val p = curKey ?: return
             chs.getOrPut(p) { ArrayList() }.add(cc)
             cur = null
         }
@@ -57,16 +60,17 @@ object ChanStore {
             if (ma != null) {
                 flush()
                 val pack = ma.groupValues[1]
-                curPkg = pack
+                // uid = userId * 100000 + appId：主用户 0（如 10264），分身 128（如 12810264）
                 val uid = ma.groupValues[2].toIntOrNull() ?: -1
-                if (uid in 0 until 100000) {   // 只看主用户（user 0）
-                    val m = P_ALLOW.find(ma.groupValues[3])
-                    if (m != null) allow[pack] = m.groupValues[1] != "NONE"
-                }
+                val userId = if (uid >= 0) uid / 100000 else 0
+                val k = key(pack, userId)
+                curKey = k
+                val m = P_ALLOW.find(ma.groupValues[3])
+                if (m != null) allow[k] = m.groupValues[1] != "NONE"
                 continue
             }
-            if (curPkg == null) continue
-            if (indent <= 6) { flush(); curPkg = null; continue }
+            if (curKey == null) continue
+            if (indent <= 6) { flush(); curKey = null; continue }
             if (line.startsWith("NotificationChannelGroup{")) {
                 flush()
             } else if (line.startsWith("NotificationChannel{")) {
@@ -96,9 +100,10 @@ object ChanStore {
         return res
     }
 
-    /** 取某包某渠道名（没缓存到就返回 id） */
-    fun chanName(c: Context, pkg: String, ch: String): String {
-        val m = cache[pkg]?.second
+    /** 取某包某渠道名（没缓存到就返回 id）；分身查不到时退到主用户的渠道名 */
+    fun chanName(c: Context, pkg: String, ch: String, userId: Int = 0): String {
+        val k = key(pkg, userId)
+        val m = cache[k]?.second ?: (if (userId != 0) cache[pkg]?.second else null)
         return m?.firstOrNull { it.id == ch }?.name?.takeIf { it.isNotEmpty() } ?: ch
     }
 }

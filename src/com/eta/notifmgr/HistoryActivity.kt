@@ -551,7 +551,7 @@ class HistoryActivity : Activity() {
     /** 屏蔽该类型（本机隐藏规则）：以后同渠道通知到达自动撤销；当前这类通知撤掉、记录移入回收站 */
     private fun askHideType(g: HistGroup, ch: String) {
         val app = AppMeta.labelFor(packageManager, g.pkg, g.userId)
-        val chName = ChanStore.chanName(this, g.pkg, ch).ifEmpty { ch }
+        val chName = ChanStore.chanName(this, g.pkg, ch, g.userId).ifEmpty { ch }
         val risky = g.pkg in SYSTEM_PKGS || RISKY_CH.any { ch.contains(it, ignoreCase = true) }
         val cnt = History.all(this).count { it.pkg == g.pkg && it.channel == ch && it.userId == g.userId }
         confirmDialog(

@@ -38,24 +38,10 @@ object Hidden {
      * 规则键：user 0 = `包名|渠道ID`（兼容旧格式）；分身空间 = `包名|渠道ID|u128`。
      * 主空间和分身空间的规则互不影响。
      */
-    fun keyOf(pkg: String, ch: String, userId: Int = 0): String =
-        if (userId == 0) "$pkg|$ch" else "$pkg|$ch|u$userId"
+    fun keyOf(pkg: String, ch: String, userId: Int = 0): String = RuleKey.of(pkg, ch, userId)
 
     /** 从键里拆出 (包名, 渠道ID, 用户号)；渠道 ID 本身可能含 '|'，按最后一段 uN 判断 */
-    fun split(key: String): Triple<String, String, Int>? {
-        val parts = key.split('|')
-        if (parts.size < 2) return null
-        var end = parts.size
-        var userId = 0
-        if (parts.size >= 3) {
-            val last = parts.last()
-            if (last.length > 1 && last[0] == 'u' && last.substring(1).all { it.isDigit() }) {
-                userId = last.substring(1).toIntOrNull() ?: 0
-                end = parts.size - 1
-            }
-        }
-        return Triple(parts[0], parts.subList(1, end).joinToString("|"), userId)
-    }
+    fun split(key: String): Triple<String, String, Int>? = RuleKey.split(key)
 
     fun contains(c: Context, pkg: String?, ch: String?, userId: Int = 0): Boolean {
         if (pkg == null || ch == null) return false
@@ -85,7 +71,7 @@ object Hidden {
         val k = keyOf(pkg, ch, userId)
         if (!s.remove(k)) {
             s.add(k)
-            putInfo(c, k, RuleInfo(createdAt = System.currentTimeMillis(), chanName = ChanStore.chanName(c, pkg, ch)))
+            putInfo(c, k, RuleInfo(createdAt = System.currentTimeMillis(), chanName = ChanStore.chanName(c, pkg, ch, userId)))
             Diag.d(c, "hidden + $k")
         } else {
             sp(c).edit().remove(META + k).apply()
@@ -167,17 +153,18 @@ object Hidden {
     }
 
     @Synchronized
-    fun remember(c: Context, pkg: String?, ch: String?) {
+    fun remember(c: Context, pkg: String?, ch: String?, userId: Int = 0) {
         if (pkg == null || ch == null) return
         val s = sp(c).getStringSet(SEEN, emptySet<String>())?.toMutableSet() ?: mutableSetOf()
-        if (s.add("$pkg|$ch")) sp(c).edit().putStringSet(SEEN, s).apply()
+        if (s.add(RuleKey.of(pkg, ch, userId))) sp(c).edit().putStringSet(SEEN, s).apply()
     }
 
-    fun seen(c: Context, pkg: String): Set<String> {
+    /** 某包在某用户空间里见过的渠道 ID（v1.13.2 起 seen 也按空间存：旧数据没有后缀按主空间算） */
+    fun seen(c: Context, pkg: String, userId: Int = 0): Set<String> {
         val out = LinkedHashSet<String>()
         sp(c).getStringSet(SEEN, emptySet<String>())?.forEach { k ->
-            val i = k.indexOf('|')
-            if (i > 0 && k.substring(0, i) == pkg) out.add(k.substring(i + 1))
+            val rk = RuleKey.split(k) ?: return@forEach
+            if (rk.first == pkg && rk.third == userId) out.add(rk.second)
         }
         return out
     }

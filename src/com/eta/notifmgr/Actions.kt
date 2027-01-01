@@ -47,7 +47,7 @@ fun Activity.notifActions(i: ListenerService.Item, c: M3, onChanged: () -> Unit)
                         RISKY_CH.any { chId.contains(it, ignoreCase = true) }
                     val doHide = {
                         Diag.d(this, "act hide ${i.pkg}|$chId risky=$risky ongoing=${i.ongoing}")
-                        Hidden.add(this, i.pkg, chId, ChanStore.chanName(this, i.pkg, chId), i.imp, i.userId)
+                        Hidden.add(this, i.pkg, chId, ChanStore.chanName(this, i.pkg, chId, i.userId), i.imp, i.userId)
                         // 与「延时此类型」对齐：同渠道当前还在通知栏里的其它通知也一并撤销（常驻的跳过，系统会拒）
                         ListenerService.items()
                             .filter { it.pkg == i.pkg && it.channel == chId && it.userId == i.userId && it.key != i.key && !it.ongoing }
@@ -156,18 +156,18 @@ internal fun hideTypeNow(a: Activity, pkg: String, ch: String, userId: Int, chNa
 }
 
 /** 按类型延时：先把通知栏里这个类型当前的通知延后，再写规则（之后同类型新通知到达也会自动延时）。返回延时的条数 */
-internal fun snoozeTypeNow(a: Activity, pkg: String, ch: String, chName: String, ms: Long): Int {
-    val keys = ListenerService.items().filter { it.pkg == pkg && it.channel == ch }.map { it.key }
+internal fun snoozeTypeNow(a: Activity, pkg: String, ch: String, chName: String, ms: Long, userId: Int = 0): Int {
+    val keys = ListenerService.items().filter { it.pkg == pkg && it.channel == ch && it.userId == userId }.map { it.key }
     keys.forEach { ListenerService.snoozeKey(it, ms) }
-    Snoozed.put(a, pkg, ch, System.currentTimeMillis() + ms, chName, keys)
-    Diag.d(a, "act snooze-type $pkg|$ch ms=$ms keys=${keys.size}")
+    Snoozed.put(a, pkg, ch, System.currentTimeMillis() + ms, chName, keys, userId)
+    Diag.d(a, "act snooze-type ${RuleKey.of(pkg, ch, userId)} ms=$ms keys=${keys.size}")
     return keys.size
 }
 
 /** 取消某类型的延时：删规则 + 把当时被延时的通知用极短 snooze 拉回来，返回拉回条数 */
-internal fun cancelSnoozeTypeNow(a: Activity, pkg: String, ch: String): Int {
-    Diag.d(a, "act unsnooze-type $pkg|$ch")
-    val r = Snoozed.remove(a, pkg, ch)
+internal fun cancelSnoozeTypeNow(a: Activity, pkg: String, ch: String, userId: Int = 0): Int {
+    Diag.d(a, "act unsnooze-type ${RuleKey.of(pkg, ch, userId)}")
+    val r = Snoozed.remove(a, pkg, ch, userId)
     var back = 0
     (r?.keys ?: emptyList()).forEach { k -> if (ListenerService.unsnoozeKey(k)) back++ }
     return back
@@ -193,8 +193,8 @@ private fun Activity.snoozeDialog(i: ListenerService.Item, c: M3, onChanged: () 
         }
         return
     }
-    val rule = Snoozed.get(this, i.pkg, chId)
-    val chName = ChanStore.chanName(this, i.pkg, chId).takeIf { it.isNotEmpty() } ?: chId
+    val rule = Snoozed.get(this, i.pkg, chId, i.userId)
+    val chName = ChanStore.chanName(this, i.pkg, chId, i.userId).takeIf { it.isNotEmpty() } ?: chId
     val names = listOf("15 分钟", "1 小时", "4 小时", "明天 9 点", "1 天", "7 天", "30 天", "永久（手动取消）")
     val opts = ArrayList<String>()
     if (rule != null) opts.add("取消延时（恢复此类型）")
@@ -205,14 +205,14 @@ private fun Activity.snoozeDialog(i: ListenerService.Item, c: M3, onChanged: () 
     } else "类型：$chName\n整类一起延时，之后同类型新通知也会自动延时；到期自动恢复"
     optionsDialog("延时此类型", opts, c, desc) { which ->
         val off = if (rule != null) 1 else 0
-        if (rule != null && which == 0) { cancelTypeSnooze(i.pkg, chId); onChanged(); return@optionsDialog }
+        if (rule != null && which == 0) { cancelTypeSnooze(i.pkg, chId, i.userId); onChanged(); return@optionsDialog }
         val k = which - off
         val ms = if (k == 3) msUntilTomorrow9() else durMs(k)
         val until = now + ms
-        val keys = ListenerService.items().filter { it.pkg == i.pkg && it.channel == chId }.map { it.key }
+        val keys = ListenerService.items().filter { it.pkg == i.pkg && it.channel == chId && it.userId == i.userId }.map { it.key }
         keys.forEach { ListenerService.snoozeKey(it, ms) }
-        Snoozed.put(this, i.pkg, chId, until, chName, keys)
-        Diag.d(this, "act snooze-type ${i.pkg}|$chId idx=$k ms=$ms keys=${keys.size}")
+        Snoozed.put(this, i.pkg, chId, until, chName, keys, i.userId)
+        Diag.d(this, "act snooze-type ${RuleKey.of(i.pkg, chId, i.userId)} idx=$k ms=$ms keys=${keys.size}")
         toast(
             if (k == names.size - 1) "已永久延时此类型（可在设置里取消）"
             else "已延时此类型：${names[k]}（${keys.size} 条）"
@@ -234,9 +234,9 @@ private fun durMs(idx: Int): Long = when (idx) {
 }
 
 /** 取消某类型的延时：删规则 + 把当时被延时的通知用极短 snooze 拉回来 */
-private fun Activity.cancelTypeSnooze(pkg: String, chId: String) {
-    Diag.d(this, "act unsnooze-type $pkg|$chId")
-    val r = Snoozed.remove(this, pkg, chId)
+private fun Activity.cancelTypeSnooze(pkg: String, chId: String, userId: Int = 0) {
+    Diag.d(this, "act unsnooze-type ${RuleKey.of(pkg, chId, userId)}")
+    val r = Snoozed.remove(this, pkg, chId, userId)
     val keys = r?.keys ?: emptyList()
     var back = 0
     keys.forEach { k -> if (ListenerService.unsnoozeKey(k)) back++ }

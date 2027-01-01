@@ -47,11 +47,11 @@ object RuleBackup {
 
         val s = JSONArray()
         for ((k, r) in Snoozed.all(c).toSortedMap()) {
-            val i = k.indexOf('|')
-            if (i <= 0) continue
+            val rk = RuleKey.split(k) ?: continue
             s.put(JSONObject().apply {
-                put("packageName", k.substring(0, i))
-                put("channelId", k.substring(i + 1))
+                put("packageName", rk.first)
+                put("channelId", rk.second)
+                put("userId", rk.third)
                 put("channelName", r.chanName)
                 put("action", "snooze")
                 put("createdAt", r.createdAt)
@@ -68,6 +68,27 @@ object RuleBackup {
 
     fun isRisky(pkg: String, ch: String): Boolean =
         pkg in SYSTEM_PKGS || RISKY_CH.any { ch.contains(it, ignoreCase = true) }
+
+    /**
+     * 从备份对象里读 userId：缺字段 / null → 0（旧备份没有这个字段，按主空间兼容）；
+     * 类型不对、负数或超出 Android 用户号上限（21474）→ null，调用方跳过这条。
+     * 不静默把非法值改成 0 —— 那会把一条分身规则悄悄变成作用更宽的主空间规则。
+     */
+    internal fun userIdOf(o: JSONObject): Int? {
+        if (!o.has("userId") || o.isNull("userId")) return 0
+        val raw = o.opt("userId")
+        val n: Int? = when (raw) {
+            is Int -> raw
+            is Long -> if (raw in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) raw.toInt() else null
+            is Number -> {
+                val d = raw.toDouble()
+                if (d >= 0 && d <= RuleKey.MAX_USER_ID && d == Math.floor(d)) d.toInt() else null
+            }
+            is String -> raw.trim().toIntOrNull()
+            else -> null
+        }
+        return if (n != null && n in 0..RuleKey.MAX_USER_ID) n else null
+    }
 
     /** 只读解析，不改任何数据；用于导入前给用户看「含敏感规则清单」 */
     fun scan(text: String): Scan {
@@ -106,8 +127,8 @@ object RuleBackup {
             val o = hArr.optJSONObject(i) ?: continue
             val pkg = o.optString("packageName", "")
             val ch = o.optString("channelId", "")
-            val uid = o.optInt("userId", 0)
-            if (pkg.isEmpty() || ch.isEmpty()) { skip++; continue }
+            val uid = userIdOf(o)
+            if (pkg.isEmpty() || ch.isEmpty() || uid == null) { skip++; continue }
             if (Hidden.contains(c, pkg, ch, uid)) { skip++; continue }
             Hidden.restore(c, pkg, ch, o.optString("channelName", ""),
                 o.optLong("createdAt", 0L), o.optLong("lastHit", 0L),
@@ -121,10 +142,11 @@ object RuleBackup {
             val pkg = o.optString("packageName", "")
             val ch = o.optString("channelId", "")
             val until = o.optLong("until", 0L)
-            if (pkg.isEmpty() || ch.isEmpty() || until <= System.currentTimeMillis()) { skip++; continue }
-            if (Snoozed.get(c, pkg, ch) != null) { skip++; continue }
+            val uid = userIdOf(o)
+            if (pkg.isEmpty() || ch.isEmpty() || uid == null || until <= System.currentTimeMillis()) { skip++; continue }
+            if (Snoozed.get(c, pkg, ch, uid) != null) { skip++; continue }
             Snoozed.restore(c, pkg, ch, until, o.optLong("createdAt", 0L),
-                o.optInt("hitCount", 0), o.optString("channelName", ""))
+                o.optInt("hitCount", 0), o.optString("channelName", ""), uid)
             sno++
         }
         Diag.d(c, "rules import hidden=$hid snooze=$sno skipped=$skip")

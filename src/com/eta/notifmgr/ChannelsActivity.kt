@@ -25,6 +25,8 @@ import android.widget.Toast
 class ChannelsActivity : Activity() {
     private lateinit var c: M3
     private lateinit var pkg: String
+    /** 用户空间：0 = 主用户，128 = 分身；本页的规则 / 放行 / 渠道列表都按这个空间走 */
+    private var userId = 0
     private lateinit var content: LinearLayout
     private val expanded = HashSet<String>()
     private var lastSig = "?"
@@ -47,6 +49,7 @@ class ChannelsActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         pkg = intent.getStringExtra("pkg") ?: ""
+        userId = intent.getIntExtra("userId", 0)
         c = M3.of(this)
         themeKey0 = Theme.key(this)
 
@@ -58,7 +61,7 @@ class ChannelsActivity : Activity() {
             v.setPadding(0, ins.systemWindowInsetTop, 0, ins.systemWindowInsetBottom)
             ins
         }
-        val label = AppMeta.label(packageManager, pkg)
+        val label = AppMeta.labelFor(packageManager, pkg, userId)
         root.addView(topBar(c, label, onBack = { finish() },
             actions = listOf("⟳" to { loadInfo(force = true) })), lp())
 
@@ -81,9 +84,9 @@ class ChannelsActivity : Activity() {
         if (!force && infoCh != null && System.currentTimeMillis() - infoAt < 60_000) return
         infoLoading = true
         val app = applicationContext
-        val p = pkg
+        val k = ChanStore.key(pkg, userId)
         Thread {
-            val i = try { ChanStore.all(app, force)[p] } catch (_: Throwable) { null }
+            val i = try { ChanStore.all(app, force)[k] } catch (_: Throwable) { null }
             runOnUiThread {
                 infoLoading = false
                 infoCh = i
@@ -109,7 +112,7 @@ class ChannelsActivity : Activity() {
     private fun forceRefresh() { lastSig = "?"; refresh() }
 
     private fun refresh() {
-        val items = ListenerService.items().filter { it.pkg == pkg }
+        val items = ListenerService.items().filter { it.pkg == pkg && it.userId == userId }
         // 缓存过期就在后台补读（主线程不跑 shell）
         if (!infoLoading && System.currentTimeMillis() - infoAt > 60_000) loadInfo(force = false)
         val info = infoCh
@@ -122,12 +125,12 @@ class ChannelsActivity : Activity() {
             val id = i.channel
             if (!id.isNullOrEmpty() && !merged.containsKey(id)) merged[id] = Chan(id = id, imp = i.imp)
         }
-        Hidden.seen(this, pkg).forEach { id -> if (!merged.containsKey(id)) merged[id] = Chan(id = id) }
+        Hidden.seen(this, pkg, userId).forEach { id -> if (!merged.containsKey(id)) merged[id] = Chan(id = id) }
 
         val hiddenAll = Hidden.all(this)
         snoozeNow = Snoozed.all(this)
         allowAll = Capture.allow(this)
-        chanAllow = Capture.channelAllowKeys(this, pkg).toSet()
+        chanAllow = Capture.channelAllowKeys(this, pkg, userId).toSet()
         val sig = buildString {
             append(pkg).append('|').append(allow)
             append('|').append(allowAll.hashCode())
@@ -145,7 +148,7 @@ class ChannelsActivity : Activity() {
     private fun build(allow: Boolean?, chs: List<Chan>, items: List<ListenerService.Item>, hiddenSet: Set<String>) {
         content.removeAllViews()
         val pm = packageManager
-        val label = AppMeta.label(pm, pkg)
+        val label = AppMeta.labelFor(pm, pkg, userId)
         val ver = AppMeta.version(pm, pkg)
 
         // 头部：图标 + 名称 + 版本 + ⓘ
@@ -190,9 +193,9 @@ class ChannelsActivity : Activity() {
             ac.addView(text("已放行此渠道（不接管）${chanAllow.size}", c.onSurfaceVariant, 12.5f, true)
                 .apply { setPadding(dp(18), dp(12), dp(18), dp(4)) })
             chanAllow.forEachIndexed { i, key ->
-                val chId = key.split('|')[1]
+                val chId = RuleKey.split(key)?.second ?: return@forEachIndexed
                 val chName = chs.firstOrNull { it.id == chId }?.name?.takeIf { it.isNotEmpty() }
-                    ?: ChanStore.chanName(this, pkg, chId).takeIf { it.isNotEmpty() } ?: chId
+                    ?: ChanStore.chanName(this, pkg, chId, userId).takeIf { it.isNotEmpty() } ?: chId
                 if (i > 0) ac.addView(View(this).apply {
                     setBackgroundColor(tint(c.outlineVariant, 0.55f))
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply { marginStart = dp(18) }
@@ -248,7 +251,7 @@ class ChannelsActivity : Activity() {
     private fun channelCard(ch: Chan, notifs: List<ListenerService.Item>, hiddenSet: Set<String>, isChannel: Boolean): LinearLayout {
         val key = if (isChannel) ch.id else " none"
         val isOpen = expanded.contains(key)
-        val hidden = isChannel && hiddenSet.contains("$pkg|${ch.id}")
+        val hidden = isChannel && hiddenSet.contains(Hidden.keyOf(pkg, ch.id, userId))
         val cd = card(c, c.surfaceContainerLow, 20, 0)
 
         val head = LinearLayout(this).apply {
@@ -274,7 +277,7 @@ class ChannelsActivity : Activity() {
             head.addView(tag("${notifs.size} 条", c.primary, c.isDark),
                 lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
         }
-        if (isChannel && snoozeNow.containsKey("$pkg|${ch.id}")) {
+        if (isChannel && snoozeNow.containsKey(RuleKey.of(pkg, ch.id, userId))) {
             head.addView(tag("已延时", TAG_BLUE, c.isDark),
                 lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
         }
@@ -342,6 +345,7 @@ class ChannelsActivity : Activity() {
     }
 
     private fun openAppNotificationSettings() {
+        if (userId != 0) { toast("分身的通知设置没有可直达的系统页面，请到系统设置里查看"); return }
         try {
             startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, pkg))
@@ -353,11 +357,11 @@ class ChannelsActivity : Activity() {
      * 屏蔽与延时和消息页左滑的那两个动作同一套实现（Actions.kt 的 hideTypeNow / snoozeTypeNow）。
      */
     private fun showChannelMenu(ch: Chan) {
-        val key = Capture.chanKey(pkg, ch.id, 0)
+        val key = Capture.chanKey(pkg, ch.id, userId)
         val allowed = allowAll.contains(key)
-        val hiddenNow = Hidden.contains(this, pkg, ch.id, 0)
-        val snooze = Snoozed.get(this, pkg, ch.id)
-        val pkgAllowed = allowAll.contains(Capture.appKey(pkg, 0))
+        val hiddenNow = Hidden.contains(this, pkg, ch.id, userId)
+        val snooze = Snoozed.get(this, pkg, ch.id, userId)
+        val pkgAllowed = allowAll.contains(Capture.appKey(pkg, userId))
         val name = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id
 
         val opts = ArrayList<String>()
@@ -381,12 +385,13 @@ class ChannelsActivity : Activity() {
 
         optionsDialog(name, opts, c, desc) { which ->
             when (which) {
-                0 -> openChannelSetting(ch.id)
+                0 -> if (userId == 0) openChannelSetting(ch.id)
+                     else toast("分身的渠道没有可跳转的系统页面，请到系统设置里查看")
                 1 -> toggleChannelAllow(ch)
                 2 -> {
                     if (hiddenNow) {
-                        Hidden.remove(this, pkg, ch.id, 0)
-                        Diag.d(this, "act unhide $pkg|${ch.id}")
+                        Hidden.remove(this, pkg, ch.id, userId)
+                        Diag.d(this, "act unhide ${Hidden.keyOf(pkg, ch.id, userId)}")
                         toast("已取消屏蔽：之后的这类通知会重新显示")
                         forceRefresh()
                     } else askHideChannel(ch)
@@ -396,7 +401,7 @@ class ChannelsActivity : Activity() {
                 5 -> doSnoozeChannel(ch, MS_30D, "30 天")
                 6 -> doSnoozeChannel(ch, PERMANENT_MS, "永久（手动取消）")
                 snIdx -> {
-                    val back = cancelSnoozeTypeNow(this, pkg, ch.id)
+                    val back = cancelSnoozeTypeNow(this, pkg, ch.id, userId)
                     toast("已取消此类型的延时" + if (back > 0) "，$back 条通知已拉回" else "（没有正在延时的通知）")
                     forceRefresh()
                 }
@@ -408,9 +413,9 @@ class ChannelsActivity : Activity() {
     private fun askHideChannel(ch: Chan) {
         val chName = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id
         val risky = pkg in SYSTEM_PKGS || RISKY_CH.any { ch.id.contains(it, ignoreCase = true) }
-        val cnt = History.all(this).count { it.pkg == pkg && it.channel == ch.id }
+        val cnt = History.all(this).count { it.pkg == pkg && it.channel == ch.id && it.userId == userId }
         val doHide = {
-            val moved = hideTypeNow(this, pkg, ch.id, 0, chName, ch.imp)
+            val moved = hideTypeNow(this, pkg, ch.id, userId, chName, ch.imp)
             toast("已屏蔽「$chName」" + if (moved > 0) " · $moved 条记录移入回收站" else "")
             forceRefresh()
         }
@@ -433,13 +438,13 @@ class ChannelsActivity : Activity() {
 
     private fun doSnoozeChannel(ch: Chan, ms: Long, label: String) {
         val chName = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id
-        val n = snoozeTypeNow(this, pkg, ch.id, chName, ms)
+        val n = snoozeTypeNow(this, pkg, ch.id, chName, ms, userId)
         toast("已延时「$chName」：$label" + if (n > 0) "（$n 条）" else "")
         forceRefresh()
     }
 
     private fun toggleChannelAllow(ch: Chan) {
-        val key = Capture.chanKey(pkg, ch.id, 0)
+        val key = Capture.chanKey(pkg, ch.id, userId)
         val name = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id
         if (allowAll.contains(key)) {
             Capture.removeAllow(this, key)
@@ -447,7 +452,7 @@ class ChannelsActivity : Activity() {
             toast("已取消放行此渠道：$name")
         } else {
             Capture.addAllow(this, key)
-            val n = Capture.releaseHeldNow(this, pkg, 0, ch.id)
+            val n = Capture.releaseHeldNow(this, pkg, userId, ch.id)
             Diag.d(this, "allow + $key released=$n")
             toast(if (n > 0) "已放行此渠道：$name，并释放了 $n 条已收纳的通知" else "已放行此渠道：$name（不接管）")
         }

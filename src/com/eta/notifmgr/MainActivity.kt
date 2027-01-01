@@ -401,17 +401,9 @@ class MainActivity : Activity() {
         allowSet = allow
         // 标签计数：屏蔽规则（按 包名+用户空间）、延时规则（按包名）；通知数和渠道数在构造 Row 时算
         val hiddenAll = Hidden.all(this@MainActivity)
-        val hiddenBy = HashMap<String, Int>()   // "包名|用户号"
-        hiddenAll.forEach { k ->
-            val sp = Hidden.split(k) ?: return@forEach
-            val key = sp.first + "|" + sp.third
-            hiddenBy[key] = (hiddenBy[key] ?: 0) + 1
-        }
-        val snoozeBy = HashMap<String, Int>()   // 包名
-        Snoozed.all(this@MainActivity).keys.forEach { k ->
-            val pk = k.substringBefore('|')
-            snoozeBy[pk] = (snoozeBy[pk] ?: 0) + 1
-        }
+        // 标签计数：规则按「包名|用户号」分组（和渠道页 / 回收站 / 备份同一套 RuleKey 规则）
+        val hiddenBy = RuleKey.countByUser(hiddenAll)
+        val snoozeBy = RuleKey.countByUser(Snoozed.all(this@MainActivity).keys)
         val sig = buildString {
             append(appsStamp).append('|').append(scope)
             append('|').append(query).append('|').append(conn).append(g)
@@ -446,14 +438,14 @@ class MainActivity : Activity() {
             if (seen.containsKey(pkg)) return
             seen[pkg] = AppBasic(pkg, LABELS[pkg] ?: AppMeta.label(packageManager, pkg).also { LABELS[pkg] = it }, false)
         }
-        chans.keys.forEach { add(it) }
+        chans.keys.forEach { k -> if (!k.contains('|')) add(k) }   // 分身键 `pkg|uN` 不算主空间候选
         histMain.keys.forEach { add(it) }
 
         val rows = seen.values.filter { keep(it.pkg, it.label, it.system, 0) }.map { a ->
             Row(a.pkg, a.label, a.system, histMain[a.pkg] ?: emptyList(),
-                chans[a.pkg]?.second?.count { !it.deleted } ?: 0,
+                chans[ChanStore.key(a.pkg, 0)]?.second?.count { !it.deleted } ?: 0,
                 hiddenCount = hiddenBy["${a.pkg}|0"] ?: 0,
-                snoozeCount = snoozeBy[a.pkg] ?: 0)
+                snoozeCount = snoozeBy["${a.pkg}|0"] ?: 0)
         }.sortedWith(byRule)
 
         // 分身应用（顶部区块，勾选写 包名|uN，跟主空间分开）；「系统」筛选下不显示分身
@@ -462,7 +454,7 @@ class MainActivity : Activity() {
             .map { a ->
                 Row(a.pkg, a.label, false, hist.filter { it.pkg == a.pkg && it.userId == a.userId }, 0, a.userId,
                     hiddenCount = hiddenBy["${a.pkg}|${a.userId}"] ?: 0,
-                    snoozeCount = snoozeBy[a.pkg] ?: 0)
+                    snoozeCount = snoozeBy["${a.pkg}|${a.userId}"] ?: 0)
             }
             .sortedWith(byRule)
 
@@ -530,7 +522,7 @@ class MainActivity : Activity() {
         val pm = packageManager
         val pkg = r.pkg
         val list = r.hist
-        val info = chans[pkg]
+        val info = chans[ChanStore.key(pkg, r.userId)]
         val totalCh = info?.second?.count { !it.deleted } ?: 0
         val activeCh = list.mapNotNull { it.channel }.distinct().size
         val chCount = maxOf(totalCh, activeCh)
@@ -544,7 +536,8 @@ class MainActivity : Activity() {
             background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)),
                 rounded(this@MainActivity, c.surfaceContainerLow, 16), null)
             setOnClickListener {
-                startActivity(Intent(this@MainActivity, ChannelsActivity::class.java).putExtra("pkg", pkg))
+                startActivity(Intent(this@MainActivity, ChannelsActivity::class.java)
+                    .putExtra("pkg", pkg).putExtra("userId", r.userId))
             }
         }
         row.addView(appIcon(pm, pkg, 46))
