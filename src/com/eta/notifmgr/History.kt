@@ -30,12 +30,16 @@ data class HistGroup(
     /** >0 = 已放回通知栏（不再自动放回）；0 = 还收纳着 */
     val relTs: Long = 0L,
     /** 常驻 / 前台服务通知（FLAG_ONGOING_EVENT）：进「消息」页不会自动释放回来，只能手动或加白名单 */
-    val ongoing: Boolean = false
+    val ongoing: Boolean = false,
+    /** 通知所属用户：0 = 主用户；非 0（如 128）= 分身应用空间 */
+    val userId: Int = 0
 ) {
     val lastTs: Long get() = entries.firstOrNull()?.ts ?: 0L
     val latestText: String get() = entries.firstOrNull()?.text ?: ""
     val count: Int get() = entries.size
-    fun key(): String = if (nkey.isNotEmpty()) "$pkg|$nkey|$title" else "$pkg|${channel ?: ""}|$title"
+    fun key(): String =
+        (if (nkey.isNotEmpty()) "$pkg|$nkey|$title" else "$pkg|${channel ?: ""}|$title") +
+            if (userId != 0) "|u$userId" else ""
 }
 
 /**
@@ -131,6 +135,7 @@ object History {
                     val fkey = o.optString("fkey", "")
                     val relTs = o.optLong("relTs", 0L)
                     val ongoing = o.optBoolean("ongoing", false)
+                    val userId = o.optInt("userId", 0)
                     val en = o.optJSONArray("entries")
                     if (en != null) {
                         val list = ArrayList<HistEntry>(en.length())
@@ -138,7 +143,7 @@ object History {
                             val e = en.optJSONObject(j) ?: continue
                             list.add(HistEntry(e.optString("text", ""), e.optLong("ts", 0L), e.optInt("imp", 0)))
                         }
-                        if (list.isNotEmpty()) groups.add(HistGroup(pkg, ch, title, clean(list), nkey, delTs, fkey, relTs, ongoing))
+                        if (list.isNotEmpty()) groups.add(HistGroup(pkg, ch, title, clean(list), nkey, delTs, fkey, relTs, ongoing, userId))
                     } else {
                         // 旧版扁平格式 {pkg,title,text,channel,imp,ts} → 归到同组里去
                         val e = HistEntry(o.optString("text", ""), o.optLong("ts", 0L), o.optInt("imp", 0))
@@ -355,7 +360,7 @@ object History {
         appCtx = c.applicationContext
         val groups = load(c)
         val nk = slotKey(it.key)
-        val k = "${it.pkg}|${nk}|${it.title}"
+        val k = "${it.pkg}|${nk}|${it.title}" + if (it.userId != 0) "|u${it.userId}" else ""
         var idx = groups.indexOfFirst { it.key() == k }
         // 旧数据（没有 nkey）：同包+同渠道+同标题的老组认领这个槽位，避免新旧两条并存
         if (idx < 0) {
@@ -380,9 +385,9 @@ object History {
             // 同一条又来了：保留 relTs（已放回的不要变回未放回，否则每次进 App 都重放），
             // 但清掉 delTs（删过之后 App 又发了新通知 → 让它回到列表里，历史里已有先例）
             groups.add(0, HistGroup(g.pkg, g.channel, g.title, entries,
-                if (g.nkey.isEmpty()) nk else g.nkey, 0L, it.key, g.relTs, it.ongoing))
+                if (g.nkey.isEmpty()) nk else g.nkey, 0L, it.key, g.relTs, it.ongoing, it.userId))
         } else {
-            groups.add(0, HistGroup(it.pkg, it.channel, it.title, listOf(entry), nk, 0L, it.key, 0L, it.ongoing))
+            groups.add(0, HistGroup(it.pkg, it.channel, it.title, listOf(entry), nk, 0L, it.key, 0L, it.ongoing, it.userId))
         }
         while (groups.size > MAX_GROUPS) groups.removeAt(groups.size - 1)
         rev++
@@ -433,6 +438,7 @@ object History {
                     put("fkey", g.fkey)
                     put("relTs", g.relTs)
                     put("ongoing", g.ongoing)
+                    put("userId", g.userId)
                     put("entries", en)
                 })
             }

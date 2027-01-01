@@ -151,7 +151,7 @@ class NotiSheetActivity : Activity() {
     /** 一张通知卡片：和消息页同样的毛玻璃卡（简化版，不带左滑） */
     private fun card(g: HistGroup, now: Long): View {
         val pm = packageManager
-        val app = AppMeta.label(pm, g.pkg)
+        val app = AppMeta.labelFor(pm, g.pkg, g.userId)
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -160,7 +160,7 @@ class NotiSheetActivity : Activity() {
                 glassBg(c, 18),
                 rounded(this@NotiSheetActivity, Color.WHITE, 18))
             isClickable = true
-            setOnClickListener { openApp(g.pkg, app) }
+            setOnClickListener { openApp(g.pkg, app, g.userId) }
             setOnLongClickListener {
                 startActivity(Intent(this@NotiSheetActivity, HistoryActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -197,9 +197,19 @@ class NotiSheetActivity : Activity() {
         return card
     }
 
-    private fun openApp(pkg: String, app: String) {
+    private fun openApp(pkg: String, app: String, userId: Int = 0) {
         val i = packageManager.getLaunchIntentForPackage(pkg)
         if (i == null) { toast("「$app」没有可以启动的界面"); return }
+        if (userId != 0) {
+            val comp = i.component ?: return
+            Thread {
+                val r = com.eta.notifmgr.priv.Privilege.of(applicationContext)
+                    .exec("am start --user $userId -n ${comp.packageName}/${comp.className}", 6000)
+                if (!r.ok) runOnUiThread { toast("打不开分身「$app」") }
+            }.start()
+            finish()
+            return
+        }
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try { startActivity(i) } catch (t: Throwable) { toast("打不开「$app」") }
         finish()
@@ -228,14 +238,5 @@ class NotiSheetActivity : Activity() {
 
     companion object {
         private const val MAX = 12
-    }
-}
-
-/** 聚合通知上「展开 / 折叠」按钮的接收器 */
-class NotiActionReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Capture.ACTION_TOGGLE) {
-            try { Capture.toggleExpanded(context) } catch (_: Throwable) { }
-        }
     }
 }

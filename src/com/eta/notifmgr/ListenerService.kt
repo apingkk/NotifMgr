@@ -17,7 +17,9 @@ class ListenerService : NotificationListenerService() {
         val time: String, val key: String, val channel: String?,
         val imp: Int = 0, val ts: Long = 0L,
         /** FLAG_ONGOING_EVENT：常驻 / 前台服务通知，cancelNotification 常被系统拒绝 */
-        val ongoing: Boolean = false
+        val ongoing: Boolean = false,
+        /** 通知所属用户：0 = 主用户；128 等 = 分身应用空间（key 的第一段） */
+        val userId: Int = 0
     )
 
     companion object {
@@ -54,8 +56,9 @@ class ListenerService : NotificationListenerService() {
             val ts = sbn.postTime
             val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts))
             val ongoing = (n.flags and Notification.FLAG_ONGOING_EVENT) != 0
+            val userId = sbn.key.split('|').firstOrNull()?.toIntOrNull() ?: 0
             return Item(sbn.packageName, str(n, Notification.EXTRA_TITLE), str(n, Notification.EXTRA_TEXT),
-                time, sbn.key, n.channelId, imp, ts, ongoing)
+                time, sbn.key, n.channelId, imp, ts, ongoing, userId)
         }
 
         @Synchronized

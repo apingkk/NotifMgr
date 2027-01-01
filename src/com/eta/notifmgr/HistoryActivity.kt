@@ -278,7 +278,7 @@ class HistoryActivity : Activity() {
 
     private fun card(g: HistGroup, now: Long): View {
         val pm = packageManager
-        val app = AppMeta.label(pm, g.pkg)
+        val app = AppMeta.labelFor(pm, g.pkg, g.userId)
         val key = g.key()
         val open = expanded.contains(key)
 
@@ -344,7 +344,7 @@ class HistoryActivity : Activity() {
                     gravity = Gravity.TOP
                     setPadding(0, dp(9), 0, 0)
                     isClickable = true
-                    setOnClickListener { openApp(g.pkg, app) }
+                    setOnClickListener { openApp(g.pkg, app, g.userId) }
                 }
                 row.addView(text(hhmm(e.ts), c.onSurfaceVariant, 11.5f)
                     .apply { setPadding(0, dp(2), 0, 0); minWidth = dp(40) })
@@ -364,7 +364,7 @@ class HistoryActivity : Activity() {
                     rounded(this@HistoryActivity, tint(c.primary, 0.10f), 14,
                         tint(c.primary, 0.26f), 1), null)
                 isClickable = true
-                setOnClickListener { openApp(g.pkg, app) }
+                setOnClickListener { openApp(g.pkg, app, g.userId) }
             }
             card.addView(openBtn, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -520,9 +520,19 @@ class HistoryActivity : Activity() {
             setOnClickListener { onClick() }
         }
 
-    private fun openApp(pkg: String, app: String) {
+    private fun openApp(pkg: String, app: String, userId: Int = 0) {
         val i = packageManager.getLaunchIntentForPackage(pkg)
         if (i == null) { toast("「$app」没有可以启动的界面"); return }
+        if (userId != 0) {
+            // 分身应用在另一个用户空间（如 128）：应用自身不能跨用户启动，走 Root / Shizuku 的 am
+            val comp = i.component ?: return
+            Thread {
+                val r = com.eta.notifmgr.priv.Privilege.of(applicationContext)
+                    .exec("am start --user $userId -n ${comp.packageName}/${comp.className}", 6000)
+                if (!r.ok) runOnUiThread { toast("打不开分身「$app」：${(r.err.ifEmpty { r.out }).take(60)}") }
+            }.start()
+            return
+        }
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             startActivity(i)

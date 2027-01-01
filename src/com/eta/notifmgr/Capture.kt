@@ -32,8 +32,6 @@ object Capture {
     private const val KEY_ON = "capture_all"
     private const val KEY_ALLOW = "capture_allow"
     private const val KEY_COUNT = "capture_count"
-    private const val KEY_EXPANDED = "noti_expanded"
-    const val ACTION_TOGGLE = "com.eta.notifmgr.ACTION_TOGGLE_EXPANDED"
     const val CHANNEL = "capture_agg"
     const val NID = 0x4350
     /** 收纳 = snooze 这么久；到期系统自动放回（兜底，不放回也不会丢） */
@@ -206,27 +204,6 @@ object Capture {
         }
     }
 
-    // ---------------- 展开 / 折叠 ----------------
-
-    /** 通知展开区是否显示「一条条」列表（默认展开） */
-    fun expanded(c: Context): Boolean = sp(c).getBoolean(KEY_EXPANDED, true)
-
-    /** 切换展开 / 折叠：立即重发聚合通知（不等 1 秒节流） */
-    fun toggleExpanded(c: Context) {
-        val app = c.applicationContext
-        sp(app).edit().putBoolean(KEY_EXPANDED, !expanded(app)).apply()
-        lastPost = 0L
-        post(app)
-        KeepService.refresh(app)
-    }
-
-    /** 切换按钮的 PendingIntent（广播给自己） */
-    private fun toggleIntent(c: Context): PendingIntent {
-        val i = Intent(ACTION_TOGGLE).setClass(c, NotiActionReceiver::class.java)
-        return PendingIntent.getBroadcast(c, 1, i,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    }
-
     /** 应用图标 → 小 Bitmap（MessagingStyle 的 Person 头像用），按包名缓存 */
     private val iconCache = ConcurrentHashMap<String, Bitmap>()
 
@@ -287,7 +264,6 @@ object Capture {
         ensureChannel(c)
         val list = History.all(c)
         val total = capturedCount(c)
-        val exp = expanded(c)
         val title = if (total > 0) "已收 $total 条通知" else "接管中 · 暂无新通知"
         val labels = list.take(5).map { AppMeta.label(c.packageManager, it.pkg) }
 
@@ -299,11 +275,11 @@ object Capture {
             .setShowWhen(false)
             .setContentIntent(openSheet(c))
 
-        // 展开态：MessagingStyle → 系统画成「一条条带圆形应用图标的行」（API 28+）
-        if (exp && list.isNotEmpty() && Build.VERSION.SDK_INT >= 28) {
+        if (list.isNotEmpty() && Build.VERSION.SDK_INT >= 28) {
+            // MessagingStyle → 系统画成「一条条带圆形应用图标的行」；只显示最新 3 条
             val me = android.app.Person.Builder().setName("通知管理器").build()
             val st = Notification.MessagingStyle(me).setConversationTitle(title)
-            list.take(6).reversed().forEach { g ->
+            list.take(3).reversed().forEach { g ->
                 val app = AppMeta.label(c.packageManager, g.pkg)
                 val pb = android.app.Person.Builder().setName(app)
                 appIconBitmap(c, g.pkg)?.let { pb.setIcon(Icon.createWithBitmap(it)) }
@@ -314,7 +290,6 @@ object Capture {
             b.setStyle(st)
             b.setContentText(labels.joinToString(" · "))
         } else if (list.isNotEmpty()) {
-            // 折叠态（或低版本）：一行摘要
             b.setContentText(labels.joinToString(" · ").ifEmpty { "点开查看通知" })
             val st = Notification.InboxStyle().setBigContentTitle(title)
             list.take(5).forEach { g ->
@@ -326,12 +301,6 @@ object Capture {
         } else {
             b.setContentText("点开查看通知")
         }
-
-        // 展开 / 折叠 按钮（展开区的操作按钮行）
-        val label = if (exp) "折叠" else "展开"
-        val iconRes = if (exp) android.R.drawable.arrow_down_float else android.R.drawable.arrow_up_float
-        b.addAction(Notification.Action.Builder(
-            Icon.createWithResource(c, iconRes), label, toggleIntent(c)).build())
         return b.build()
     }
 

@@ -133,7 +133,7 @@ class TrashActivity : Activity() {
 
     private fun row(g: HistGroup, now: Long): LinearLayout {
         val pm = packageManager
-        val app = AppMeta.label(pm, g.pkg)
+        val app = AppMeta.labelFor(pm, g.pkg, g.userId)
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
