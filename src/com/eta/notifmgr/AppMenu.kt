@@ -54,7 +54,12 @@ fun Activity.appMenu(
             onRefresh()
         },
         MenuEntry(R.drawable.ic_menu_tune, "接管白名单") {
-            startActivity(Intent(this, AllowActivity::class.java))
+            // 白名单已并入「应用」页：直接跳到「已放行」筛选（应用卡片右侧开关就是放行）
+            startActivity(Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_FILTER, "allowed")
+                .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+            overridePendingTransition(0, 0)
+            finish()
         },
     )
     val common = listOf(

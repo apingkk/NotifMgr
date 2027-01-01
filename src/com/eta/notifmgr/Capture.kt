@@ -103,6 +103,30 @@ object Capture {
         sp(c).edit().putStringSet(KEY_ALLOW, emptySet()).apply()
     }
 
+    /**
+     * 把该包（某用户空间，可选只看某个渠道）已被收纳、还 snooze 在系统里的通知立刻释放回通知栏，返回条数。
+     * 放行（勾选白名单）后调用：白名单只对「之后到达」的通知生效，已收纳的要主动放回。
+     */
+    fun releaseHeldNow(c: Context, pkg: String, userId: Int = 0, channel: String? = null): Int {
+        val pend = History.pendingRelease(c, includeOngoing = true)
+            .filter { it.pkg == pkg && it.userId == userId && (channel == null || it.channel == channel) }
+        if (pend.isEmpty()) return 0
+        var n = 0
+        pend.forEach { g ->
+            if (ListenerService.releaseHeld(g.fkey)) { History.markReleased(c, g.key()); n++ }
+        }
+        return n
+    }
+
+    /** 某个应用所有「渠道级」放行键（`包名|渠道ID` / `包名|渠道ID|uN`），不含整包与整包分身键 */
+    fun channelAllowKeys(c: Context, pkg: String): List<String> {
+        val userRe = Regex("^u\\d+$")
+        return allow(c).filter { k ->
+            val parts = k.split('|')
+            parts.size >= 2 && parts[0] == pkg && !userRe.matches(parts[1])
+        }.sorted()
+    }
+
     // ---------------- 死循环保护 ----------------
 
     /** 每个包最近被取消的时间戳（毫秒） */

@@ -29,12 +29,16 @@ import android.widget.Toast
 import rikka.shizuku.Shizuku
 
 /**
- * 「应用」页：全部已装应用（用户 / 系统可切），有通知的优先，可按名称 / 通知数 / 类别数排序。
+ * 「应用」页：全部已装应用（用户 / 系统 / 已放行可切），有通知的优先，可按名称 / 通知数 / 类别数排序。
  * 点应用进它的通知类别页（[ChannelsActivity]）。
+ * 每张卡片右侧的开关 = 接管白名单（关掉 = 放行，通知照常留在通知栏）；顶部「分身应用」区块
+ * 与主空间分开勾选（键 包名|u128）。原来的「接管白名单」页（AllowActivity）已并入这里。
  */
 class MainActivity : Activity() {
     companion object {
         private const val KEY_QUERY = "q"
+        /** startActivity 的额外参数：传 "allowed" 打开就停在「已放行」筛选（设置页的「接管白名单」入口用） */
+        const val EXTRA_FILTER = "filter"
         /** 应用名缓存（跨实例复用：读 200+ 个应用名会让 PackageManager 把各 APK 资源 mmap 进来） */
         private val LABELS = HashMap<String, String>()
     }
@@ -44,7 +48,8 @@ class MainActivity : Activity() {
         val label: String,
         val system: Boolean,
         val notifs: List<ListenerService.Item>,
-        val chanCount: Int
+        val chanCount: Int,
+        val userId: Int = 0
     )
 
     private lateinit var c: M3
@@ -61,7 +66,7 @@ class MainActivity : Activity() {
     private var navHider: NavHider? = null
     /** 搜索词（按应用名 / 包名过滤） */
     private var query = ""
-    /** 0 全部 / 1 用户 / 2 系统（存 cfg，回来保持上次选的） */
+    /** 0 全部 / 1 用户 / 2 系统 / 3 已放行（存 cfg，回来保持上次选的） */
     private var scope = 0
     /** 0 有通知优先 / 1 按名称 / 2 按通知数 / 3 按类别数（存 cfg） */
     private var sortMode = 0
@@ -77,7 +82,12 @@ class MainActivity : Activity() {
     private var rendered = 0
     private val CHUNK = 14
 
-    private class AppBasic(val pkg: String, val label: String, val system: Boolean)
+    private class AppBasic(val pkg: String, val label: String, val system: Boolean, val userId: Int = 0)
+
+    /** 分身空间的应用（userId != 0）：主空间应用列表里看不到，用 pm 列出来 */
+    private var clones: List<AppBasic> = emptyList()
+    /** 当前白名单（Capture.allow），refresh 时取一次，给开关与「已放行」筛选共用 */
+    private var allowSet: Set<String> = emptySet()
 
     private val permListener = Shizuku.OnRequestPermissionResultListener { _, _ ->
         runOnUiThread { ChanStore.invalidate(); loadChansAsync(force = true); forceRefresh() }
@@ -96,6 +106,10 @@ class MainActivity : Activity() {
             val sp = getSharedPreferences("cfg", MODE_PRIVATE)
             scope = sp.getInt("app_scope", 0)
             sortMode = sp.getInt("app_sort", 0)
+            if (intent.getStringExtra(EXTRA_FILTER) == "allowed") {
+                scope = 3
+                sp.edit().putInt("app_scope", 3).apply()
+            }
         }
 
         val root = FrameLayout(this).apply { setBackgroundColor(c.surface) }
@@ -240,7 +254,7 @@ class MainActivity : Activity() {
 
     private fun buildFilter() {
         filterRow.removeAllViews()
-        val scopes = listOf("全部", "用户", "系统")
+        val scopes = listOf("全部", "用户", "系统", "已放行")
         scopes.forEachIndexed { i, label ->
             filterRow.addView(chip(label, scope == i) {
                 scope = i
@@ -302,8 +316,27 @@ class MainActivity : Activity() {
                 if (++n % 12 == 0) Runtime.getRuntime().gc()
                 AppBasic(pkg, label.ifEmpty { pkg }, sys)
             }
+            // 分身空间（用户 128 等）：只列第三方的（-3），跟白名单页原来那块一致
+            val outClone = ArrayList<AppBasic>()
+            try {
+                val r = Privilege.of(app).exec("pm list users", 5000)
+                if (r.ok) {
+                    Regex("UserInfo\\{(\\d+):").findAll(r.out).map { it.groupValues[1].toInt() }
+                        .filter { it != 0 && it < 900 }.forEach { uid ->
+                            val rr = Privilege.of(app).exec("pm list packages -3 --user $uid", 5000)
+                            if (rr.ok) rr.out.lineSequence()
+                                .map { it.trim().removePrefix("package:") }.filter { it.isNotEmpty() }
+                                .forEach { pk ->
+                                    val lb = LABELS[pk] ?: AppMeta.label(pm, pk).also { LABELS[pk] = it }
+                                    outClone.add(AppBasic(pk, (lb.ifEmpty { pk }) + " · 分身" + if (uid != 128) " ($uid)" else "", false, uid))
+                                }
+                        }
+                }
+            } catch (_: Throwable) { }
             runOnUiThread {
                 apps = out
+                clones = outClone.distinctBy { it.pkg to it.userId }
+                    .sortedWith(compareBy<AppBasic> { it.label.lowercase() }.thenBy { it.pkg })
                 appsLoaded = true
                 appsLoading = false
                 appsStamp++
@@ -370,21 +403,35 @@ class MainActivity : Activity() {
         tvStatus.setTextColor(if (g && conn) c.onSurfaceVariant else c.error)
 
         val items = ListenerService.items()
-        val byPkg = items.groupBy { it.pkg }
+        val itemsMain = items.filter { it.userId == 0 }
+        val byPkg = itemsMain.groupBy { it.pkg }
         if (byPkg.keys.any { !chans.containsKey(it) } && !chansLoading) loadChansAsync(force = false)
         if (!appsLoaded && !appsLoading) loadAppsAsync()
 
+        val allow = Capture.allow(this@MainActivity)
+        allowSet = allow
         val sig = buildString {
             append(appsStamp).append('|').append(scope).append('|').append(sortMode)
             append('|').append(query).append('|').append(conn).append(g)
-            append('|').append(chans.size)
+            append('|').append(chans.size).append('|').append(allow.hashCode())
+            append('|').append(clones.size)
             items.forEach { append(it.key).append(':').append(it.imp).append(';') }
             append('|').append(Hidden.all(this@MainActivity).size)
         }
         if (sig == lastSig) return
         lastSig = sig
 
-        // 候选：已装应用（含系统）+ 渠道表里有但不在已装里的 + 正在通知的
+        val q = query.lowercase()
+        /** 是否显示这一行：0 全部 / 1 用户 / 2 系统 / 3 已放行 */
+        fun keep(pkg: String, label: String, system: Boolean, uid: Int): Boolean {
+            if (scope == 3) return allow.contains(Capture.appKey(pkg, uid))
+            if (scope == 1 && system) return false
+            if (scope == 2 && !system) return false
+            return q.isEmpty() || pkg.lowercase().contains(q) || label.lowercase().contains(q)
+        }
+        val byName = compareBy<Row> { it.label.lowercase() }.thenBy { it.pkg }
+
+        // 候选：已装应用（含系统）+ 渠道表里有但不在已装里的 + 正在通知的（都只看主空间）
         val seen = HashMap<String, AppBasic>()
         apps.forEach { seen[it.pkg] = it }
         fun add(pkg: String) {
@@ -394,17 +441,10 @@ class MainActivity : Activity() {
         chans.keys.forEach { add(it) }
         byPkg.keys.forEach { add(it) }
 
-        val q = query.lowercase()
-        val rows = seen.values.map { a ->
+        val rows = seen.values.filter { keep(it.pkg, it.label, it.system, 0) }.map { a ->
             Row(a.pkg, a.label, a.system, byPkg[a.pkg] ?: emptyList(),
                 chans[a.pkg]?.second?.count { !it.deleted } ?: 0)
-        }.filter { r ->
-            if (scope == 1 && r.system) return@filter false
-            if (scope == 2 && !r.system) return@filter false
-            if (q.isEmpty()) true
-            else r.pkg.lowercase().contains(q) || r.label.lowercase().contains(q)
         }.let { list ->
-            val byName = compareBy<Row> { it.label.lowercase() }.thenBy { it.pkg }
             when (sortMode) {
                 0 -> list.sortedWith { a, b ->
                     val an = a.notifs.isEmpty()
@@ -423,14 +463,37 @@ class MainActivity : Activity() {
             }
         }
 
+        // 分身应用（顶部区块，勾选写 包名|uN，跟主空间分开）；「系统」筛选下不显示分身
+        val cloneRows = if (scope == 2) emptyList() else clones
+            .filter { keep(it.pkg, it.label, false, it.userId) }
+            .map { a -> Row(a.pkg, a.label, false, items.filter { it.pkg == a.pkg && it.userId == a.userId }, 0, a.userId) }
+
         listBox.removeAllViews()
         curRows = rows
         rendered = 0
+
+        if (cloneRows.isNotEmpty()) {
+            listBox.addView(text("分身应用（${cloneRows.size}）· 只在分身空间里，和主空间分开放行",
+                c.onSurfaceVariant, 12.5f, true).apply { setPadding(dp(4), dp(2), dp(4), dp(8)) })
+            cloneRows.forEach { r -> listBox.addView(appRow(r), lp().apply { bottomMargin = dp(8) }) }
+            listBox.addView(View(this).apply {
+                setBackgroundColor(tint(c.outlineVariant, 0.5f))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                    topMargin = dp(4); bottomMargin = dp(10)
+                }
+            })
+        }
+
         if (rows.isEmpty()) {
-            listBox.addView(text(
-                if (appsLoaded) "没有匹配的应用。\n换个关键词，或切到「全部」。"
-                else "正在读取应用列表…",
-                c.onSurfaceVariant, 14f).apply { setPadding(0, dp(8), 0, 0) })
+            if (cloneRows.isEmpty()) {
+                listBox.addView(text(
+                    when {
+                        !appsLoaded -> "正在读取应用列表…"
+                        scope == 3 -> "还没有放行的应用。\n在应用卡片右侧把「接管」关掉，就是放行（通知照常留在通知栏）。"
+                        else -> "没有匹配的应用。\n换个关键词，或切到「全部」。"
+                    },
+                    c.onSurfaceVariant, 14f).apply { setPadding(0, dp(8), 0, 0) })
+            }
             return
         }
         // 末尾「加载更多」占位，卡片插在它前面（懒加载：一次建 200+ 个卡片太重）
@@ -506,6 +569,9 @@ class MainActivity : Activity() {
                 chips.addView(t, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
             }
         }
+        val allowOn = allowSet.contains(Capture.appKey(pkg, r.userId))
+        if (allowOn) chips.addView(tag("已放行", TAG_BLUE, c.isDark),
+            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
         val hid = Hidden.seen(this, pkg).count { Hidden.contains(this, pkg, it) }
         if (hid > 0) chips.addView(tag("已隐藏 $hid", TAG_GRAY, c.isDark),
             lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
@@ -516,8 +582,38 @@ class MainActivity : Activity() {
         if (chips.childCount > 0) col.addView(chips)
 
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(14) })
-        row.addView(text("›", c.onSurfaceVariant, 18f).apply { setPadding(dp(6), 0, 0, 0) })
+        row.addView(text("›", c.onSurfaceVariant, 18f).apply { setPadding(dp(2), 0, 0, 0) })
+        // 接管开关：开 = 接管（通知收进「消息」），关 = 放行（照常留在通知栏）
+        val sw = FrameLayout(this).apply {
+            setPadding(dp(6), dp(6), dp(2), dp(6))
+            isClickable = true
+            contentDescription = if (allowOn) "已放行 ${r.label}" else "接管中 ${r.label}"
+            background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
+            setOnClickListener { toggleAllow(r) }
+        }
+        sw.addView(m3Switch(!allowOn, c))
+        row.addView(sw, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.CENTER_VERTICAL
+        })
         return row
+    }
+
+    /** 卡片右侧开关：关 = 放行（写白名单并立刻放回已收纳的通知），开 = 重新接管 */
+    private fun toggleAllow(r: Row) {
+        val key = Capture.appKey(r.pkg, r.userId)
+        val tag = r.pkg + if (r.userId != 0) "|u${r.userId}" else ""
+        if (allowSet.contains(key)) {
+            Capture.removeAllow(this, key)
+            toast("已取消放行：${r.label}（重新接管）")
+            Diag.d(this, "allow - $tag")
+        } else {
+            Capture.addAllow(this, key)
+            val n = Capture.releaseHeldNow(this, r.pkg, r.userId)
+            toast(if (n > 0) "已放行：${r.label}，并释放了 $n 条已收纳的通知" else "已放行：${r.label}（不接管）")
+            Diag.d(this, "allow + $tag released=$n")
+        }
+        forceRefresh()
     }
 
     /** 右上角菜单：全应用共用一份目录（AppMenu），应用页把「常用」组排最前 */

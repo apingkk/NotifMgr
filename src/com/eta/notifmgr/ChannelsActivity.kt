@@ -19,7 +19,8 @@ import android.widget.Toast
  * 应用通知详情页（照着系统「通知管理」那页的样式）：
  * 头部应用图标 + 名称 + 版本，允许通知开关，下面「类别」列表：
  * 类别名 + 副标题（横幅, 锁屏, 铃声 / 静默通知）。
- * 点类别展开该类别下正在显示的通知；长按类别跳系统类别设置页。
+ * 点类别展开该类别下正在显示的通知；长按类别弹菜单（系统类别设置 / 放行此渠道）。
+ * 渠道级放行（不接管 = 白名单 `包名|渠道ID`）也在这里：卡片顶部列出已放行的渠道，可取消。
  */
 class ChannelsActivity : Activity() {
     private lateinit var c: M3
@@ -30,6 +31,10 @@ class ChannelsActivity : Activity() {
     /** 当前主题指纹，用来发现配色被改了 */
     private var themeKey0 = ""
     private var snoozeNow: Map<String, SnoozeRule> = emptyMap()
+    /** 本包「渠道级放行」键（`包名|渠道ID`，不含整包与分身键） */
+    private var chanAllow: Set<String> = emptySet()
+    /** 本包所有放行键（含整包 pkg 与分身 pkg|uN），长按菜单里标「取消放行此渠道」用 */
+    private var allowAll: Set<String> = emptySet()
     /** 本包类别（后台线程读，主线程只读这份缓存） */
     private var infoCh: Pair<Boolean?, List<Chan>>? = null
     private var infoAt = 0L
@@ -121,8 +126,11 @@ class ChannelsActivity : Activity() {
 
         val hiddenAll = Hidden.all(this)
         snoozeNow = Snoozed.all(this)
+        allowAll = Capture.allow(this)
+        chanAllow = Capture.channelAllowKeys(this, pkg).toSet()
         val sig = buildString {
             append(pkg).append('|').append(allow)
+            append('|').append(allowAll.hashCode())
             merged.values.forEach { append(it.id).append(':').append(it.imp).append(':').append(it.deleted).append(',') }
             items.forEach { append(it.key).append(':').append(it.imp).append(';') }
             expanded.sorted().forEach { append("e:").append(it).append(',') }
@@ -176,6 +184,45 @@ class ChannelsActivity : Activity() {
         }
         content.addView(text(hint, c.onSurfaceVariant, 13f).apply { setPadding(dp(4), dp(8), dp(4), 0) })
 
+        // 渠道级放行（不接管 = 白名单 包名|渠道ID）：已放行的渠道列出来，可取消
+        if (chanAllow.isNotEmpty()) {
+            val ac = card(c, c.surfaceContainerLow, 20, 0)
+            ac.addView(text("已放行此渠道（不接管）${chanAllow.size}", c.onSurfaceVariant, 12.5f, true)
+                .apply { setPadding(dp(18), dp(12), dp(18), dp(4)) })
+            chanAllow.forEachIndexed { i, key ->
+                val chId = key.split('|')[1]
+                val chName = chs.firstOrNull { it.id == chId }?.name?.takeIf { it.isNotEmpty() }
+                    ?: ChanStore.chanName(this, pkg, chId).takeIf { it.isNotEmpty() } ?: chId
+                if (i > 0) ac.addView(View(this).apply {
+                    setBackgroundColor(tint(c.outlineVariant, 0.55f))
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply { marginStart = dp(18) }
+                })
+                val r = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(18), dp(11), dp(12), dp(11))
+                }
+                val c1 = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                c1.addView(text(chName, c.onSurface, 14.5f, true))
+                c1.addView(text(chId, c.onSurfaceVariant, 11.5f).apply { setPadding(0, dp(2), 0, 0) })
+                r.addView(c1, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                r.addView(text("取消放行", c.error, 12.5f, true).apply {
+                    setPadding(dp(10), dp(6), dp(10), dp(6))
+                    isClickable = true
+                    background = RippleDrawable(ColorStateList.valueOf(tint(c.error, 0.12f)),
+                        rounded(this@ChannelsActivity, tint(c.error, 0.12f), 12), null)
+                    setOnClickListener {
+                        Capture.removeAllow(this@ChannelsActivity, key)
+                        Diag.d(this@ChannelsActivity, "allow - $key")
+                        toast("已取消放行此渠道：$chName")
+                        forceRefresh()
+                    }
+                })
+                ac.addView(r)
+            }
+            content.addView(ac, lp().apply { topMargin = dp(12) })
+        }
+
         content.addView(text("类别", c.onSurfaceVariant, 14f, true).apply { setPadding(dp(4), dp(22), 0, dp(8)) })
 
         val noCh = items.filter { it.channel.isNullOrEmpty() }
@@ -193,7 +240,7 @@ class ChannelsActivity : Activity() {
             content.addView(channelCard(ch, noCh, hiddenSet, isChannel = false), lp().apply { bottomMargin = dp(10) })
         }
 
-        content.addView(text("点击类别：展开该类别下正在显示的通知，再点通知可关闭 / 延时 / 隐藏此类\n长按类别：打开系统类别设置页\n" +
+        content.addView(text("点击类别：展开该类别下正在显示的通知，再点通知可关闭 / 延时 / 隐藏此类\n长按类别：打开系统类别设置 · 放行此渠道（不接管）\n" +
             "方式：关闭 = 通知监听撤销；延时此类型 = 整类延时（之后同类新通知也自动延时，到期恢复）；隐藏此类 = 本机规则（旧通知无法恢复）",
             c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(6), dp(4), 0) })
     }
@@ -213,7 +260,7 @@ class ChannelsActivity : Activity() {
             setOnClickListener { toggle(key, notifs) }
         }
         if (isChannel) {
-            head.setOnLongClickListener { openChannelSetting(ch.id); true }
+            head.setOnLongClickListener { showChannelMenu(ch); true }
             head.isLongClickable = true
         }
         val dim = ch.deleted || ch.imp == 0
@@ -299,6 +346,36 @@ class ChannelsActivity : Activity() {
             startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, pkg))
         } catch (t: Throwable) { toast("打不开设置: $t") }
+    }
+
+    /** 长按类别：系统类别设置 \/ 放行此渠道（不接管 = 白名单 包名|渠道ID） */
+    private fun showChannelMenu(ch: Chan) {
+        val key = Capture.chanKey(pkg, ch.id, 0)
+        val allowed = allowAll.contains(key)
+        val pkgAllowed = allowAll.contains(Capture.appKey(pkg, 0))
+        val name = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id
+        val opts = mutableListOf("打开系统类别设置", if (allowed) "取消放行此渠道" else "放行此渠道（不接管）")
+        val desc = if (pkgAllowed) "整个应用已放行（在「应用」页关掉接管开关就是放行），这里按渠道单独设。"
+        else "放行此渠道 = 这个类别的通知不接管、照常留在通知栏（白名单 包名|渠道ID）。"
+        optionsDialog(name, opts, c, desc) { which ->
+            if (which == 0) openChannelSetting(ch.id) else toggleChannelAllow(ch)
+        }
+    }
+
+    private fun toggleChannelAllow(ch: Chan) {
+        val key = Capture.chanKey(pkg, ch.id, 0)
+        val name = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id
+        if (allowAll.contains(key)) {
+            Capture.removeAllow(this, key)
+            Diag.d(this, "allow - $key")
+            toast("已取消放行此渠道：$name")
+        } else {
+            Capture.addAllow(this, key)
+            val n = Capture.releaseHeldNow(this, pkg, 0, ch.id)
+            Diag.d(this, "allow + $key released=$n")
+            toast(if (n > 0) "已放行此渠道：$name，并释放了 $n 条已收纳的通知" else "已放行此渠道：$name（不接管）")
+        }
+        forceRefresh()
     }
 
     private fun openChannelSetting(id: String) {

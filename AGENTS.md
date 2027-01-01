@@ -91,12 +91,12 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 | 文件 | 职责 |
 |---|---|
-| `MainActivity.kt` | 主页（底部导航 Tab 1）：按应用的通知列表（淡色卡片）、顶栏胶囊（权限方式）+ ⟳ + ☰ 菜单（通知使用权 / 测试通知 / 关于…） |
+| `MainActivity.kt` | 「应用」页（底部导航 Tab 2）：已装应用列表（淡色卡片，含分身应用区块，`pm list packages -3 --user N`）；卡片右侧开关 = 接管开关（关 = 放行，写 `Capture.appKey` 并 `Capture.releaseHeldNow` 释放已收纳）；筛选 全部/用户/系统/已放行 + 排序 + 搜索；`EXTRA_FILTER="allowed"` 启动即停在已放行（设置/菜单的「接管白名单」入口用） |
 | `BottomNav.kt` | 底部小号居中胶囊导航：`Tab` 枚举（NOTI / RUN / SET）+ `bottomNav(c, current) { switchTab(it) }` + `NavHider`（上滑隐藏）+ `pageHeader(c, title, actions)` 大标题顶栏 |
-| `ChannelsActivity.kt` | 应用通知类别页（开关状态、类别列表、展开类别下的活跃通知） |
+| `ChannelsActivity.kt` | 应用通知类别页（开关状态、类别列表、展开类别下的活跃通知）；顶部「已放行此渠道（不接管）」卡片（`Capture.channelAllowKeys`，可取消放行）；长按类别弹 `optionsDialog`（系统类别设置 / 放行此渠道 = 写 `包名|渠道ID` 并 `Capture.releaseHeldNow(…, channel)`） |
 | `RunningActivity.kt` | 正在运行的应用（内存卡、过滤、RSS/PSS 切换、懒加载卡片、详情 Dialog、强制停止/杀进程） |
 | `Running.kt` | 运行中数据的读取与解析（dumpsys activity lru / services / ps / smaps_rollup） |
-| `SettingsActivity.kt` | 设置：大标题顶栏、可折叠分组（权限方式 / 状态自检 / 已延时 / 已隐藏 / 外观 / 其它）；外观 = 「主题设置」入口行；`actionRow(title, sub)` 带副标题 + › |
+| `SettingsActivity.kt` | 设置：状态卡 + 可折叠分组（权限与后台 / 常用操作 / 外观 / 关于 / 工作原理与限制）。「权限与后台」一组里依次是：权限方式分段、4 项权限、后台常驻开关、**接管全部通知开关 + 「接管怎么工作 ▾」折叠说明 + 接管白名单行**（v1.10.0 起接管不再单独成组；白名单行跳到应用页已放行）；`actionRow(title, sub)` 带副标题 + › |
 | `AboutActivity.kt` | 关于页（Compose Material 3，试点） |
 | `ComposeUi.kt` | Compose 公共层：`M3.toColorScheme()` 把 M3 色板映射成 Compose `ColorScheme`，`M3Theme {}` |
 | `ListenerService.kt` | NotificationListenerService；维护 items（按 key 幂等）、隐藏渠道自动 cancel、`files/listener.log` 调试日志 |
@@ -117,10 +117,9 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 | `Theme.kt` | 主题偏好（`cfg` prefs：`theme_mode` system/light/dark 默认 system、`theme_follow_system` 默认 true、`theme_preset` 默认 purple、`theme_pure_black` 默认 false）+ `ThemePreset` 6 套内置配色（紫/蓝/绿/橙/青/粉）+ `Theme.dark(ctx)`（强制深浅优先于 uiMode）+ `Theme.key(ctx)` 主题指纹 + `Theme.summary(ctx)` |
 | `ThemeActivity.kt` | 主题设置页（浅色/深色预览卡、跟随系统、启用 Monet、强调色、纯黑背景）；`applyThemeNow()` 原地重画（header 在 content 里，所以重建 content 就会换色） |
 | `Ui.kt` | dp/tint/blend/lp/rounded/text/chip/tag/button/card/topBar/m3Input/optionsDialog/inputDialog/m3Window/pill/m3Switch/appIcon/roundIconBtn/attachIconTip/menuPopup/glassBg |
-| `Capture.kt` | 接管（snooze 收纳）+ 聚合常驻通知（DecoratedCustomViewStyle + RemoteViews 3 条）+ 白名单（按用户空间 `pkg` / `pkg|u128`）+ 捕获计数 `capture_count` |
+| `Capture.kt` | 接管（snooze 收纳）+ 聚合常驻通知（DecoratedCustomViewStyle + RemoteViews 3 条）+ 白名单（按用户空间 `pkg` / `pkg|u128`，渠道级 `pkg|ch`）+ `releaseHeldNow`（放行时立刻释放已收纳，可按 channel 过滤）+ `channelAllowKeys` + 捕获计数 `capture_count` |
 | `History.kt` | 历史通知 `files/history.json`（HistGroup 带 `userId` / `ongoing` / `fkey` / `relTs`）；`sweep()` >48h 移回收站 + 回收站到期清除；`moveAllToTrash` / `moveChannelToTrash` |
 | `AppMenu.kt` | 全应用唯一的菜单目录（5 组：通知 / 接管 / 连接 / 常用 / 其它；按页面把相关组置顶）+ 动作实现 `askClearAll` / `askClearRecorded` / `releaseHeldAll` / `clearShadeAndReset` / `clearAllNow` / `reloadChannels` / `requestIgnoreBatteryOpt` / `postTest` / `showHelp` |
-| `AllowActivity.kt` | 接管白名单页：全部已装应用（用户/系统筛选、搜索）+「分身应用」区块（`pm list packages -3 --user N`，只列第三方）；勾选 = 放行（写 `pkg` 或 `pkg|u128`） |
 | `NotiSheetActivity.kt` | 点聚合通知弹出的底部「最近通知」卡片面板（12 条毛玻璃卡、左滑删除、右上角清除全部、点卡跳应用、长按进消息页）；内含 `NotiActionReceiver`（通知「清除全部」动作按钮） |
 | `res/layout/noti_agg_small.xml` `noti_agg_big.xml` | 聚合通知的自定义视图（每行 26dp 应用图标 + 应用名 + 标题/摘要，最多 3 条） |
 | `TrashActivity.kt` | 回收站（☰ → 回收站）：顶部胶囊分栏「已删除 N / 已屏蔽 N / 已延时 N」。已删除 = History.trash（保留 3/7/30 天 chips、恢复、彻底、顶栏图标清空回收站）；已屏蔽 = `Hidden.all` 规则行（点开恢复）；已延时 = `Snoozed.all` 规则行（点开取消延时、拉回通知）；规则分栏底部「导出规则 / 导入规则 / 清空全部规则」（SAF，REQ_EXPORT=3101 / REQ_IMPORT=3102）。`TrashActivity.start(ctx, tab)` 直达指定分栏（tab 0/1/2，Intent extra `tab`） |
@@ -315,6 +314,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 ## 版本历史（各版本实现要点，从长期记忆归档而来）
 
+- **v1.10.0（55）** 白名单页并入「应用」页：`AllowActivity.kt` + manifest 条目删除；应用卡片右侧加接管开关（关 = 放行，挂「已放行」标签、带 `releaseHeldNow` 释放已收纳）、筛选加「已放行」（`scope=3`）、页首「分身应用」区块（开关写 `pkg|u128`）；渠道级放行（`pkg|ch`）搬到 `ChannelsActivity`（顶部「已放行此渠道」卡片可取消 + 长按类别菜单「放行此渠道 / 取消放行此渠道」）；设置里「接管通知（全局）」组删掉并进「权限与后台」组（接管开关 + 「接管怎么工作 ▾」折叠 + 接管白名单行跳应用页已放行），组副标题「Root 模式 · 接管已开 · 放行 N」；`AppMenu` 与设置的「接管白名单」入口改跳 `MainActivity(EXTRA_FILTER=allowed)`。
 - **v1.9.0（54）** 设置里删掉「隐藏 / 延时规则」分组（`sectionRules` / 导出导入 / `onActivityResult` 全搬到 `TrashActivity`，`RulesActivity.kt` 与 manifest 条目删除）；回收站改成三个胶囊分栏「已删除 N / 已屏蔽 N / 已延时 N」，已屏蔽 / 已延时就是原来的隐藏 / 延时规则（永不过期，清空回收站不动它们），两栏底部放 导出规则 / 导入规则 / 清空全部规则；状态卡改叫「已屏蔽 / 已延时」并可点击跳对应分栏。
 - **v1.8.0（53）** 消息页卡片左滑加「屏蔽 / 取消屏蔽」= 按类型隐藏（`Hidden` 键按用户空间分开：`pkg|ch` / `pkg|ch|u128`，新增 `keyOf/split`）；屏蔽时撤掉通知栏与 snooze 中同类、记录进回收站；规则页/备份/日志/分身解析同步；卡片显示「已屏蔽」标签；白名单按钮文案缩短为「放行 / 取消放行」。
 - **v1.7.7（52）** 面板左滑误触发长按修掉（拖动开始/抬手 `cancelLongPress()` + `isPressed=false`）。

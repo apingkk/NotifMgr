@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    android:versionCode="54"
-    android:versionName="1.9.0">
+    android:versionCode="55"
+    android:versionName="1.10.0">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- 仅用于「检查更新」：访问 api.github.com 读最新 release，不上传任何本机数据；可在设置里关闭 -->
@@ -41,7 +41,6 @@
         <activity android:name=".AboutActivity" android:exported="false" />
         <activity android:name=".OnboardActivity" android:exported="false" />
         <activity android:name=".TrashActivity" android:exported="false" />
-        <activity android:name=".AllowActivity" android:exported="false" />
         <activity
             android:name=".NotiSheetActivity"
             android:exported="false"

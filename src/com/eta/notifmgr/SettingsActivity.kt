@@ -24,7 +24,7 @@ import rikka.shizuku.Shizuku
 
 /**
  * 设置页（摘要优先、详情折叠）：
- * 当前状态 → 权限与后台（权限方式 + 4 项权限 + 后台常驻）→ 规则 → 接管通知 → 常用操作 → 外观 → 关于 → 工作原理与限制
+ * 当前状态 → 权限与后台（权限方式 + 4 项权限 + 后台常驻 + 接管通知）→ 常用操作 → 外观 → 关于 → 工作原理与限制
  */
 class SettingsActivity : Activity() {
     private lateinit var c: M3
@@ -43,6 +43,8 @@ class SettingsActivity : Activity() {
     /** 自检详情 / 权限说明 是否展开 */
     private var selfCheckOpen = false
     private var permHelpOpen = false
+    /** 「接管怎么工作」展开状态 */
+    private var captureHelpOpen = false
 
     /** 当前主题指纹，用来发现配色被改了 */
     private var themeKey0 = ""
@@ -140,13 +142,12 @@ class SettingsActivity : Activity() {
         val cur = Sh.mode(this)
 
         sectionStatus()
-        group("权限与后台", "perm") { sectionPerm(cur) }
-        // 屏蔽 / 延时规则不在设置里了：统一收在「回收站」页的「已屏蔽 / 已延时」两栏（☰ → 回收站）
-        group("接管通知（全局）", "capture",
-            if (Capture.enabled(this)) "已开启 · 所有通知收进「消息」，通知栏只留一条聚合通知"
-            else "未开启 · 打开后所有通知一起接管") {
-            sectionCapture()
-        }
+        // 权限方式 + 接管通知合并成一组（接管不再单独占一组）；屏蔽 / 延时规则统一在「回收站」页
+        val allowN = Capture.allow(this).size
+        group("权限与后台", "perm",
+            "${cur?.short ?: "未选"} 模式 · " +
+                (if (Capture.enabled(this)) "接管已开" else "接管未开") +
+                " · 放行 $allowN") { sectionPerm(cur) }
         group("常用操作", "ops") { sectionOps(cur) }
         group("外观", "look") { sectionAppearance() }
         group("关于", "about") { sectionAbout() }
@@ -322,112 +323,7 @@ class SettingsActivity : Activity() {
         if (!folded) body()
     }
 
-    // ---------------- 权限方式 ----------------
-
-    // ---------------- 规则（摘要 + 入口） ----------------
-
-    private fun sectionCapture() {
-        val on = Capture.enabled(this)
-        val allow = Capture.allow(this)
-        val box = card(c, c.surfaceContainerLow, 20, 0)
-        box.addView(switchRow(
-            "接管全部通知",
-            if (on) "通知到达后立刻收进「历史通知」，通知栏只留一条聚合常驻通知"
-            else "关闭时：通知正常留在通知栏，只记历史",
-            on
-        ) {
-            Capture.setEnabled(this, !on)
-            forceRefresh()
-            toast(if (!on) "已开启接管，通知栏会只留一条聚合通知" else "已关闭接管")
-        })
-        box.addView(divider())
-        box.addView(text(
-            "接管 = 收到 → 记历史 → 从通知栏收起（系统延后，不是删除）→ 用一条常驻通知汇总。\n" +
-                "· 通知栏里已经挂着的也会一并收走（白名单除外）\n" +
-                "· 常驻 / 前台服务通知一样会收（snooze，24 小时后自动回来）；想一直显示就加进白名单\n" +
-                "· 进「消息」页不会自动放回；点菜单「释放已收纳通知」才放回（原图标 / 内容 / 点击都在）\n" +
-                "· 一直不释放也没事：24 小时后系统会自动让它回来\n" +
-                "· 本应用自己的通知不接管\n" +
-                "· 声音 / 振动 / 横幅已经发生了，收起只能去掉通知栏里的残留",
-            c.onSurfaceVariant, 12f).apply { setPadding(dp(18), dp(10), dp(18), dp(12)) })
-        box.addView(divider())
-        box.addView(actionRow("接管白名单", if (allow.isEmpty()) "没有放行的应用 / 渠道（全部接管）" else "${allow.size} 项：${allow.joinToString("、").take(40)}") {
-            startActivity(android.content.Intent(this, AllowActivity::class.java))
-        })
-        content.addView(box, lp().apply { topMargin = dp(8) })
-    }
-
-    /** 白名单管理：列出已有包（点一下移除），底部可添加 */
-    private fun showAllowList() {
-        val dlg = android.app.Dialog(this)
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(18), dp(22), dp(14))
-            background = glassBg(c, 24)
-        }
-        val title = text("接管白名单", c.onSurface, 17f, true)
-        box.addView(title)
-        box.addView(text("这些应用 / 渠道的通知不会被接管（照常留在通知栏）。\n" +
-            "· 填 包名 → 放行整个应用，如 com.tencent.mm\n" +
-            "· 填 包名|渠道ID → 只放行这个渠道，如 com.tencent.mm|call",
-            c.onSurfaceVariant, 12.5f).apply { setPadding(0, dp(4), 0, dp(10)) })
-
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(this).apply { addView(list) }
-        box.addView(scroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(240)))
-
-        fun rebuild() {
-            list.removeAllViews()
-            val allow = Capture.allow(this).sorted()
-            if (allow.isEmpty()) {
-                list.addView(text("还没有白名单。", c.onSurfaceVariant, 13.5f)
-                    .apply { setPadding(0, dp(8), 0, dp(8)) })
-            } else {
-                allow.forEach { pkg ->
-                    val row = text("$pkg  · 点移除", c.onSurface, 13.5f).apply {
-                        setPadding(dp(10), dp(10), dp(10), dp(10))
-                        isClickable = true
-                        background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
-                        setOnClickListener {
-                            Capture.removeAllow(this@SettingsActivity, pkg)
-                            rebuild()
-                            forceRefresh()
-                        }
-                    }
-                    list.addView(row)
-                }
-            }
-        }
-        rebuild()
-
-        val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
-        btns.addView(text("添加包名", c.primary, 13.5f, true).apply {
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            isClickable = true
-            setOnClickListener {
-                inputDialog("添加包名或 包名|渠道", "如 com.tencent.mm 或 com.tencent.mm|call", c) { pk ->
-                    val p = pk.trim()
-                    if (p.isNotEmpty()) {
-                        Capture.addAllow(this@SettingsActivity, p)
-                        rebuild()
-                        forceRefresh()
-                    }
-                }
-            }
-        })
-        btns.addView(text("关闭", c.onSurfaceVariant, 13.5f).apply {
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            isClickable = true
-            setOnClickListener { dlg.dismiss() }
-        })
-        box.addView(btns, lp().apply { topMargin = dp(6) })
-        dlg.setContentView(box)
-        dlg.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        try { applyWindowBlur(dlg.window, 20) } catch (_: Throwable) { }
-        dlg.show()
-        dlg.window?.setLayout((resources.displayMetrics.widthPixels * 0.9f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
-    }
+    // ---------------- 权限方式 + 接管（合并） ----------------
 
     // ---------------- 常用操作 / 外观 / 关于 ----------------
 
@@ -544,6 +440,54 @@ class SettingsActivity : Activity() {
             Keep.setAlive(this, !Keep.alive(this))
             if (Keep.alive(this)) KeepService.start(this) else KeepService.stop(this)
             forceRefresh()
+        })
+        box.addView(divider())
+
+        // ---- 接管通知（原来单独一组，现在并进「权限与后台」） ----
+        val capOn = Capture.enabled(this)
+        val allow = Capture.allow(this)
+        box.addView(switchRow(
+            "接管全部通知",
+            if (capOn) "通知到达后立刻收进「消息」，通知栏只留一条聚合常驻通知"
+            else "关闭时：通知正常留在通知栏，只记历史",
+            capOn
+        ) {
+            Capture.setEnabled(this, !capOn)
+            forceRefresh()
+            toast(if (!capOn) "已开启接管，通知栏只留一条聚合通知" else "已关闭接管")
+        })
+        box.addView(text(
+            "接管 = 收到 → 记历史 → 从通知栏收起 → 一条聚合常驻通知；白名单（已放行）除外。",
+            c.onSurfaceVariant, 12f).apply { setPadding(dp(18), 0, dp(18), dp(4)) })
+        box.addView(text(if (captureHelpOpen) "收起接管说明 ▴" else "接管怎么工作 ▾",
+            c.primary, 13f, true).apply {
+            setPadding(dp(18), dp(6), dp(18), dp(8))
+            isClickable = true
+            setOnClickListener { captureHelpOpen = !captureHelpOpen; refresh() }
+        })
+        if (captureHelpOpen) {
+            box.addView(text(
+                "· 通知栏里已经挂着的也会一并收走（已放行的除外）\n" +
+                    "· 常驻 / 前台服务通知一样会收（snooze，24 小时后自动回来）；想一直显示就放行\n" +
+                    "· 进「消息」页不会自动放回；点菜单「释放已收纳通知」才放回（原图标 / 内容 / 点击都在）\n" +
+                    "· 一直不释放也没事：24 小时后系统会自动让它回来\n" +
+                    "· 本应用自己的通知不接管\n" +
+                    "· 声音 / 振动 / 横幅已经发生了，收起只能去掉通知栏里的残留",
+                c.onSurfaceVariant, 12f).apply {
+                setLineSpacing(0f, 1.15f)
+                setPadding(dp(18), 0, dp(18), dp(10))
+            })
+        }
+        box.addView(divider())
+        box.addView(actionRow("接管白名单",
+            if (allow.isEmpty()) "没有放行的应用（全部接管）· 在「应用」页关掉接管开关就是放行"
+            else "已放行 ${allow.size} 项 · 去「应用」页的「已放行」里管理") {
+            val i = Intent(this@SettingsActivity, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_FILTER, "allowed")
+                .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            startActivity(i)
+            overridePendingTransition(0, 0)
+            finish()
         })
         content.addView(box, lp().apply { topMargin = dp(8) })
     }
