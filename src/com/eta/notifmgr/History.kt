@@ -3,8 +3,6 @@ package com.eta.notifmgr
 import android.content.Context
 import android.os.Handler
 import android.os.HandlerThread
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 
 /** 同一条通知来的一次内容（文本会变：思考中 → 生成回答中 …） */
@@ -117,63 +115,18 @@ object History {
 
     private fun f(c: Context) = File(c.applicationContext.filesDir, FILE)
 
-    /**
-     * 组内清理：按时间倒序，只合并「同文本且 60 秒内」的相邻记录（那是同一次更新的重复回调），
-     * 不同时间的同文本（如每小时一条「已完成」）保留 —— 否则时间线会被吃掉。
-     */
-    private fun clean(entries: List<HistEntry>): List<HistEntry> {
-        val sorted = entries.sortedByDescending { it.ts }
-        val out = ArrayList<HistEntry>(sorted.size)
-        for (e in sorted) {
-            val prev = out.lastOrNull()
-            if (prev != null && prev.text == e.text && kotlin.math.abs(prev.ts - e.ts) <= 60_000L) {
-                out[out.size - 1] = prev.copy(ts = maxOf(prev.ts, e.ts), imp = e.imp)
-            } else {
-                out.add(e)
-            }
-        }
-        return out.take(MAX_ENTRIES)
-    }
+    private fun clean(entries: List<HistEntry>): List<HistEntry> = HistoryCodec.clean(entries)
 
     private fun load(c: Context): MutableList<HistGroup> {
         cache?.let { return it }
-        val groups = ArrayList<HistGroup>()
+        var groups: List<HistGroup> = emptyList()
+        var repaired = false
         try {
             val file = f(c)
             if (file.exists()) {
-                val arr = JSONArray(file.readText())
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val pkg = o.optString("pkg", "")
-                    val ch = o.optString("channel", "").ifEmpty { null }
-                    val title = o.optString("title", "")
-                    val nkey = o.optString("nkey", "")
-                    val delTs = o.optLong("delTs", 0L)
-                    val fkey = o.optString("fkey", "")
-                    val relTs = o.optLong("relTs", 0L)
-                    val ongoing = o.optBoolean("ongoing", false)
-                    val userId = o.optInt("userId", 0)
-                    val en = o.optJSONArray("entries")
-                    if (en != null) {
-                        val list = ArrayList<HistEntry>(en.length())
-                        for (j in 0 until en.length()) {
-                            val e = en.optJSONObject(j) ?: continue
-                            list.add(HistEntry(e.optString("text", ""), e.optLong("ts", 0L), e.optInt("imp", 0)))
-                        }
-                        if (list.isNotEmpty()) groups.add(HistGroup(pkg, ch, title, clean(list), nkey, delTs, fkey, relTs, ongoing, userId))
-                    } else {
-                        // 旧版扁平格式 {pkg,title,text,channel,imp,ts} → 归到同组里去
-                        val e = HistEntry(o.optString("text", ""), o.optLong("ts", 0L), o.optInt("imp", 0))
-                        val k = "$pkg|${ch ?: ""}|$title"
-                        val idx = groups.indexOfFirst { it.key() == k }
-                        if (idx >= 0) {
-                            val g = groups[idx]
-                            groups[idx] = g.copy(entries = clean(g.entries + e))
-                        } else {
-                            groups.add(HistGroup(pkg, ch, title, listOf(e), nkey))
-                        }
-                    }
-                }
+                val d = HistoryCodec.decode(file.readText(), c.packageName)
+                groups = d.groups
+                repaired = d.repaired
             }
         } catch (_: Throwable) {
             // 文件读坏了（半截 JSON / 编码异常）：留一份 history.bad 供事后找回，
@@ -182,88 +135,18 @@ object History {
                 val file = f(c)
                 if (file.exists() && file.length() > 0) file.copyTo(File(c.applicationContext.filesDir, "$FILE.bad"), overwrite = true)
             } catch (_: Throwable) { }
-            groups.clear()
+            groups = emptyList()
         }
-        // 过渡期清理：旧记录（没有 nkey）如果有同包+同渠道+同标题的新记录，并进去
-        // （只并「有一边没 nkey」的；两边都有 nkey 说明是两条不同的通知，保持分开）
-        val legacyIdx = groups.indices.filter { groups[it].nkey.isEmpty() }
-        for (i in legacyIdx.reversed()) {
-            val g = groups[i]
-            val j = groups.indexOfFirst { o ->
-                o.nkey.isNotEmpty() && o.pkg == g.pkg && o.channel == g.channel && o.title == g.title
-            }
-            if (j >= 0) {
-                val o = groups[j]
-                groups[j] = o.copy(entries = clean(o.entries + g.entries))
-                groups.removeAt(i)
-            }
-        }
-        // 一次性修复（旧版本）：通知被「释放」回通知栏时会被再记一条——新条目的 ts ≈ relTs 且文本同上一条。
-        // 现在 handle() 用 Capture.wasJustReleased() 挡掉了，这里把已经写进文件里的重复条目削掉。
-        var fixedDup = false
-        for (k in groups.indices) {
-            val g = groups[k]
-            if (g.relTs <= 0L || g.entries.size < 2) continue
-            val e0 = g.entries[0]
-            val e1 = g.entries[1]
-            if (e0.text == e1.text && kotlin.math.abs(e0.ts - g.relTs) < 15_000L) {
-                groups[k] = g.copy(entries = g.entries.drop(1))
-                fixedDup = true
-            }
-        }
-        if (fixedDup) {
+        val out = ArrayList(groups)
+        if (repaired) {
+            // 兼容修复改过数据：落盘一次，免得下次启动又从文件里读回来
             appCtx = c.applicationContext
             dirty = true
             io.removeCallbacks(saveTask)
             io.postDelayed(saveTask, 500L)
         }
-
-        // 本应用自己的通知不进历史（老版本有点漏网：聚合通知 / 保活通知被 syncActive 记进来过）
-        val me = c.packageName
-        if (groups.removeAll { it.pkg == me }) {
-            // 删掉的是脏数据，落盘一次，免得下次启动又从文件里读回来
-            appCtx = c.applicationContext
-            dirty = true
-            io.removeCallbacks(saveTask)
-            io.postDelayed(saveTask, 500L)
-        }
-
-        // 一次性合并（v2.1.0）：常驻通知改成按「包 + 渠道 + 用户空间」合并成一条（原来按槽位，
-        // 播放器换歌标题一变就多一条，Salt Player 一条常驻能刷出上百组）。老数据在这里并起来：
-        // 同一空间同一渠道只留最近的一条，entries 只留最新 1 条。运行中 / 回收站分开合并。
-        var mergedOngoing = false
-        run {
-            val keep = HashMap<String, Int>()
-            val out = ArrayList<HistGroup>(groups.size)
-            for (g in groups) {
-                if (!g.ongoing) { out.add(g); continue }
-                val k = "${g.pkg}|${g.channel ?: ""}|${g.userId}|${if (g.delTs > 0L) 1 else 0}"
-                val i = keep[k]
-                if (i == null) {
-                    keep[k] = out.size
-                    out.add(g)
-                } else {
-                    mergedOngoing = true
-                    val old = out[i]
-                    val win = if (g.lastTs > old.lastTs) g else old
-                    out[i] = win.copy(entries = win.entries.take(1))
-                }
-            }
-            if (mergedOngoing) {
-                groups.clear()
-                groups.addAll(out)
-            }
-        }
-        if (mergedOngoing) {
-            appCtx = c.applicationContext
-            dirty = true
-            io.removeCallbacks(saveTask)
-            io.postDelayed(saveTask, 500L)
-        }
-        groups.sortByDescending { it.lastTs }
-        while (groups.size > MAX_GROUPS) groups.removeAt(groups.size - 1)
-        cache = groups
-        return groups
+        cache = out
+        return out
     }
 
     /** 列表版本号：页面轮询先比它，变了才重建 UI（内存优先，写盘是异步的） */
@@ -562,32 +445,8 @@ object History {
     private fun save(c: Context, list: List<HistGroup>): Boolean {
         val tmp = File(c.applicationContext.filesDir, "$FILE.tmp")
         return try {
-            val arr = JSONArray()
-            for (g in list) {
-                val en = JSONArray()
-                for (e in g.entries) {
-                    en.put(JSONObject().apply {
-                        put("text", e.text)
-                        put("ts", e.ts)
-                        put("imp", e.imp)
-                    })
-                }
-                arr.put(JSONObject().apply {
-                    put("pkg", g.pkg)
-                    put("channel", g.channel ?: "")
-                    put("title", g.title)
-                    put("nkey", g.nkey)
-                    put("delTs", g.delTs)
-                    put("fkey", g.fkey)
-                    put("relTs", g.relTs)
-                    put("ongoing", g.ongoing)
-                    put("userId", g.userId)
-                    put("entries", en)
-                })
-            }
-            val target = f(c)
-            tmp.writeText(arr.toString())
-            replaceAtomically(tmp, target)
+            tmp.writeText(HistoryCodec.encode(list))
+            replaceAtomically(tmp, f(c))
             true
         } catch (_: Throwable) {
             try { tmp.delete() } catch (_: Throwable) { }

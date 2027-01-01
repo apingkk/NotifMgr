@@ -39,7 +39,7 @@
 
 ## 📱 截图
 
-> 实机截图（Honor AAK-AN00 · Android 16 · KernelSU），示例数据里不含个人信息。
+实机截图（Honor AAK-AN00 · Android 16 · KernelSU），示例数据不含个人信息。
 
 | 消息（历史通知） | 应用 | 通知渠道 |
 |:---:|:---:|:---:|
@@ -48,8 +48,6 @@
 | ![正在运行](docs/screenshots/04-running.jpg) | ![设置](docs/screenshots/05-settings.jpg) | ![菜单](docs/screenshots/06-menu.jpg) |
 
 ## 环境要求
-
-### 必需
 
 - Android 8.0（API 26）或更高
 - 系统「通知使用权」
@@ -70,17 +68,20 @@
 
 ### 方式 A：普通（无需 Root）
 
-在 系统设置 → 通知与状态栏 → 通知使用权 → 打开「通知管理器」。
-部分系统需先在应用信息右上角 ⋮ 打开「允许受限制的设置」。
+在 系统设置 → 通知与状态栏 → 通知使用权 → 打开「通知管理器」（部分系统需先在应用信息右上角 ⋮ 打开「允许受限制的设置」）。
 
 ### 方式 B：Shizuku（非 Root 增强）
 
-1. 安装并启动 [Shizuku](https://github.com/RikkaApps/Shizuku/releases)（Android 11+ 可用无线调试启动）。
-2. 回到本应用，在「设置 → 权限方式」选 `Shizuku`，在 Shizuku 授权弹窗里允许。
+安装并启动 [Shizuku](https://github.com/RikkaApps/Shizuku/releases)（Android 11+ 可用无线调试启动），再回本应用在「设置 → 权限方式」选 `Shizuku` 并在授权弹窗里允许。
 
 ### 方式 C：Root
 
 用 KernelSU / Magisk / APatch 给本应用授权 su，在「设置 → 权限方式」选 `Root`（能力与 Shizuku 相同）。
+
+### 核对 APK 来源（发布签名指纹）
+
+Release 版固定由同一个证书签名，SHA-256：`4474c0d188e79546755330fcba21b76fdb22d6016a9223e34d5e170bad12a384`。
+下载后用 `apksigner verify --print-certs NotifMgr-v<版本>.apk` 核对 `Signer #1 certificate SHA-256 digest`，不一致就别装（换签名只能卸载重装，数据全清）。
 
 ## 已知限制
 
@@ -88,9 +89,7 @@
 - 已关闭的通知无法恢复，只能等应用重新推送；恢复隐藏规则也不会让旧通知回来。
 - 应用不修改任何通知渠道设置（开关、重要度、锁屏、铃声），那些仍在系统设置页里改。
 - 规则只保存在本机；可在「设置 → 规则」里导出 / 导入 JSON 备份。
-- 部分系统会在夜间清理后台（已实测 Honor / MagicOS），被清理期间收不到通知；
-  再次打开应用会自动重连（需 Shizuku 或 Root）。
-- 普通模式能做的有限；完整能力需要 Shizuku 或 Root。
+- 部分系统会在夜间清理后台（已实测 Honor / MagicOS），被清理期间收不到通知；再次打开应用会自动重连（需 Shizuku 或 Root）。
 
 ## 文档
 
@@ -103,16 +102,12 @@
 
 ## Support
 
-用着还行就点个 ⭐，或到 [Issues](../../issues) 反馈问题（附「设置 → 常用操作 → 导出诊断日志」的文件最有帮助）。
+用着还行就点个 ⭐；PR 与 Issue 都欢迎——反馈问题时附「设置 → 常用操作 → 导出诊断日志」的文件最有帮助。
 
 ## Credits
 
 - [Shizuku](https://github.com/RikkaApps/Shizuku) / [Shizuku-API](https://github.com/RikkaApps/Shizuku-API)（MIT）
 - [Running Services Monitor](https://github.com/biplobsd/running_services_monitor)——「正在运行的应用」的灵感来源
-
-## Contributors
-
-欢迎 PR 与 Issue。
 
 ## Disclaimer
 

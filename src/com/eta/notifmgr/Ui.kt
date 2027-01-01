@@ -104,6 +104,8 @@ class GlassDrawable(
     private val rect = RectF()
     private val work = RectF()
     private var grad: LinearGradient? = null
+    /** 整体透明度：同时作用于底色和对角高光描边（只设 Paint.alpha 会漏掉高光） */
+    private var overallAlpha = 255
 
     override fun onBoundsChange(bounds: Rect) {
         rect.set(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat())
@@ -133,14 +135,17 @@ class GlassDrawable(
         val h = w / 2f
         work.set(rect.left + h, rect.top + h, rect.right - h, rect.bottom - h)
         rimPaint.strokeWidth = w
-        rimPaint.alpha = a
+        rimPaint.alpha = a * overallAlpha / 255
         canvas.drawRoundRect(work, r.coerceAtLeast(0f), r.coerceAtLeast(0f), rimPaint)
     }
 
     override fun setAlpha(alpha: Int) {
-        basePaint.alpha = alpha
-        rimPaint.alpha = alpha
+        overallAlpha = alpha.coerceIn(0, 255)
+        basePaint.alpha = overallAlpha
+        rimPaint.alpha = overallAlpha
     }
+
+    override fun getAlpha(): Int = overallAlpha
 
     override fun setColorFilter(cf: android.graphics.ColorFilter?) {
         basePaint.colorFilter = cf

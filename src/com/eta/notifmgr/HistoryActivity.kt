@@ -51,6 +51,8 @@ class HistoryActivity : Activity() {
     private val swipeViews = HashMap<String, View>()
     /** key → 卡片底下那排操作按钮（收起时要藏起来，防止半透明玻璃底透出来） */
     private val swipeRows = HashMap<String, View>()
+    /** key → 展开时垫在底下的玻璃底（收起 / 重建时要复位 alpha=0） */
+    private val swipeBg = HashMap<String, android.graphics.drawable.Drawable>()
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
@@ -248,6 +250,7 @@ class HistoryActivity : Activity() {
         content.removeAllViews()
         swipeViews.clear()
         swipeRows.clear()
+        swipeBg.clear()
         tvSub.text = "共 ${all.size} 条 · 仅存本机 · 超 48 小时自动移入回收站"
 
         if (list.isEmpty()) {
@@ -407,6 +410,7 @@ class HistoryActivity : Activity() {
         val k = swipeOpenKey ?: return
         swipeOpenKey = null
         swipeRows[k]?.let { r -> if (!animate) r.visibility = View.INVISIBLE else r.postDelayed({ r.visibility = View.INVISIBLE }, 160) }
+        swipeBg[k]?.let { bg -> if (animate) handler.postDelayed({ bg.alpha = 0 }, 160) else bg.alpha = 0 }
         val v = swipeViews[k] ?: return
         if (animate) v.animate().translationX(0f).setDuration(160).start()
         else { v.animate().cancel(); v.translationX = 0f }
@@ -418,7 +422,10 @@ class HistoryActivity : Activity() {
         val hasCh = !g.channel.isNullOrEmpty()
         val actionsW = dp(if (hasCh) 232 else 156)
         val gap = dp(6)
-        val box = FrameLayout(this)
+        // 展开时底下垫一块和卡片同款玻璃底（平时 alpha=0 不显示）：
+        // 卡片是半透明玻璃，直接露出页面底色会和移到左边的卡片看起来断层
+        val boxBg = glassBg(c, 18).apply { alpha = 0 }
+        val box = FrameLayout(this).apply { background = boxBg }
 
         // ---- 底层：右侧操作按钮 ----
         val row = LinearLayout(this).apply {
@@ -486,9 +493,11 @@ class HistoryActivity : Activity() {
         box.addView(card)
         swipeViews[key] = card
         swipeRows[key] = row
+        swipeBg[key] = boxBg
         if (swipeOpenKey == key) {
             card.translationX = -actionsW.toFloat()
             row.visibility = View.VISIBLE
+            boxBg.alpha = 255
         }
 
         // ---- 手势：横向左滑展开、右滑收起 ----
@@ -519,7 +528,10 @@ class HistoryActivity : Activity() {
                         }
                         if (dragging) {
                             v.translationX = (baseX + dx).coerceIn(-actionsW.toFloat(), 0f)
-                            row.visibility = if (v.translationX < -0.5f) View.VISIBLE else View.INVISIBLE
+                            val revealed = v.translationX < -0.5f
+                            row.visibility = if (revealed) View.VISIBLE else View.INVISIBLE
+                            // 玻璃底跟着位移比例渐显，和卡片滑动同步，不是一下子跳出来
+                            boxBg.alpha = (-v.translationX / actionsW * 255f).toInt().coerceIn(0, 255)
                             return true
                         }
                         return false
@@ -532,10 +544,12 @@ class HistoryActivity : Activity() {
                             if (open) {
                                 swipeOpenKey = key
                                 row.visibility = View.VISIBLE
+                                boxBg.alpha = 255
                                 v.animate().translationX(-actionsW.toFloat()).setDuration(180).start()
                             } else {
                                 if (swipeOpenKey == key) swipeOpenKey = null
                                 row.visibility = View.INVISIBLE
+                                boxBg.alpha = 0
                                 v.animate().translationX(0f).setDuration(180).start()
                             }
                             return true
