@@ -39,6 +39,9 @@ cd /workspace/NotifMgr
 # 只出包：build/outputs/apk/release/NotifMgr-release.apk
 ./gradlew assembleRelease
 
+# 结构门禁（CI 同款：detekt，只拦 baseline 之外的新问题）
+./gradlew detekt
+
 # 调试版（AGP 自带 debug 签名，产物根目录 ./NotifMgr-debug.apk 用 exportDebug）
 ./gradlew assembleDebug
 ```
@@ -86,6 +89,21 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 - 换签名后如需保留配置：`shared_prefs/{cfg,hidden}.xml` 可先备份、卸载、重装后写回。
   写回时三件事都要做：`chown <新uid>:<新uid>`、`chcon u:object_r:app_data_file:s0:<新 categories>`（照该目录原本的上下文，如 `app_data_file:s0:c10,c257,c512,c768`）、`chmod 660`。备份位置 `/data/local/tmp/notifmgr_bak2`。
+
+## 静态检查（detekt，只拦新增）
+
+- 插件 `dev.detekt` 2.0.0-alpha.8（`build.gradle.kts` plugins）；只开 `complexity` 里的 6 条：
+  LongMethod>120、LargeClass>600、TooManyFunctions（文件/类>30、object>40）、LongParameterList（函数>8、构造>10）、
+  CyclomaticComplexMethod>25、NestedBlockDepth>6；`buildUponDefaultConfig = false`，没列的就是不启用。
+- 配置 `config/detekt/detekt.yml`（detekt 2.0 字段名是 `allowedLines` / `allowedComplexity` / `allowedDepth` /
+  `allowedFunctionsPerFile` …，写老名字会被 validation 拦）；baseline `config/detekt/baseline.xml`（23 条，冻结在
+  `1ba71a8` 之后的状态：RunningActivity/SettingsActivity 的 LargeClass、MainActivity/RunningActivity/SettingsActivity 的
+  LongMethod、Capture/Capture.kt 的 TooManyFunctions 等）。
+- `detekt { source.setFrom(files("src")) }` 只扫正式源码，不扫 `test/`。
+- **JDK 25 坑**：Gradle 跑在 JDK 25 上，detekt 2.0 的 Kotlin 编译器要 `jvmTarget = "17"`（`Detekt` 和
+  `DetektCreateBaselineTask` 两种任务都要设，`build.gradle.kts` 里已设）。1.23.x 在 JDK 25 上直接跑不起来（报 25.0.5.1）。
+- CI `.github/workflows/ci.yml` 的 `detekt` 步骤会挡构建；`lintDebug` 仍是 `continue-on-error`（过时 API 警告太多，别改成挡）。
+- 改门槛后要 `./gradlew detektBaseline` 重新冻结；不要拿 baseline 消警告，能拆的函数就拆。
 
 ## 代码地图（src/com/eta/notifmgr/）
 

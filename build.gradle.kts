@@ -2,6 +2,8 @@ plugins {
     id("com.android.application") version "9.5.3"
     // Compose 编译器插件：声明后 Gradle 自动把 KGP 对齐到该版本（官方 migrate-to-built-in-kotlin 文档）
     id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
+    // 静态检查（只开复杂度 / 大文件类规则，baseline 冻结现存问题，CI 只拦新增）
+    id("dev.detekt") version "2.0.0-alpha.8"
 }
 
 // 发布签名材料在仓库外：默认 ../NotifMgr-signing，可用 NOTIFMGR_SIGNING_DIR 覆盖
@@ -97,6 +99,31 @@ dependencies {
     testImplementation("org.json:json:20240303")
 }
 
+
+// detekt：源码在仓库根的 src/（AGP 用 sourceSets 指过去），detekt 要单独指。
+// 配置只开复杂度 / 大文件类规则（config/detekt/detekt.yml），现存问题冻结在 baseline，CI 只拦新增。
+detekt {
+    buildUponDefaultConfig = false
+    config.setFrom(files("config/detekt/detekt.yml"))
+    baseline = file("config/detekt/baseline.xml")
+    // 只扫正式源码，不扫 test/（测试写长一点不算结构膨胀）
+    source.setFrom(files("src"))
+}
+
+// detekt 2.0 的 Kotlin 编译器不认 JDK 25（Gradle 本机跑在 25 上），jvmTarget 显式给 17
+tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
+    jvmTarget = "17"
+    reports {
+        checkstyle.required.set(false)
+        html.required.set(false)
+        sarif.required.set(false)
+        markdown.required.set(false)
+    }
+}
+
+tasks.withType<dev.detekt.gradle.DetektCreateBaselineTask>().configureEach {
+    jvmTarget = "17"
+}
 
 // 把 release 产物复制到项目根，沿用旧的产物名方便脚本/说明
 androidComponents {

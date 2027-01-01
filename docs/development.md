@@ -91,8 +91,30 @@ keytool -genkeypair -v -keystore notifmgr.jks -alias notifmgr \
   `build.gradle.kts` 的 `sourceSets["test"]` 已指过去。
 - 单测依赖里多了一条 `org.json:json`：`android.jar` 里的 `org.json` 只是空桩，不加的话
   `Update.cleanNotes` 之类会抛 `RuntimeException: Stub!`。
-- `.github/workflows/ci.yml`：push / PR 时跑 `testDebugUnitTest` + `assembleDebug`。
+- `.github/workflows/ci.yml`：push / PR 时跑 `testDebugUnitTest` + `detekt` + `assembleDebug`（`lintDebug` 只提示不挡）。
 - `tools/get-shizuku-jars.sh` 里 pin 了 4 个 aar 的 SHA-256，下载后校验不过就退出。
+
+## 静态检查（detekt）
+
+```sh
+./gradlew detekt            # 门禁：有 baseline 之外的新问题就失败（CI 同款）
+./gradlew detektBaseline    # 有问题时重新生成 config/detekt/baseline.xml（会覆盖）
+```
+
+- 插件 `dev.detekt` **2.0.0-alpha.8**（detekt 2.0 还只有 alpha；1.23.x 的嵌入式 Kotlin 跑不了 JDK 25）。
+  配置在 `config/detekt/detekt.yml`，baseline 在 `config/detekt/baseline.xml`。
+- **只开结构膨胀类规则**：`LongMethod`（>120 行）、`LargeClass`（>600 行）、`TooManyFunctions`
+  （文件/类 >30、object >40）、`LongParameterList`（函数 >8、构造 >10）、`CyclomaticComplexMethod`（>25）、
+  `NestedBlockDepth`（>6）。代码风格（命名、缩进、注释、magic number…）一律不管。
+- `buildUponDefaultConfig = false`：配置里没列出的规则就是不启用。detekt 2.0 把好几个门槛字段改了名
+  （`threshold` → `allowedLines` / `allowedComplexity` / `allowedDepth` …），写错会被 config validation 拦下并列出可用字段。
+- 只扫 `src/`（正式源码），不扫 `test/`。Gradle 跑在 JDK 25 上时 detekt 的 Kotlin 编译器不认 25，
+  `build.gradle.kts` 里给 detekt 任务显式设了 `jvmTarget = "17"`。
+- **baseline 冻结的是「现在已有」的 23 条**（`RunningActivity` / `SettingsActivity` 的 LargeClass、`MainActivity.onCreate`
+  的 LongMethod 等）。规则是「只拦新增」：给 baseline 里已有问题的文件**再新增**一条同类问题不会红
+  （baseline 按 `规则:文件:函数` 记），但新文件 / 新函数超限会直接失败。
+- 想放宽/收紧门槛就改 `detekt.yml` 的 `allowed*`，然后 `./gradlew detektBaseline` 重新冻结；
+  **别把 baseline 当成消警告的开关**，能顺手拆的函数就拆。
 
 ## 改版本号
 
@@ -155,6 +177,8 @@ src/com/eta/notifmgr/
   M3.kt / Ui.kt              # Material 3 配色与原生 View 控件
   ComposeUi.kt               # Compose 侧公共层（M3 色板 → MaterialTheme）
 res/                         # 图标与字符串
+config/detekt/detekt.yml      # detekt 规则（只开复杂度/大文件类）
+config/detekt/baseline.xml    # 现存问题冻结（只拦新增）
 docs/                        # 文档与截图
 test/com/eta/notifmgr/       # 单元测试（JUnit 4）
 .github/workflows/ci.yml     # CI：单测 + assembleDebug

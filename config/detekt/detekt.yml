@@ -1,0 +1,53 @@
+# detekt 2.0 配置：只开「结构膨胀」相关规则（复杂度 / 大小），不碰代码风格（缩进、命名、注释一律不管）。
+# 现存问题冻结在 config/detekt/baseline.xml；CI 只拦新增（给文件再加函数、函数写太长会红）。
+# buildUponDefaultConfig = false（见 build.gradle.kts），这里没列出的规则就是不启用。
+#
+# 注意：detekt 2.0 把好几个门槛字段改了名（threshold → allowedLines / allowedComplexity / allowedDepth …），
+# 改配置前先看报错里给出的 Allowed properties。
+config:
+  validation: true
+  warningsAsErrors: false
+
+complexity:
+  active: true
+
+  # 单个函数太长
+  LongMethod:
+    active: true
+    allowedLines: 120
+
+  # 单个类 / 单个文件太大
+  LargeClass:
+    active: true
+    allowedLines: 600
+
+  # 单个文件 / 类里函数太多
+  TooManyFunctions:
+    active: true
+    allowedFunctionsPerFile: 30
+    allowedFunctionsPerClass: 30
+    allowedFunctionsPerInterface: 20
+    allowedFunctionsPerObject: 40
+    allowedFunctionsPerEnum: 20
+    ignoreDeprecated: false
+    ignorePrivate: false
+    ignoreOverridden: false
+
+  # 参数太多
+  LongParameterList:
+    active: true
+    allowedFunctionParameters: 8
+    allowedConstructorParameters: 10
+    ignoreDefaultParameters: true
+    ignoreDataClasses: true
+
+  # 圈复杂度：一个函数里分支太多
+  CyclomaticComplexMethod:
+    active: true
+    allowedComplexity: 25
+    ignoreSingleWhenExpression: true
+
+  # 嵌套太深
+  NestedBlockDepth:
+    active: true
+    allowedDepth: 6

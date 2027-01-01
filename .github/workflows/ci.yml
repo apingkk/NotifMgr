@@ -29,10 +29,14 @@ jobs:
       - name: Unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
 
+      # 静态检查：只开复杂度 / 大文件类规则，现存问题冻结在 config/detekt/baseline.xml，只拦新增
+      - name: Detekt
+        run: ./gradlew --no-daemon detekt
+
       - name: Assemble debug
         run: ./gradlew --no-daemon assembleDebug
 
-      # lint 只做提示，不挡构建（历史代码里还有过时 API 警告）
+      # lint 只做提示，不挡构建（历史代码里还有过时 API 警告）；结构门禁由上面的 detekt 负责
       - name: Lint (non-blocking)
         continue-on-error: true
         run: ./gradlew --no-daemon lintDebug
