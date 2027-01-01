@@ -38,7 +38,6 @@ class HistoryActivity : Activity() {
     private lateinit var newBar: TextView
     private lateinit var tvSub: TextView
     private var themeKey0 = ""
-    private var navHider: NavHider? = null
     private var lastSig = ""
     /** 0 全部 / 1 现在(10 分钟内) / 2 1-24 小时前 / 3 昨天 */
     private var filter = 0
@@ -72,6 +71,13 @@ class HistoryActivity : Activity() {
     }
     /** 上一次真正建列表时的版本号 */
     private var builtStamp = ""
+    /** 当前列表（懒加载用；最多 200 组，一次全建会有 200 张带左滑手势的卡） */
+    private var curList: List<HistGroup> = emptyList()
+    /** 当前已经建出多少张卡 */
+    private var rendered = 0
+    /** 「上滑加载更多」提示行（永远是 content 的最后一个子 View） */
+    private var footer: TextView? = null
+    private val CHUNK = 14
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -84,84 +90,62 @@ class HistoryActivity : Activity() {
             asc = sp.getBoolean("hist_asc", false)
         }
 
-        val root = FrameLayout(this).apply { setBackgroundColor(c.surface) }
-
-        // 顶栏容器（标题 + 筛选条 + 新记录提示）：浮在内容之上，上滑时跟导航栏一起收起
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(c.surface)
-        }
-        root.addView(header, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
-        header.statusBarPadding()
-
-        // 顶栏：标题 26f（与其它 tab 页一致）+ 右侧三个图标按钮（放回 / 回收站 / 清空）
-        header.addView(topBar(c, "消息", onBack = null,
-            icons = listOf(
-                TopIcon(R.drawable.ic_menu_hamburger, "菜单") { v -> showMenu(v) }
-            ),
-            titleSize = 26f), lp())
-
-        // 标题下的副标题：条数 + 存储说明（数量会随刷新变，所以自己拿着 TextView）
-        tvSub = text("", c.onSurfaceVariant, 12.5f).apply { setPadding(dp(18), 0, dp(16), dp(8)) }
-        header.addView(tvSub, lp())
-
-        // 时间筛选 + 排序（一行可横滑）
-        filterRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(2), dp(16), dp(8))
-        }
-        header.addView(HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(filterRow)
-        }, lp())
-
-        // 有新记录提示条（展开查看时暂停自动刷新，点了才重建）
-        newBar = text("有新记录 · 点这里刷新", c.onPrimary, 12.5f, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(10), dp(7), dp(10), dp(7))
-            background = rounded(this@HistoryActivity, c.primary, 12)
-            isClickable = true
-            visibility = View.GONE
-            setOnClickListener {
-                visibility = View.GONE
-                expanded.clear()
-                forceRefresh()
+        // 公共外壳（顶栏浮层 + 内容滚动 + 底部导航）：见 PageScaffold
+        val sc = buildPageScaffold(
+            c, Tab.MSG,
+            contentPadH = 16, contentPadBottom = 96,
+            onScroll = { y, _ ->
+                val child = scroll.getChildAt(0) ?: return@buildPageScaffold
+                if (y + scroll.height >= child.height - dp(900)) appendNext()
             }
+        ) { header ->
+            // 顶栏：标题 26f（与其它 tab 页一致）+ 右侧三个图标按钮（放回 / 回收站 / 清空）
+            header.addView(topBar(c, "消息", onBack = null,
+                icons = listOf(
+                    TopIcon(R.drawable.ic_menu_hamburger, "菜单") { v -> showMenu(v) }
+                ),
+                titleSize = 26f), lp())
+
+            // 标题下的副标题：条数 + 存储说明（数量会随刷新变，所以自己拿着 TextView）
+            tvSub = text("", c.onSurfaceVariant, 12.5f).apply { setPadding(dp(18), 0, dp(16), dp(8)) }
+            header.addView(tvSub, lp())
+
+            // 时间筛选 + 排序（一行可横滑）
+            filterRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(2), dp(16), dp(8))
+            }
+            header.addView(HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(filterRow)
+            }, lp())
+
+            // 有新记录提示条（展开查看时暂停自动刷新，点了才重建）
+            newBar = text("有新记录 · 点这里刷新", c.onPrimary, 12.5f, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                background = rounded(this@HistoryActivity, c.primary, 12)
+                isClickable = true
+                visibility = View.GONE
+                setOnClickListener {
+                    visibility = View.GONE
+                    expanded.clear()
+                    forceRefresh()
+                }
+            }
+            header.addView(newBar, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                leftMargin = dp(16); rightMargin = dp(16); bottomMargin = dp(6)
+            })
+            // 顶栏底部一条细分隔线：内容滚到顶栏下面时有明确边界
+            header.addView(View(this).apply { setBackgroundColor(tint(c.outlineVariant, 0.45f)) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+
         }
-        header.addView(newBar, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            leftMargin = dp(16); rightMargin = dp(16); bottomMargin = dp(6)
-        })
-        // 顶栏底部一条细分隔线：内容滚到顶栏下面时有明确边界
-        header.addView(View(this).apply { setBackgroundColor(tint(c.outlineVariant, 0.45f)) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
 
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), 0, dp(16), dp(96))
-        }
-        scroll = ScrollView(this).apply { addView(content) }
-
-        // 导航栏浮在内容之上（FrameLayout 叠层）：上滑隐藏后不会有空白
-        val body = FrameLayout(this)
-        body.addView(scroll, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val nav = bottomNav(c, Tab.MSG) { t -> switchTab(t) }
-        body.addView(nav, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-        content.padTopFor(header)
-        body.bottomInsetPadding(nav)
-        navHider = NavHider(nav, header, this)
-        scroll.setOnScrollChangeListener { _, _, y, _, old -> navHider?.onScroll(y, old) }
-        root.addView(body, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        // FrameLayout 里后加的子 View 在上层：内容加完要把顶栏提到最上层，否则顶栏点不到
-        header.bringToFront()
-
-        setContentView(root)
-        m3Window(c)
+        content = sc.content
+        scroll = sc.scroll
         buildFilter()
         refresh()
         // 首次安装：先选权限方式，选完再进权限引导（两个弹窗不能同时来）
@@ -241,6 +225,7 @@ class HistoryActivity : Activity() {
         builtStamp = History.stamp()
         if (::newBar.isInitialized) newBar.visibility = View.GONE
         val keepY = scroll.scrollY
+        val prevRendered = rendered
 
         val now = System.currentTimeMillis()
         val all = History.all(this)
@@ -251,6 +236,9 @@ class HistoryActivity : Activity() {
         swipeViews.clear()
         swipeRows.clear()
         swipeBg.clear()
+        footer = null
+        curList = list
+        rendered = 0
         tvSub.text = "共 ${all.size} 条 · 仅存本机 · 超 48 小时自动移入回收站"
 
         if (list.isEmpty()) {
@@ -261,11 +249,40 @@ class HistoryActivity : Activity() {
             scroll.post { scroll.scrollTo(0, 0) }
             return
         }
-        list.forEach { g ->
-            content.addView(swipeWrap(g, card(g, now)), lp().apply { bottomMargin = dp(8) })
+        // 分批加载（和「应用」页同一套）：先建一批，滑到下面再追加
+        val f = text("", c.onSurfaceVariant, 12f).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(10))
+            visibility = View.GONE
         }
+        footer = f
+        content.addView(f, lp())
+        appendNext()
+        // 刷新前已经滚得很下面：把建过的条数补齐，滚动位置才不会跳回上面
+        while (rendered < prevRendered && rendered < curList.size) appendNext()
         // 重建后尽量回到原位置（不是展开/收起导致的跳动）
         scroll.post { scroll.scrollTo(0, keepY.coerceAtMost(scroll.getChildAt(0)?.height ?: keepY)) }
+    }
+
+    /** 追加一批历史卡片（footer 始终是 content 的最后一个子 View，插在它前面） */
+    private fun appendNext() {
+        if (rendered >= curList.size) return
+        val now = System.currentTimeMillis()
+        val end = minOf(rendered + CHUNK, curList.size)
+        for (i in rendered until end) {
+            val g = curList[i]
+            val idx = (content.childCount - 1).coerceAtLeast(0)
+            content.addView(swipeWrap(g, card(g, now)), idx, lp().apply { bottomMargin = dp(8) })
+        }
+        rendered = end
+        footer?.let { f ->
+            if (rendered < curList.size) {
+                f.visibility = View.VISIBLE
+                f.text = "上滑加载更多（已显示 $rendered / ${curList.size}）"
+            } else {
+                f.visibility = View.GONE
+            }
+        }
     }
 
     /** 筛选命中：按这组最近一次的时间算 */

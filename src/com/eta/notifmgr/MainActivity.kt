@@ -61,6 +61,7 @@ class MainActivity : Activity() {
     private lateinit var tvStatus: TextView
     private lateinit var listBox: LinearLayout
     private lateinit var filterRow: LinearLayout
+    private lateinit var search: android.widget.EditText
     private lateinit var sv: ScrollView
     private var footer: TextView? = null
     private var lastSig = "?"
@@ -68,7 +69,6 @@ class MainActivity : Activity() {
     /** 当前主题指纹，用来发现配色被改了 */
     private var themeKey0 = ""
     private var swRefresh: SwipeRefreshLayout? = null
-    private var navHider: NavHider? = null
     /** 搜索词（按应用名 / 包名过滤） */
     private var query = ""
     /** 0 全部 / 1 用户 / 2 系统 / 3 已放行（存 cfg，回来保持上次选的） */
@@ -112,132 +112,86 @@ class MainActivity : Activity() {
             if (intent.getStringExtra(EXTRA_FILTER) == "allowed") scope = 3
         }
 
-        val root = FrameLayout(this).apply { setBackgroundColor(c.surface) }
+        // 公共外壳（顶栏浮层 + 内容滚动 + 底部导航 + 下拉刷新）：见 PageScaffold
+        val sc = buildPageScaffold(
+            c, Tab.APP,
+            onRefresh = { pullRefresh() },
+            onScroll = { y, _ ->
+                val child = sv.getChildAt(0) ?: return@buildPageScaffold
+                if (y + sv.height >= child.height - dp(900)) appendNext()
+            }
+        ) { header ->
+            val p = dp(16)
+            // 顶栏：标题 + 菜单
+            val head = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(p, dp(14), dp(8), dp(2))
+            }
+            head.addView(text("应用", c.onSurface, 26f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            // 权限方式在 设置 → 权限方式 里改；刷新用下拉刷新
+            val menuBtn = roundIconBtn(c, R.drawable.ic_menu_hamburger, "菜单") { v -> showMenu(v) }
+            attachIconTip(menuBtn, "菜单", c)
+            head.addView(menuBtn)
+            header.addView(head, lp())
 
-        // 顶栏容器（标题行 + 状态行 + 搜索 + 筛选）：浮在内容之上，上滑时跟导航栏一起收起
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(c.surface)
-        }
-        root.addView(header, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
-        header.statusBarPadding()
-
-        val p = dp(16)
-        // 顶栏：标题 + 菜单
-        val head = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(p, dp(14), dp(8), dp(2))
-        }
-        head.addView(text("应用", c.onSurface, 26f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        // 权限方式在 设置 → 权限方式 里改；刷新用下拉刷新
-        val menuBtn = roundIconBtn(c, R.drawable.ic_menu_hamburger, "菜单") { v -> showMenu(v) }
-        attachIconTip(menuBtn, "菜单", c)
-        head.addView(menuBtn)
-        header.addView(head, lp())
-
-        tvStatus = text("", c.onSurfaceVariant, 13f).apply {
-            setPadding(p, dp(2), p, dp(8))
-            setOnClickListener {
-                // 未连接时点一下 = 请求系统重新绑定监听器；已连接 = 去系统通知使用权页
-                if (Foreground.granted(this@MainActivity) && !ListenerService.connected) {
-                    val m = Sh.mode(this@MainActivity)
-                    if (m == Mode.ROOT || m == Mode.SHIZUKU) {
-                        Foreground.rebind(this@MainActivity, force = true)
-                        toast("正在重新连接监听器…")
+            tvStatus = text("", c.onSurfaceVariant, 13f).apply {
+                setPadding(p, dp(2), p, dp(8))
+                setOnClickListener {
+                    // 未连接时点一下 = 请求系统重新绑定监听器；已连接 = 去系统通知使用权页
+                    if (Foreground.granted(this@MainActivity) && !ListenerService.connected) {
+                        val m = Sh.mode(this@MainActivity)
+                        if (m == Mode.ROOT || m == Mode.SHIZUKU) {
+                            Foreground.rebind(this@MainActivity, force = true)
+                            toast("正在重新连接监听器…")
+                        } else {
+                            toast("普通模式无法自动重连，请到系统「通知使用权」里把本应用关一次再开")
+                            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        }
                     } else {
-                        toast("普通模式无法自动重连，请到系统「通知使用权」里把本应用关一次再开")
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     }
-                } else {
-                    startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                }
+                setOnLongClickListener {
+                    startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); true
                 }
             }
-            setOnLongClickListener {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); true
-            }
-        }
-        header.addView(tvStatus, lp())
+            header.addView(tvStatus, lp())
 
-        // 搜索框（按应用名 / 包名过滤）
-        val search = m3Input("搜索应用 / 包名", c).apply {
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
-                override fun afterTextChanged(s: android.text.Editable?) {
-                    query = s?.toString()?.trim() ?: ""
-                    forceRefresh()
-                }
-            })
-        }
-        val searchWrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(0), dp(12), dp(6))
-        }
-        searchWrap.addView(search, lp())
-        header.addView(searchWrap, lp())
-
-        // 筛选 + 排序（用户/系统/全部 + 排序方式）
-        filterRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(0), dp(14), dp(8))
-        }
-        header.addView(HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(filterRow)
-        }, lp())
-
-        listBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, dp(12), dp(84))
-        }
-        // 下拉刷新：重新读渠道（force）+ 重读应用列表 + 刷新
-        sv = ScrollView(this).apply { addView(listBox) }
-        swRefresh = SwipeRefreshLayout(this).apply {
-            addView(sv)
-            setColorSchemeColors(c.primary)
-            setOnRefreshListener {
-                val app = applicationContext
-                Thread {
-                    val m = try { ChanStore.all(app, true) } catch (_: Throwable) { chans }
-                    // 下拉刷新时也按系统通知栏重建一次列表（与通知栏对齐）
-                    try { ListenerService.syncActive() } catch (_: Throwable) {}
-                    runOnUiThread {
-                        // 下拉后立刻切 Tab / 退出时 Activity 可能已经 finish，别再动它的视图
-                        if (!isFinishing && !isDestroyed) {
-                            chans = m
-                            reloadApps()
-                            forceRefresh()
-                        }
-                        isRefreshing = false
+            // 搜索框（按应用名 / 包名过滤）
+            search = m3Input("搜索应用 / 包名", c).apply {
+                addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+                    override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+                    override fun afterTextChanged(s: android.text.Editable?) {
+                        query = s?.toString()?.trim() ?: ""
+                        forceRefresh()
                     }
-                }.start()
+                })
             }
-        }.progressBelow(header)
-        // 导航栏浮在内容之上（FrameLayout 叠层）：上滑隐藏后不会有空白
-        val body = FrameLayout(this)
-        body.addView(swRefresh, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val nav = bottomNav(c, Tab.APP) { t -> switchTab(t) }
-        body.addView(nav, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-        listBox.padTopFor(header)
-        body.bottomInsetPadding(nav)
-        navHider = NavHider(nav, header, this)
-        sv.setOnScrollChangeListener { _, _, y, _, old ->
-            navHider?.onScroll(y, old)
-            val child = sv.getChildAt(0) ?: return@setOnScrollChangeListener
-            if (y + sv.height >= child.height - dp(900)) appendNext()
-        }
-        root.addView(body, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        // FrameLayout 里后加的子 View 在上层：内容加完要把顶栏提到最上层，否则 ☰ 点不到
-        header.bringToFront()
+            val searchWrap = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(0), dp(12), dp(6))
+            }
+            searchWrap.addView(search, lp())
+            header.addView(searchWrap, lp())
 
-        setContentView(root)
-        m3Window(c)
+            // 筛选 + 排序（用户/系统/全部 + 排序方式）
+            filterRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(0), dp(14), dp(8))
+            }
+            header.addView(HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(filterRow)
+            }, lp())
+
+        }
+
+        listBox = sc.content
+        sv = sc.scroll
+        swRefresh = sc.swipe
         // 搜索词（旋转 / 被系统回收后恢复）
         b?.getString(KEY_QUERY)?.takeIf { it.isNotEmpty() }?.let {
             query = it
@@ -248,6 +202,25 @@ class MainActivity : Activity() {
         loadAppsAsync()
         refresh()
         if (Sh.mode(this) == null) pickMode()
+    }
+
+    /** 下拉刷新：重新读渠道（force）+ 重读应用列表 + 刷新 */
+    private fun pullRefresh() {
+        val app = applicationContext
+        Thread {
+            val m = try { ChanStore.all(app, true) } catch (_: Throwable) { chans }
+            // 下拉刷新时也按系统通知栏重建一次列表（与通知栏对齐）
+            try { ListenerService.syncActive() } catch (_: Throwable) { }
+            runOnUiThread {
+                // 下拉后立刻切 Tab / 退出时 Activity 可能已经 finish，别再动它的视图
+                if (!isFinishing && !isDestroyed) {
+                    chans = m
+                    reloadApps()
+                    forceRefresh()
+                }
+                swRefresh?.isRefreshing = false
+            }
+        }.start()
     }
 
     /** ---------------- 筛选条（排序固定：有通知的置顶 → 条数多的在前 → 同数按名称） ---------------- */

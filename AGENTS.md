@@ -90,6 +90,14 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 换签名后如需保留配置：`shared_prefs/{cfg,hidden}.xml` 可先备份、卸载、重装后写回。
   写回时三件事都要做：`chown <新uid>:<新uid>`、`chcon u:object_r:app_data_file:s0:<新 categories>`（照该目录原本的上下文，如 `app_data_file:s0:c10,c257,c512,c768`）、`chmod 660`。备份位置 `/data/local/tmp/notifmgr_bak2`。
 
+## 列表分批加载（v2.1.0 后）
+
+- 「应用」页（`MainActivity`，`CHUNK = 14`）和「消息」页（`HistoryActivity`，`CHUNK = 14`）都是 `ScrollView + LinearLayout` + 手动分批 `addView`：
+  顶部先建一批，滚到距底部 < 900dp 时 `appendNext()` 再建下一批；末尾有一行灰色「上滑加载更多（已显示 N / M）」，加载完隐藏。
+- 消息页 `refresh()` 重建时：`curList` 换新、`rendered = 0`、先放 footer、`appendNext()` 一批，再 `while (rendered < prevRendered) appendNext()` 把刷新前已经建过的条数补齐（滚动位置才不跳）；`footer` 永远挂在 `content` 最后一个位置，插入用 `content.addView(v, (childCount - 1).coerceAtLeast(0), …)`。
+- 消息页每张卡都有左滑手势（`swipeWrap`：`swipeViews/swipeRows/swipeBg` 三个 map 按 key 登记），所以分批比 RecyclerView 更合算；暂不换 RecyclerView（要动左滑那套）。真机上 200 组以上观感仍然顺（本机 28 组实测：首屏 14 条，滑到底触发第二批）。
+- `PageScaffold.kt` 的 `onScroll` 回调就是懒加载的触发点（在 NavHider 之后调）。
+
 ## 静态检查（detekt，只拦新增）
 
 - 插件 `dev.detekt` 2.0.0-alpha.8（`build.gradle.kts` plugins）；只开 `complexity` 里的 6 条：
@@ -110,6 +118,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 | 文件 | 职责 |
 |---|---|
 | `MainActivity.kt` | 「应用」页（底部导航 Tab 2）：已装应用列表（淡色卡片，含分身应用区块，`pm list packages -3 --user N`）；卡片右侧开关 = 接管开关（关 = 放行，写 `Capture.appKey` 并 `Capture.releaseHeldNow` 释放已收纳）；筛选 全部/用户/系统/已放行 + 搜索（排序固定、无排序开关：有通知置顶→组数多的在前→屏蔽+延时规则多的在前→按名称）；「有通知」用 `History.all()`（按 userId 分组），不用 `ListenerService.items()`；卡片标签用 `FlowLayout` 自动换行（通知 N / 渠道 N / 屏蔽 N / 延时 N，>0 才显示）+ 类型标签 + 状态标签；`EXTRA_FILTER="allowed"` 启动即停在已放行 |
+| `PageScaffold.kt` | 一级 tab 页公共外壳：`Activity.buildPageScaffold(c, tab, contentPadH=12, contentPadBottom=84, onRefresh=null, onScroll=null) { header -> … }` → 根 FrameLayout(surface) + 顶栏容器（`statusBarPadding`，浮层）+ `ScrollView(content)`（`padTopFor(header)`）+ 底部导航浮层（`bottomInsetPadding(nav)`）+ 可选 `SwipeRefreshLayout`（`progressBelow(header)`）+ `NavHider` 接好 + `bringToFront` + `setContentView` + `m3Window`；返回 `PageScaffold(content, scroll, swipe, nav)`。**目前只接了「消息」「应用」两个一级页**（页面里的 `content/scroll/swipe` 改从它拿，别自己再 new） |
 | `BottomNav.kt` | 底部小号居中胶囊导航：`Tab` 枚举（NOTI / RUN / SET）+ `bottomNav(c, current) { switchTab(it) }` + `NavHider`（上滑隐藏）+ `pageHeader(c, title, actions)` 大标题顶栏 |
 | `ChannelsActivity.kt` | 应用通知类别页（开关状态、类别列表、展开类别下的活跃通知）；Intent extra `pkg` + `userId`（v2.0.0 起按用户空间走：渠道列表查 `ChanStore.all()[ChanStore.key(pkg, userId)]`，通知/隐藏/延时/放行全部带 userId；分身不跳系统设置页，改为 toast 提示）；顶部「已放行此渠道（不接管）」卡片（`Capture.channelAllowKeys(pkg, userId)`，可取消放行）；长按类别弹 `optionsDialog`：系统类别设置 / 放行此渠道 / 屏蔽此类型（`hideTypeNow`）/ 延时 1 小时·1 天·30 天·永久（`snoozeTypeNow`），已屏蔽或延时中时多「取消屏蔽」「取消延时」项，说明行写当前状态（v1.12.0 起） |
 | `RunningActivity.kt` | 正在运行的应用（内存卡、过滤、RSS/PSS 切换、懒加载卡片、详情 Dialog、强制停止/杀进程） |

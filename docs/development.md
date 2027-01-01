@@ -153,6 +153,8 @@ gradlew / gradle/            # Gradle wrapper（9.9.4）
 local.properties             # sdk.dir（不入库，自己建）
 src/com/eta/notifmgr/
   MainActivity.kt            # 通知列表（按应用）
+  HistoryActivity.kt         # 消息页（历史通知，分批加载）
+  PageScaffold.kt            # 一级页公共外壳（顶栏浮层 + 内容滚动 + 底部导航 + 可选下拉刷新）
   ChannelsActivity.kt        # 应用通知渠道
   RunningActivity.kt         # 正在运行的应用
   SettingsActivity.kt        # 设置（权限方式 / 状态自检 / 已隐藏 / 已延时）
