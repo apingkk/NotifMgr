@@ -30,7 +30,7 @@ fun Activity.notifActions(i: ListenerService.Item, c: M3, onChanged: () -> Unit)
     if (!chId.isNullOrEmpty()) {
         opts.add(if (hiddenNow) "取消屏蔽这个渠道" else "屏蔽这个渠道")
     }
-    val desc = "关闭 = 通知监听撤销（无回执，可能被系统拒绝）\n延时 = 该渠道一起延时，之后的新通知也自动延时（到期恢复）\n屏蔽 = 本机规则，该渠道之后的通知会自动关闭"
+    val desc = "关闭 = 只关掉这一条通知；常驻通知可能关不掉\n延时 = 这个渠道的通知一起延后，之后新到的也自动延后，到期自动恢复\n屏蔽 = 本机规则，之后这个渠道的通知会自动关闭"
     optionsDialog(title, opts, c, desc) { which ->
         when (which) {
             0 -> closeWithVerify(i, c, hiddenSaved = false, onChanged = onChanged)

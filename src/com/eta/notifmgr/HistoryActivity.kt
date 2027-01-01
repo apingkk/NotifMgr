@@ -265,13 +265,13 @@ class HistoryActivity : Activity() {
         footer = null
         curList = list
         rendered = 0
-        tvSub.text = "共 ${all.size} 条 · 仅存本机 · 48 小时后自动移入回收站"
+        tvSub.text = "共 ${all.size} 条记录 · 仅存本机 · 48 小时后自动移入回收站"
 
         if (list.isEmpty()) {
             content.addView(text(
-                if (all.isEmpty()) "还没有历史记录。\n收到过的通知会记在这里（本机保存，最多 ${History.MAX_GROUPS} 条通知）。"
-                else if (query.isNotEmpty()) "没有匹配「$query」的记录。\n换个词，或清空搜索框看看。"
-                else "这个时间范围内没有记录。\n换个筛选项看看。",
+                if (all.isEmpty()) "还没有通知记录。\n收到过的通知会保存在这里（仅本机，最多 ${History.MAX_GROUPS} 条记录）。"
+                else if (query.isNotEmpty()) "没有匹配「$query」的通知记录。\n换个关键词，或清空搜索。"
+                else "这个时间范围内没有通知记录。\n换个时间范围试试。",
                 c.onSurfaceVariant, Typo.bodySmall).apply { setPadding(0, dp(8), 0, 0) })
             scroll.post { scroll.scrollTo(0, 0) }
             return

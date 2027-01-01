@@ -197,7 +197,7 @@ class ChannelsActivity : Activity() {
         // 渠道级放行（不接管 = 白名单 包名|渠道ID）：已放行的渠道列出来，可取消
         if (chanAllow.isNotEmpty()) {
             val ac = card(c, c.surfaceContainerLow, 20, 0)
-            ac.addView(text("已放行此渠道（不接管）${chanAllow.size}", c.onSurfaceVariant, Typo.label, true)
+            ac.addView(text("已放行 ${chanAllow.size} 个渠道（不接管）", c.onSurfaceVariant, Typo.label, true)
                 .apply { setPadding(dp(18), dp(12), dp(18), dp(4)) })
             chanAllow.forEachIndexed { i, key ->
                 val chId = RuleKey.split(key)?.second ?: return@forEachIndexed
@@ -250,9 +250,7 @@ class ChannelsActivity : Activity() {
             content.addView(channelCard(ch, noCh, hiddenSet, isChannel = false), lp().apply { bottomMargin = dp(10) })
         }
 
-        content.addView(text("点按渠道查看当前通知；长按可打开系统设置、放行、屏蔽或延时。\n" +
-            "关闭：只关闭当前这条通知，常驻通知可能无法关闭。延时：当前和之后该渠道的通知暂缓显示，到期自动恢复。\n" +
-            "屏蔽：本机规则，之后该渠道的通知会自动关闭；规则可在「回收站 → 屏蔽规则」取消，已关闭的通知无法找回。",
+        content.addView(text("点按渠道查看当前通知；长按可打开系统设置、放行、屏蔽或延时。",
             c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(6), dp(4), 0) })
     }
 

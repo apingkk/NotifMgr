@@ -69,7 +69,7 @@ object LogExport {
         val dm = c.resources.displayMetrics
         sb.append("屏幕：").append(dm.widthPixels).append('x').append(dm.heightPixels)
             .append(" · density ").append(dm.densityDpi).append(" · ").append(dm.density).append(nl)
-        sb.append("权限方式：").append(Sh.mode(c)?.title ?: "未选择").append("（").append(Sh.status(c)).append("）").append(nl)
+        sb.append("权限模式：").append(Sh.mode(c)?.title ?: "未选择").append("（").append(Sh.status(c)).append("）").append(nl)
         val granted = (Settings.Secure.getString(c.contentResolver, "enabled_notification_listeners") ?: "")
             .contains(c.packageName)
         sb.append("通知使用权：").append(if (granted) "已开启" else "未开启")
@@ -88,7 +88,7 @@ object LogExport {
             }
         } catch (t: Throwable) { sb.append("自检出错：").append(t.toString()).append(nl) }
 
-        sb.append(nl).append("--- 隐藏规则 ---").append(nl)
+        sb.append(nl).append("--- 屏蔽规则 ---").append(nl)
         val hidden = Hidden.all(c)
         if (hidden.isEmpty()) sb.append("（无）").append(nl)
         hidden.sorted().forEach { key ->
@@ -103,7 +103,7 @@ object LogExport {
                 .append("  最近=").append(Hidden.fmtTime(ri?.lastHit ?: 0L)).append(nl)
         }
 
-        sb.append(nl).append("--- 延时规则（按类型） ---").append(nl)
+        sb.append(nl).append("--- 延时规则（按渠道） ---").append(nl)
         val sn = Snoozed.all(c)
         if (sn.isEmpty()) sb.append("（无）").append(nl)
         sn.forEach { (key, r) ->

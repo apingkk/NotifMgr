@@ -16,7 +16,7 @@ import android.widget.TextView
 
 /**
  * 关于页（原生 View，与其余页面同一套手写 Material 3 色板）。
- * 图标 + 名称 + 版本，下面一张信息卡：版本 / 简介 / 制作 / 依赖 / 权限 / 许可 / 源码。
+ * 图标 + 名称 + 版本，下面一张信息卡：版本 / 简介 / 实现 / 依赖 / 权限 / 许可 / 源码。
  */
 class AboutActivity : Activity() {
     private lateinit var c: M3
@@ -88,13 +88,13 @@ class AboutActivity : Activity() {
             }
         }
 
-        box.addView(row("版本", "v$verName · $verCode"))
+        box.addView(row("版本", "$verName（构建 $verCode）"))
         box.addView(divider())
         box.addView(row("简介", "查看通知 · 管理渠道 · 运行中应用",
             "关闭、延时、本机屏蔽；支持普通、Shizuku、Root 三种权限模式"))
         box.addView(divider())
-        box.addView(row("制作", "Kotlin · 原生 View（手写 Material 3 色板）",
-            "Gradle 9.9.4 + AGP 9.5.3，SDK 36，最低 Android 8.0"))
+        box.addView(row("实现", "Kotlin · 原生 Android 界面",
+            "手写 Material 3 色板；Gradle 9.9.4 + AGP 9.5.3，SDK 36，最低 Android 8.0"))
         box.addView(divider())
         box.addView(row("依赖", "Shizuku 13.1.5 · AndroidX Core · SwipeRefreshLayout",
             "不收集数据；仅检查更新时访问 GitHub API"))

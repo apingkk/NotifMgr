@@ -48,9 +48,12 @@ object Perms {
         val done = oks.count { it == true }
         val todo = n - done
         val manual = oks.count { it == null }
+        val auto = n - manual            // 能自动检测的项数
         return when {
             todo == 0 -> "$n 项权限已全部开启"
-            todo == manual -> "自动检测项已通过，$manual 项需手动确认"
+            // 只有「自动检测的项全都通过、剩下的都是需手动确认」时才说这句；
+            // 如果全是需手动确认（auto == 0），没有「已通过」可说，退回进度句。
+            auto > 0 && todo == manual -> "自动检测项已通过，$manual 项需手动确认"
             else -> "还有 $todo 项待处理（已完成 $done/$n）"
         }
     }

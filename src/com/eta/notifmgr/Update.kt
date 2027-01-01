@@ -145,7 +145,7 @@ fun Activity.showUpdateDialog(info: Update.Info, c: M3, auto: Boolean) {
         background = glassBg(c, 28)
     }
     box.addView(text("发现新版本 ${info.tag}", c.onSurface, Typo.title, true))
-    box.addView(text("当前 v${Update.currentVersion(this)} → 最新 v${info.version}", c.onSurfaceVariant, Typo.caption)
+    box.addView(text("当前版本 ${Update.currentVersion(this)} → 最新版本 ${info.version}", c.onSurfaceVariant, Typo.caption)
         .apply { setPadding(0, dp(6), 0, 0) })
     val notes = Update.cleanNotes(info.notes).take(1200).ifEmpty { "（这个 release 没写更新说明）" }
     val sv = android.widget.ScrollView(this).apply {

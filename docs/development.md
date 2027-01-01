@@ -78,7 +78,7 @@ keytool -genkeypair -v -keystore notifmgr.jks -alias notifmgr \
 
 - keystore 和口令一定要单独备份。丢了以后没法用同一签名发新版，用户只能卸载重装（数据全丢）。
 - keystore 不要提交到仓库（`.gitignore` 已排除 `*.jks` / `*.keystore`），也不要发给别人。
-- 换签名后旧版必须先卸载（签名不同不能覆盖安装），卸载会清空隐藏规则等数据；
+- 换签名后旧版必须先卸载（签名不同不能覆盖安装），卸载会清空屏蔽规则等数据；
   数据备份与写回见 [高级说明](advanced.md#数据存放与备份)。
 
 ## 单元测试与 CI
@@ -157,25 +157,25 @@ src/com/eta/notifmgr/
   PageScaffold.kt            # 一级页公共外壳（顶栏浮层 + 内容滚动 + 底部导航 + 可选下拉刷新）
   ChannelsActivity.kt        # 应用通知渠道
   RunningActivity.kt         # 正在运行的应用
-  SettingsActivity.kt        # 设置（权限方式 / 状态自检 / 已隐藏 / 已延时）
+  SettingsActivity.kt        # 设置（权限模式 / 状态自检 / 屏蔽规则 / 延时规则）
   SelfCheck.kt               # 状态自检
   AboutActivity.kt           # 关于（原生 View）
   ListenerService.kt         # 通知监听
-  Actions.kt                 # 关闭 / 延时 / 隐藏 对话框
+  Actions.kt                 # 关闭 / 延时 / 屏蔽 对话框
   Running.kt                 # 运行中应用数据读取（shell 调用）
   RunningParse.kt            # 运行页 dumpsys 文本解析（纯函数，有单测）
   HistoryFile.kt             # history.json 文件层（原子写 \/ 读 \/ 坏文件备份，有单测）
   PageState.kt               # 一级页小状态（滚动位置 \/ 搜索词）
   Channels.kt                # 渠道 & 应用信息
-  Sh.kt                      # 权限方式的配置与状态（mode / trySetMode / status）
+  Sh.kt                      # 权限模式的配置与状态（mode / trySetMode / status）
   priv/PrivShell.kt          # ExecResult + PrivShell 接口（exec / probe）
   priv/NormalShell.kt        # 普通模式：exec 明确失败
   priv/RootShell.kt          # su 子进程
   priv/ShizukuShell.kt       # Shizuku 远程 newProcess
   priv/Privilege.kt          # 工厂：按当前模式返回实现
-  Hidden.kt                  # 隐藏规则
+  Hidden.kt                  # 屏蔽规则
   Snoozed.kt                 # 延时规则
-  CapState.kt                # 接管收纳状态（纯函数状态机 + capstate prefs 持久化）
+  CapState.kt                # 接管收起状态（纯函数状态机 + capstate prefs 持久化）
   LogSink.kt                 # 日志落盘（内存缓冲 + log-sink 单线程，listener.log / diag.log 共用）
   Diag.kt                    # 操作日志（写走 LogSink）
   LogExport.kt               # 日志导出

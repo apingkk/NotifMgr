@@ -98,9 +98,9 @@ class NotiSheetActivity : Activity() {
         head.addView(text("最近通知", c.onSurface, 17f, true))
         head.addView(text("  ·  $total 条", c.onSurfaceVariant, Typo.label),
             lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        // 右上角：清除全部通知
-        val clearBtn = roundIconBtn(c, R.drawable.ic_menu_clear, "清除全部通知") { askClearAll() }
-        attachIconTip(clearBtn, "清除全部通知", c)
+        // 右上角：清空通知栏和全部记录
+        val clearBtn = roundIconBtn(c, R.drawable.ic_menu_clear, "清空通知栏和全部记录") { askClearAll() }
+        attachIconTip(clearBtn, "清空通知栏和全部记录", c)
         head.addView(clearBtn, LinearLayout.LayoutParams(dp(40), dp(40)))
         head.addView(text("查看全部 ›", c.primary, Typo.caption, true).apply {
             setPadding(dp(10), dp(6), dp(8), dp(6))
@@ -164,16 +164,17 @@ class NotiSheetActivity : Activity() {
         }
     }
 
-    /** 清除全部通知：先确认（移入回收站 + 清空通知栏） */
+    /** 清空通知栏和全部记录：先确认（移入回收站 + 清空通知栏） */
     private fun askClearAll() {
         val n = History.all(this).sumOf { it.count }
         val shadeN = ListenerService.items().size
-        if (n == 0 && shadeN == 0) { toast("没有可清除的通知"); return }
-        confirmDialog("清除全部通知？",
-            "会把消息列表里的 $n 条记录移入回收站，并清空通知栏里现在的 $shadeN 条。\n\n" +
-                "· 回收站里可以单条恢复，保留 ${History.trashDays(this)} 天\n" +
-                "· 已放行的应用保留在通知栏；屏蔽 / 延时规则不动",
-            "清除", c) {
+        if (n == 0 && shadeN == 0) { toast("没有可清空的通知"); return }
+        confirmDialog("清空通知栏和全部记录？",
+            "会把 $n 条通知记录移入回收站，并清空通知栏里当前的 $shadeN 条。\n" +
+                "· 普通通知直接关闭；常驻通知会收起，24 小时后自动放回。\n" +
+                "· 屏蔽规则、延时规则和放行设置不受影响。\n" +
+                "· 移入回收站的记录可在回收站恢复（保留 ${History.trashDays(this)} 天）。",
+            "清空", c) {
             val (moved, cancelled, held) = clearAllNow(this)
             try { Capture.update(this) } catch (_: Throwable) { }
             val tail = when {

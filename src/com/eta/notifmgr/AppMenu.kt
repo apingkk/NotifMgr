@@ -43,8 +43,8 @@ fun Activity.appMenu(
             startActivity(Intent(this, TrashActivity::class.java))
         },
         MenuEntry(R.drawable.ic_menu_restore, "把收起的通知放回通知栏") { releaseHeldAll(onRefresh) },
-        MenuEntry(R.drawable.ic_menu_clear, "清除所有通知") { askClearAll(c, onRefresh) },
-        MenuEntry(R.drawable.ic_menu_clear, "清除当前通知") { askClearRecorded(c, onRefresh) },
+        MenuEntry(R.drawable.ic_menu_clear, "只清空通知栏") { askClearRecorded(c, onRefresh) },
+        MenuEntry(R.drawable.ic_menu_clear, "清空通知栏和全部记录") { askClearAll(c, onRefresh) },
     )
     val capture = listOf(
         MenuEntry(R.drawable.ic_menu_bell, "接管通知", switch = capOn) {
@@ -133,16 +133,16 @@ fun Activity.releaseHeldAll(refresh: () -> Unit = {}) {
     refresh()
 }
 
-/** 清除所有通知：消息列表里的记录全部移入回收站（可恢复），不动系统通知与规则 */
+/** 清空通知栏和全部记录：记录全部移入回收站（可恢复），并清空通知栏 */
 fun Activity.askClearAll(c: M3, refresh: () -> Unit = {}) {
     val n = History.all(this).sumOf { it.count }
-    if (n == 0) { tst("消息列表是空的"); return }
-    confirmDialog("清除所有通知？",
-        "会把消息列表里的 $n 条记录全部移入回收站，并清空通知栏。\n\n" +
-            "· 通知栏：普通通知直接关闭；常驻 / 前台服务通知系统不允许关闭，改为收起（24 小时后自动放回）\n" +
-            "· 不动屏蔽 / 延时规则；已放行的应用保留在通知栏\n" +
-            "· 回收站里可以单条恢复，也可以彻底删除或清空，保留 ${History.trashDays(this)} 天",
-        "清除", c) {
+    if (n == 0) { tst("通知记录是空的"); return }
+    confirmDialog("清空通知栏和全部记录？",
+        "会把 $n 条通知记录移入回收站，并清空通知栏。\n" +
+            "· 普通通知直接关闭；常驻通知会收起，24 小时后自动放回。\n" +
+            "· 屏蔽规则、延时规则和放行设置不受影响。\n" +
+            "· 移入回收站的记录可在回收站恢复（保留 ${History.trashDays(this)} 天）。",
+        "清空", c) {
         val (moved, cancelled, held) = clearAllNow(this)
         refresh()
         val tail = when {
@@ -172,16 +172,15 @@ fun clearAllNow(c: Context): Triple<Int, Int, Int> {
     return Triple(moved, cancelled, held)
 }
 
-/** 清除当前通知（本应用内存里的实时列表，不碰历史文件）：先确认，并说明不会动系统通知与规则 */
+/** 只清空通知栏（本应用内存里的实时列表，不碰历史文件）：先确认，并说明不会动记录与规则 */
 fun Activity.askClearRecorded(c: M3, refresh: () -> Unit = {}) {
     val n = ListenerService.items().size
-    if (n == 0) { tst("列表里没有通知"); return }
-    confirmDialog("清除当前通知？",
-        "会清空通知栏里现在的 $n 条通知。\n\n" +
-            "· 普通通知：直接关闭\n" +
-            "· 常驻 / 前台服务通知：系统不允许关闭，改为收起（24 小时后自动放回，不会自动回到通知记录）\n" +
-            "· 通知记录不动，屏蔽 / 延时规则不动；已放行的应用保留在通知栏",
-        "清除", c) {
+    if (n == 0) { tst("通知栏里没有通知"); return }
+    confirmDialog("只清空通知栏？",
+        "会关闭通知栏里当前的 $n 条通知；通知记录、屏蔽 / 延时规则和放行设置不受影响。\n" +
+            "· 普通通知直接关闭。\n" +
+            "· 常驻通知会收起，24 小时后自动放回；也可在菜单中手动放回。",
+        "清空", c) {
         val (cancelled, held, failed) = clearShadeAndReset(this)
         refresh()
         val tail = when {
@@ -294,6 +293,13 @@ fun Activity.showHelp(c: M3) {
    或点 ☰ →「电池优化」把本应用加进去。
 4. 通知使用权开关保持开启。
 5. 设置 → 权限与后台 → 「后台常驻（前台服务）」保持开启（本应用会在通知栏常驻一条）。
+
+三种动作分别做什么（渠道页长按 / 通知对话框里都能选到）：
+
+• 关闭：只关闭当前这一条通知，常驻通知可能无法关闭。
+• 延时：这个渠道的通知暂缓显示，之后该渠道新到的通知也会自动延后，到期自动恢复。
+• 屏蔽：本机规则，之后这个渠道的通知会自动关闭；规则可在「回收站 → 屏蔽规则」取消，
+  已经关闭的通知无法找回。
 
 说明：系统没有给本应用后台豁免时，被厂商清理是正常的；能做的是常驻前台服务保活、被杀后自动重连，
 以及在「权限引导」里把该开的权限都开齐。

@@ -28,9 +28,18 @@ class PermsSummaryTest {
         assertEquals("还有 2 项待处理（已完成 2/4）", line)
     }
 
-    @Test fun allNull_manualOnly() {
+    @Test fun allNull_manualOnly_noFalseClaim() {
+        // 全是需手动确认（没有可自动检测的项）：不能说「自动检测项已通过」，只能报进度
         val line = Perms.summary(listOf(null, null))
+        assertEquals("还有 2 项待处理（已完成 0/2）", line)
+        assertFalse(line.contains("已通过"))
+    }
+
+    @Test fun manualOnlyPlusOneDone_stillProgress() {
+        // 1 项已开启 + 2 项需手动确认：还剩 2 项未完成，不能说「自动检测项已通过」以外的全部
+        val line = Perms.summary(listOf(true, null, null))
         assertEquals("自动检测项已通过，2 项需手动确认", line)
+        assertFalse(line.contains("已全部开启"))
     }
 
     @Test fun noneDone_countsAll() {

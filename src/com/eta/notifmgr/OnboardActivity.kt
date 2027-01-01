@@ -94,7 +94,8 @@ class OnboardActivity : Activity() {
         })
         box.addView(divider())
         box.addView(actionRow("接管通知",
-            if (Capture.enabled(this)) "已开启 · 把通知收进本应用" else "已关闭 · 可在设置里改") {
+            if (Capture.enabled(this)) "已开启 · 把通知收进本应用"
+            else "已关闭 · 开启后通知会收进本应用（可在设置里改）") {
             Capture.setEnabled(this, !Capture.enabled(this))
             KeepService.refresh(this)
             refresh()

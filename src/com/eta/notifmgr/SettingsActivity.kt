@@ -196,7 +196,7 @@ class SettingsActivity : Activity() {
                 "权限模式" to (r.mode?.let { "${it.short} 模式" } ?: "未选择"),
                 "通知监听服务" to (if (r.connected) "已连接" else "未连接"),
                 "接收类型" to (r.types?.let { if ((it and 15) == 15) "全部" else "$it" } ?: "未读取"),
-                "应用 / 渠道" to (if (r.apps > 0) "${r.apps} · ${r.channels}" else "—"),
+                "应用 / 渠道" to (if (r.apps > 0) "应用 ${r.apps} · 渠道 ${r.channels}" else "—"),
                 "屏蔽规则" to "${r.hidden} 条",
                 "延时规则" to "${r.snooze} 条"
             )
@@ -532,7 +532,7 @@ class SettingsActivity : Activity() {
         val box = card(c, c.surfaceContainerLow, 20, 0)
         // 检查更新（手动）
         val last = Update.lastCheckAt(this)
-        val sub = "当前 v${Update.currentVersion(this)}" +
+        val sub = "当前版本 ${Update.currentVersion(this)}" +
             (if (last > 0) " · 上次检查 ${Hidden.fmtTime(last)}" else " · 还没检查过")
         box.addView(actionRow(if (updateBusy) "正在检查更新…" else "检查更新", sub) { checkUpdateNow() })
         box.addView(divider())
