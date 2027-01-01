@@ -47,7 +47,8 @@ class MainActivity : Activity() {
         val pkg: String,
         val label: String,
         val system: Boolean,
-        val notifs: List<ListenerService.Item>,
+        /** 这个应用最近 48 小时的通知组（来自 History；接管会把通知栏实时项收走，不能用 ListenerService.items 判断「有通知」） */
+        val hist: List<HistGroup>,
         val chanCount: Int,
         val userId: Int = 0
     )
@@ -68,8 +69,6 @@ class MainActivity : Activity() {
     private var query = ""
     /** 0 全部 / 1 用户 / 2 系统 / 3 已放行（存 cfg，回来保持上次选的） */
     private var scope = 0
-    /** 0 有通知优先 / 1 按名称 / 2 按通知数 / 3 按类别数（存 cfg） */
-    private var sortMode = 0
     /** 后台读类别中（防止重复触发） */
     private var chansLoading = false
     /** 已装应用快照（后台线程读，见 loadAppsAsync） */
@@ -105,7 +104,6 @@ class MainActivity : Activity() {
         run {
             val sp = getSharedPreferences("cfg", MODE_PRIVATE)
             scope = sp.getInt("app_scope", 0)
-            sortMode = sp.getInt("app_sort", 0)
             // 从设置/菜单「接管白名单」跳来时临时停在「已放行」，不写回配置（下次正常打开还是上次手动选的筛选）
             if (intent.getStringExtra(EXTRA_FILTER) == "allowed") scope = 3
         }
@@ -248,7 +246,7 @@ class MainActivity : Activity() {
         if (Sh.mode(this) == null) pickMode()
     }
 
-    // ---------------- 筛选 / 排序 条 ----------------
+    /** ---------------- 筛选条（排序固定：有通知的置顶 → 条数多的在前 → 同数按名称） ---------------- */
 
     private fun buildFilter() {
         filterRow.removeAllViews()
@@ -263,20 +261,8 @@ class MainActivity : Activity() {
                 marginEnd = dp(8)
             })
         }
-        // 分隔线
-        filterRow.addView(View(this).apply { setBackgroundColor(tint(c.onSurface, 0.12f)) },
-            LinearLayout.LayoutParams(dp(1), dp(18)).apply { marginStart = dp(2); marginEnd = dp(10) })
-        // 排序方式
-        val sortNames = listOf("有通知优先", "按名称", "按通知数", "按类别数")
-        filterRow.addView(chip("排序：${sortNames[sortMode]} ⇅", false) {
-            optionsDialog("排序方式", sortNames.mapIndexed { i, n -> (if (i == sortMode) "● " else "○ ") + n }, c) { which ->
-                sortMode = which
-                getSharedPreferences("cfg", MODE_PRIVATE).edit().putInt("app_sort", which).apply()
-                buildFilter()
-                forceRefresh()
-            }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
+
 
     private fun chip(label: String, selected: Boolean, onClick: () -> Unit): TextView =
         text(label, if (selected) c.primary else c.onSurfaceVariant, 12.5f, selected).apply {
@@ -400,20 +386,21 @@ class MainActivity : Activity() {
         }
         tvStatus.setTextColor(if (g && conn) c.onSurfaceVariant else c.error)
 
-        val items = ListenerService.items()
-        val itemsMain = items.filter { it.userId == 0 }
-        val byPkg = itemsMain.groupBy { it.pkg }
-        if (byPkg.keys.any { !chans.containsKey(it) } && !chansLoading) loadChansAsync(force = false)
+        // 「有通知」以 History（最近 48 小时的通知组）为准：接管会把通知从通知栏收走，
+        // 用 ListenerService.items() 判断的话，开着接管时所有应用都会变成「没有通知」，置顶就失效。
+        val hist = History.all(this@MainActivity)
+        val histMain = hist.filter { it.userId == 0 }.groupBy { it.pkg }
+        if (histMain.keys.any { !chans.containsKey(it) } && !chansLoading) loadChansAsync(force = false)
         if (!appsLoaded && !appsLoading) loadAppsAsync()
 
         val allow = Capture.allow(this@MainActivity)
         allowSet = allow
         val sig = buildString {
-            append(appsStamp).append('|').append(scope).append('|').append(sortMode)
+            append(appsStamp).append('|').append(scope)
             append('|').append(query).append('|').append(conn).append(g)
             append('|').append(chans.size).append('|').append(allow.hashCode())
-            append('|').append(clones.size)
-            items.forEach { append(it.key).append(':').append(it.imp).append(';') }
+            append('|').append(clones.size).append('|').append(History.stamp())
+            hist.forEach { append(it.key()).append(':').append(it.count).append(';') }
             append('|').append(Hidden.all(this@MainActivity).size)
         }
         if (sig == lastSig) return
@@ -427,9 +414,13 @@ class MainActivity : Activity() {
             if (scope == 2 && !system) return false
             return q.isEmpty() || pkg.lowercase().contains(q) || label.lowercase().contains(q)
         }
-        val byName = compareBy<Row> { it.label.lowercase() }.thenBy { it.pkg }
+        // 固定排序：有通知的应用置顶 → 通知组数多的在前 → 同数按应用名 → 没通知的按应用名
+        val byRule = compareByDescending<Row> { it.hist.isNotEmpty() }
+            .thenByDescending { it.hist.size }
+            .thenBy { it.label.lowercase() }
+            .thenBy { it.pkg }
 
-        // 候选：已装应用（含系统）+ 渠道表里有但不在已装里的 + 正在通知的（都只看主空间）
+        // 候选：已装应用（含系统）+ 渠道表里有但不在已装里的 + 最近有通知的（都只看主空间）
         val seen = HashMap<String, AppBasic>()
         apps.forEach { seen[it.pkg] = it }
         fun add(pkg: String) {
@@ -437,34 +428,18 @@ class MainActivity : Activity() {
             seen[pkg] = AppBasic(pkg, LABELS[pkg] ?: AppMeta.label(packageManager, pkg).also { LABELS[pkg] = it }, false)
         }
         chans.keys.forEach { add(it) }
-        byPkg.keys.forEach { add(it) }
+        histMain.keys.forEach { add(it) }
 
         val rows = seen.values.filter { keep(it.pkg, it.label, it.system, 0) }.map { a ->
-            Row(a.pkg, a.label, a.system, byPkg[a.pkg] ?: emptyList(),
+            Row(a.pkg, a.label, a.system, histMain[a.pkg] ?: emptyList(),
                 chans[a.pkg]?.second?.count { !it.deleted } ?: 0)
-        }.let { list ->
-            when (sortMode) {
-                0 -> list.sortedWith { a, b ->
-                    val an = a.notifs.isEmpty()
-                    val bn = b.notifs.isEmpty()
-                    if (an != bn) return@sortedWith if (an) 1 else -1
-                    if (!an) {
-                        val d = b.notifs.maxOf { it.ts }.compareTo(a.notifs.maxOf { it.ts })
-                        if (d != 0) return@sortedWith d
-                    }
-                    byName.compare(a, b)
-                }
-                1 -> list.sortedWith(byName)
-                2 -> list.sortedWith(compareByDescending<Row> { it.notifs.size }.then(byName))
-                3 -> list.sortedWith(compareByDescending<Row> { it.chanCount }.then(byName))
-                else -> list
-            }
-        }
+        }.sortedWith(byRule)
 
         // 分身应用（顶部区块，勾选写 包名|uN，跟主空间分开）；「系统」筛选下不显示分身
         val cloneRows = if (scope == 2) emptyList() else clones
             .filter { keep(it.pkg, it.label, false, it.userId) }
-            .map { a -> Row(a.pkg, a.label, false, items.filter { it.pkg == a.pkg && it.userId == a.userId }, 0, a.userId) }
+            .map { a -> Row(a.pkg, a.label, false, hist.filter { it.pkg == a.pkg && it.userId == a.userId }, 0, a.userId) }
+            .sortedWith(byRule)
 
         listBox.removeAllViews()
         curRows = rows
@@ -529,7 +504,7 @@ class MainActivity : Activity() {
     private fun appRow(r: Row): View {
         val pm = packageManager
         val pkg = r.pkg
-        val list = r.notifs
+        val list = r.hist
         val info = chans[pkg]
         val totalCh = info?.second?.count { !it.deleted } ?: 0
         val activeCh = list.mapNotNull { it.channel }.distinct().size
@@ -559,7 +534,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(8), 0, 0)
         }
-        val byType = list.groupingBy { ListenerService.typeName(it.imp) }.eachCount()
+        val byType = list.groupingBy { ListenerService.typeName(it.entries.firstOrNull()?.imp ?: 0) }.eachCount()
         listOf("横幅" to TAG_GREEN, "响铃" to TAG_BLUE, "静默" to TAG_PURPLE, "其他" to TAG_GRAY).forEach { (n, color) ->
             val k = byType[n] ?: 0
             if (k > 0) {
