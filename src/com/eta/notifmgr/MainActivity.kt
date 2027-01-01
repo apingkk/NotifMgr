@@ -106,10 +106,8 @@ class MainActivity : Activity() {
             val sp = getSharedPreferences("cfg", MODE_PRIVATE)
             scope = sp.getInt("app_scope", 0)
             sortMode = sp.getInt("app_sort", 0)
-            if (intent.getStringExtra(EXTRA_FILTER) == "allowed") {
-                scope = 3
-                sp.edit().putInt("app_scope", 3).apply()
-            }
+            // 从设置/菜单「接管白名单」跳来时临时停在「已放行」，不写回配置（下次正常打开还是上次手动选的筛选）
+            if (intent.getStringExtra(EXTRA_FILTER) == "allowed") scope = 3
         }
 
         val root = FrameLayout(this).apply { setBackgroundColor(c.surface) }
