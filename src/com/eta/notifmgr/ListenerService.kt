@@ -207,7 +207,8 @@ class ListenerService : NotificationListenerService() {
             for (sbn in cur) {
                 if (sbn == null || sbn.notification == null) continue
                 if (sbn.packageName == s.packageName) continue          // 本应用的聚合 / 保活不动
-                if (Capture.isAllowed(s, sbn.packageName, sbn.notification.channelId)) continue  // 白名单 = 留在状态栏
+                val uid0 = sbn.key.split('|').firstOrNull()?.toIntOrNull() ?: 0
+                if (Capture.isAllowed(s, sbn.packageName, sbn.notification.channelId, uid0)) continue  // 白名单 = 留在状态栏
                 if (Capture.isHeld(sbn.key)) continue                   // 已收纳的跳过
                 val ongoing = (sbn.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
                 try {
@@ -309,7 +310,7 @@ class ListenerService : NotificationListenerService() {
         if (item != null && !Capture.wasJustReleased(sbn.key)) History.record(this, item)
 
         // 接管：记完历史后把通知从通知栏收起（snooze 24h，不是 cancel），用聚合常驻通知代替
-        val capture = item != null && Capture.shouldCapture(this, sbn.packageName, ch, item.ongoing, sbn.key)
+        val capture = item != null && Capture.shouldCapture(this, sbn.packageName, ch, item.ongoing, sbn.key, item.userId)
         // 之前被收着、现在不收了（白名单放行 / 已手动释放 / 接管关了）→ 解除 held，让它回到当前列表
         if (item != null && !capture && Capture.isHeld(sbn.key)) Capture.clearHeld(sbn.key)
         if (capture) {
@@ -342,7 +343,8 @@ class ListenerService : NotificationListenerService() {
             if (sbn == null || sbn.notification == null) continue
             val ch = sbn.notification.channelId
             if (sbn.packageName == packageName) continue
-            if (Capture.isAllowed(s, sbn.packageName, ch)) continue
+            val uid2 = sbn.key.split('|').firstOrNull()?.toIntOrNull() ?: 0
+            if (Capture.isAllowed(s, sbn.packageName, ch, uid2)) continue
             if (Capture.isHeld(sbn.key)) continue
             if (Capture.isReleased(sbn.key)) continue     // 手动释放回通知栏的，别又收回去
             targets.add(sbn)

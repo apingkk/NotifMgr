@@ -69,13 +69,20 @@ object Capture {
         sp(c).getStringSet(KEY_ALLOW, emptySet())?.toSet() ?: emptySet()
 
     /**
-     * 白名单键：`包名`（整个应用放行）或 `包名|渠道ID`（只放行这个渠道）。
-     * 例：com.tencent.mm 全放行；com.tencent.mm|call 只放行通话渠道。
+     * 白名单键（按用户空间分开，主空间与分身互不影响）：
+     *   `包名`               主空间应用整体放行      `包名|渠道ID`      主空间某渠道
+     *   `包名|u128`          分身空间应用整体放行    `包名|渠道ID|u128` 分身空间某渠道
+     * 例：com.tencent.mm 放行主空间微信；com.tencent.mm|u128 放行分身微信。
      */
-    fun isAllowed(c: Context, pkg: String, channel: String?): Boolean {
+    fun appKey(pkg: String, userId: Int): String = if (userId == 0) pkg else "$pkg|u$userId"
+
+    fun chanKey(pkg: String, channel: String, userId: Int): String =
+        if (userId == 0) "$pkg|$channel" else "$pkg|$channel|u$userId"
+
+    fun isAllowed(c: Context, pkg: String, channel: String?, userId: Int = 0): Boolean {
         val a = allow(c)
-        if (a.contains(pkg)) return true
-        if (!channel.isNullOrEmpty() && a.contains("$pkg|$channel")) return true
+        if (a.contains(appKey(pkg, userId))) return true
+        if (!channel.isNullOrEmpty() && a.contains(chanKey(pkg, channel, userId))) return true
         return false
     }
 
@@ -178,12 +185,13 @@ object Capture {
         releasedKeys.remove(key)
     }
 
-    fun shouldCapture(c: Context, pkg: String, channel: String?, ongoing: Boolean, key: String? = null): Boolean {
+    fun shouldCapture(c: Context, pkg: String, channel: String?, ongoing: Boolean, key: String? = null,
+                      userId: Int = 0): Boolean {
         if (!enabled(c)) return false
         if (pkg == c.packageName) return false          // 自己的通知不接管
         // 常驻 / 前台服务通知现在也能接管：cancel 会被系统拒绝，但 snooze 可以（实测 Android 16 生效），
         // 所以收纳统一走 snooze，常驻不再单独排除；想留在状态栏的应用加白名单即可。
-        if (isAllowed(c, pkg, channel)) return false      // 白名单放行（整包或某渠道）
+        if (isAllowed(c, pkg, channel, userId)) return false   // 白名单放行（整包或某渠道，按用户空间分开）
         if (isPaused(pkg)) return false                  // 死循环保护
         if (key != null && releasedKeys.contains(key)) return false   // 刚放回的不再收
         return true

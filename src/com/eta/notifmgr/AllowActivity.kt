@@ -20,7 +20,7 @@ import android.widget.TextView
  * 独立于「应用」页（不共用布局，也不读 ChanStore / 通知状态）。
  */
 class AllowActivity : Activity() {
-    private class AppBasic(val pkg: String, val label: String, val system: Boolean)
+    private class AppBasic(val pkg: String, val label: String, val system: Boolean, val userId: Int = 0)
 
     companion object {
         private val LABELS = HashMap<String, String>()
@@ -36,6 +36,8 @@ class AllowActivity : Activity() {
     private var scope = 0
     private var query = ""
     private var apps: List<AppBasic> = emptyList()
+    /** 分身空间的应用（userId != 0），单列一块放最上面 */
+    private var clones: List<AppBasic> = emptyList()
     private var loaded = false
     private var loading = false
     private var curRows: List<AppBasic> = emptyList()
@@ -157,8 +159,27 @@ class AllowActivity : Activity() {
                 if (++n % 12 == 0) Runtime.getRuntime().gc()
                 AppBasic(pkg, label.ifEmpty { pkg }, sys)
             }
+            // 分身空间（用户 128 等）：主空间应用列表里看不到，用 pm 列出来
+            val outClone = ArrayList<AppBasic>()
+            try {
+                val r = com.eta.notifmgr.priv.Privilege.of(app).exec("pm list users", 5000)
+                if (r.ok) {
+                    Regex("UserInfo\\{(\\d+):").findAll(r.out).map { it.groupValues[1].toInt() }
+                        .filter { it != 0 && it < 900 }.forEach { uid ->
+                            val rr = com.eta.notifmgr.priv.Privilege.of(app).exec("pm list packages --user $uid", 5000)
+                            if (rr.ok) rr.out.lineSequence()
+                                .map { it.trim().removePrefix("package:") }.filter { it.isNotEmpty() }
+                                .forEach { pk ->
+                                    val lb = LABELS[pk] ?: AppMeta.label(pm, pk).also { LABELS[pk] = it }
+                                    outClone.add(AppBasic(pk, (lb.ifEmpty { pk }) + " · 分身" + if (uid != 128) " ($uid)" else "", false, uid))
+                                }
+                        }
+                }
+            } catch (_: Throwable) { }
             runOnUiThread {
                 apps = out
+                clones = outClone.distinctBy { it.pkg to it.userId }
+                    .sortedWith(compareBy<AppBasic> { it.label.lowercase() }.thenBy { it.pkg })
                 loaded = true
                 loading = false
                 forceRefresh()
@@ -174,8 +195,11 @@ class AllowActivity : Activity() {
         if (sig == lastSig) return
         lastSig = sig
 
-        val chanKeys = allow.filter { it.contains('|') }.sorted()
+        // 渠道级放行 = 带 | 但不是「包名|uN」（分身整包键）的
+        val userKeyRe = Regex("^.+\\|u\\d+$")
+        val chanKeys = allow.filter { it.contains('|') && !userKeyRe.matches(it) }.sorted()
         val pkgAllow = allow.filter { !it.contains('|') }.toSet()
+        val cloneAllow = allow.filter { userKeyRe.matches(it) }.toSet()
 
         val rows = apps.filter { a ->
             if (scope == 1 && a.system) return@filter false
@@ -188,6 +212,27 @@ class AllowActivity : Activity() {
         rendered = 0
         listBox.removeAllViews()
         footer = null
+
+        // 分身空间应用（独立勾选，键是 包名|u128，不影响主空间同名应用）
+        if (clones.isNotEmpty() && scope != 2) {
+            val cs = clones.filter { a ->
+                if (query.isEmpty()) true
+                else a.label.lowercase().contains(query) || a.pkg.lowercase().contains(query)
+            }
+            if (cs.isNotEmpty()) {
+                listBox.addView(text("分身应用（${cs.size}）· 与主空间分开算", c.onSurfaceVariant, 12.5f, true)
+                    .apply { setPadding(dp(4), dp(2), dp(4), dp(6)) })
+                cs.forEach { a ->
+                    listBox.addView(row(a), lp().apply { bottomMargin = dp(8) })
+                }
+                listBox.addView(View(this).apply {
+                    setBackgroundColor(tint(c.outlineVariant, 0.5f))
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                        topMargin = dp(4); bottomMargin = dp(10)
+                    }
+                })
+            }
+        }
 
         // 渠道级放行（包名|渠道ID）：这些不来自应用勾选，单独列出可移除
         if (chanKeys.isNotEmpty()) {
@@ -257,7 +302,8 @@ class AllowActivity : Activity() {
 
     private fun row(a: AppBasic): View {
         val pm = packageManager
-        val on = Capture.allow(this).contains(a.pkg)
+        val key = Capture.appKey(a.pkg, a.userId)
+        val on = Capture.allow(this).contains(key)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -267,24 +313,24 @@ class AllowActivity : Activity() {
             isClickable = true
             setOnClickListener {
                 if (on) {
-                    Capture.removeAllow(this@AllowActivity, a.pkg)
+                    Capture.removeAllow(this@AllowActivity, key)
                     toast("已取消放行：${a.label}")
                 } else {
-                    Capture.addAllow(this@AllowActivity, a.pkg)
+                    Capture.addAllow(this@AllowActivity, key)
                     // 白名单只对「之后到达」的通知生效；之前已被收纳（snooze）的立即释放回来
-                    val n = releaseHeld(a.pkg)
+                    val n = releaseHeld(a.pkg, a.userId)
                     toast(if (n > 0) "已放行：${a.label}，并释放了 $n 条已收纳的通知"
                           else "已放行：${a.label}（不接管）")
                 }
                 forceRefresh()
             }
-            contentDescription = "${a.label} ${a.pkg} ${if (on) "已放行" else "接管中"}"
+            contentDescription = "${a.label} ${a.pkg}${if (a.userId != 0) " 分身" else ""} ${if (on) "已放行" else "接管中"}"
         }
         row.addView(appIcon(pm, a.pkg, 36))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(text(a.label, c.onSurface, 15f, true)
             .apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-        col.addView(text(a.pkg, c.onSurfaceVariant, 11.5f)
+        col.addView(text(if (a.userId != 0) "分身 · ${a.pkg}" else a.pkg, c.onSurfaceVariant, 11.5f)
             .apply { setPadding(0, dp(2), 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
         // 勾选框：勾 = 白名单（不接管）
@@ -302,8 +348,9 @@ class AllowActivity : Activity() {
     }
 
     /** 把该包「已被托管、还 snooze 在系统里」的通知立刻释放回通知栏，返回释放条数 */
-    private fun releaseHeld(pkg: String): Int {
-        val pend = History.pendingRelease(this, includeOngoing = true).filter { it.pkg == pkg }
+    private fun releaseHeld(pkg: String, userId: Int = 0): Int {
+        val pend = History.pendingRelease(this, includeOngoing = true)
+            .filter { it.pkg == pkg && it.userId == userId }
         if (pend.isEmpty()) return 0
         var n = 0
         pend.forEach { g ->
