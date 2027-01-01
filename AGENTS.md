@@ -439,7 +439,10 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 - `res/values/strings.xml` = **英文**（默认语言，其他语言回退到它）
 - `res/values-zh/strings.xml` = **中文**（简体；`values-zh` 对任意 zh-* 生效）
-- 两边 key 必须完全对齐（各 828 条 `<string>` + 50 条 `<plurals>`）。
+- 两边 key 必须完全对齐（各 828 条 `<string>` + 57 条 `<plurals>`）。
+- **⚠ 资源会自动 trim 首尾空格**（aapt2）：值开头/结尾用到的空格要写 `\u0020`（如 `\u0020· Clone`、`Exported at:\u0020`），
+  直接写空格编译后会被吃掉，拼接出来就是 `微信· 分身`、`apps/ 657`、`off· 13 allowed` 这种粘连。改完可用
+  `aapt2 dump resources <apk> | grep -A2 <key>` 确认空格还在。
 - 计数文案用 `<plurals>`（英文 one / other；中文 `values-zh` 只写 `other` 一项），数量占位符统一写 `%1$d`。
 
 取文案一律走 `Str.s(R.string.xxx, args...)`（`Str.kt`；`NotifApp.onCreate` 里 `Str.init(this)` 拿 applicationContext）。
@@ -459,8 +462,9 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   也可以用 `<file>_<n>` 的规则手工补）；同一句话在不同文件出现会各有一条 key（不跨文件复用）。
 - Android 13+ 按应用语言：`res/xml/locales_config.xml` + manifest `android:localeConfig`；
   真机验证可用 `cmd locale set-app-locales com.eta.notifmgr --user 0 --locales en-US`，清掉用不带 `--locales` 的同命令。
-- 还没上 plurals 的多数量串：`check_026`、`running_030`、`running_035`、`check_044`、
-  `trash_068` / `trash_072` / `trash_101`（「3 block · 2 snooze」这类名词无单复数变化的算可接受）。
+- 还没上 plurals 的：`check_044`、`trash_068` / `trash_072` / `trash_101`（「3 block · 2 snooze」这类紧凑标签，名词不随数量变化）。
+- 四段式拼接例（`running_030` 内存卡副标题）：`Str.q(running_030, apps) + Str.q(running_069, procs) + Str.q(running_070, svcs) + Str.s(running_071, memLabel)`，
+  后面三段的人话是「 · %1$d process」「 · %1$d service」「 · listed memory: %1$s」，段首空格靠 `\u0020`。
 - **不要在 enum / object 初始化里调 `Str.s`**（`Tab.label` / `Mode.title|short|desc` / `ThemePreset.label` /
   `Running.kindName(k)` 已改成按需取）：值会在进程启动时定死，进程存活期间换系统/应用语言后残留旧语言。
   做法：枚举存 `@StringRes` 资源 id + `val x get() = Str.s(resId)`，或 `fun kindName(k)`。

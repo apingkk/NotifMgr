@@ -96,7 +96,8 @@ object SelfCheck {
         val err = ChanStore.suError
         val okRead = err.isEmpty() && all.isNotEmpty()
         items.add(when {
-            okRead -> CheckItem(Str.s(R.string.check_025), OK, Str.s(R.string.check_026, all.size, chCount))
+            okRead -> CheckItem(Str.s(R.string.check_025), OK,
+                Str.q(R.plurals.check_026, all.size, all.size) + Str.q(R.plurals.check_050, chCount, chCount))
             mode == Mode.NORMAL -> CheckItem(Str.s(R.string.check_027), WARN, Str.s(R.string.check_028), Str.s(R.string.check_029))
             else -> CheckItem(Str.s(R.string.check_030), FAIL,
                 Str.s(R.string.check_031) + err.take(90).ifEmpty { Str.s(R.string.check_032) }, Str.s(R.string.check_033))

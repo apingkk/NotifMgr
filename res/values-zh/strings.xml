@@ -73,7 +73,7 @@
     <string name="actions_050">永久（手动取消）</string>
     <string name="actions_051">取消延时（恢复这个渠道）</string>
     <string name="actions_052">渠道：%1$s\n正在延时中，到 %2$s 自动恢复</string>
-    <string name="actions_053"> · 已自动延时 %1$s 次</string>
+    <string name="actions_053">\u0020· 已自动延时 %1$s 次</string>
     <string name="actions_054">渠道：%1$s\n该渠道一起延时，之后的新通知也会自动延时；到期自动恢复</string>
     <string name="actions_055">延时这个渠道</string>
     <string name="actions_056">已永久延时这个渠道（可在「回收站 → 延时规则」取消）</string>
@@ -178,7 +178,7 @@
     <string name="capture_007">暂无新通知</string>
     <string name="capture_008">点开查看通知</string>
     <string name="capture_009">（无内容）</string>
-    <string name="chan_001"> · 分身</string>
+    <string name="chan_001">\u0020· 分身</string>
     <string name="channels_001">运行</string>
     <string name="channels_002">版本 %1$s</string>
     <string name="channels_003">允许通知</string>
@@ -238,7 +238,7 @@
     <string name="channels_051">（没有正在延时的通知）</string>
     <string name="channels_052">已屏蔽「%1$s」</string>
     <plurals name="channels_053">
-        <item quantity="other"> · %1$d 条记录移入回收站</item>
+        <item quantity="other">\u0020· %1$d 条记录移入回收站</item>
     </plurals>
     <string name="channels_054">屏蔽系统渠道的通知？</string>
     <string name="channels_055">目标：%1$s / %2$s\n\n</string>
@@ -341,23 +341,23 @@
     <string name="log_009">通知使用权：</string>
     <string name="log_010">已开启</string>
     <string name="log_011">未开启</string>
-    <string name="log_012"> · 监听器：</string>
+    <string name="log_012">\u0020· 监听器：</string>
     <string name="log_013">已连接</string>
     <string name="log_014">未连接</string>
     <string name="log_015">--- 状态自检 ---</string>
     <string name="log_016">自检出错：</string>
     <string name="log_017">--- 屏蔽规则 ---</string>
     <string name="log_018">（无）</string>
-    <string name="log_019">  渠道=</string>
-    <string name="log_020">  创建=</string>
-    <string name="log_021">  命中=</string>
-    <string name="log_022">  最近=</string>
+    <string name="log_019">\u0020\u0020渠道=</string>
+    <string name="log_020">\u0020\u0020创建=</string>
+    <string name="log_021">\u0020\u0020命中=</string>
+    <string name="log_022">\u0020\u0020最近=</string>
     <string name="log_023">--- 延时规则（按渠道） ---</string>
     <string name="log_024">（无）</string>
-    <string name="log_025">  渠道=</string>
-    <string name="log_026">  延时到=</string>
-    <string name="log_027">  自动延时=</string>
-    <string name="log_028"> 次</string>
+    <string name="log_025">\u0020\u0020渠道=</string>
+    <string name="log_026">\u0020\u0020延时到=</string>
+    <string name="log_027">\u0020\u0020自动延时=</string>
+    <string name="log_028">\u0020次</string>
     <string name="log_029">--- 设置 ---</string>
     <string name="log_030">（空）</string>
     <string name="log_031">--- listener.log（最后 250 行） ---</string>
@@ -378,7 +378,7 @@
     <string name="main_008">用户</string>
     <string name="main_009">系统</string>
     <string name="main_010">已放行</string>
-    <string name="main_011"> · 分身</string>
+    <string name="main_011">\u0020· 分身</string>
     <string name="main_012">通知监听服务未连接 · 正在重新连接…</string>
     <string name="main_013">通知监听服务未连接 · 点此重连（长按打开系统设置）</string>
     <string name="main_014">未开启通知使用权 · 点此开启</string>
@@ -415,7 +415,7 @@
     <string name="modepick_003">以后可在「设置 → 权限模式」里切换</string>
     <string name="sheet_001">最近通知</string>
     <plurals name="sheet_002">
-        <item quantity="other">  ·  %1$d 条</item>
+        <item quantity="other">\u0020\u0020·  %1$d 条</item>
     </plurals>
     <string name="sheet_003">清空通知栏和全部记录</string>
     <string name="sheet_004">清空通知栏和全部记录</string>
@@ -536,12 +536,27 @@
     <string name="running_027">数据：dumpsys meminfo · 刷新中…\n</string>
     <string name="running_028">数据：dumpsys meminfo\n</string>
     <string name="running_029">点卡片收起；进页面时会后台预读一次（约 5 秒，只读一次）</string>
-    <string name="running_030">RAM 来自系统 MemoryInfo · 应用 %1$s 个 · 进程 %2$s 个 · 服务 %3$s 个 · 列表内存：%4$s</string>
+    <plurals name="running_030">
+        <item quantity="other">RAM 来自系统 MemoryInfo · 应用 %1$d 个</item>
+    </plurals>
+    <plurals name="running_069">
+        <item quantity="other">\u0020· 进程 %1$d 个</item>
+    </plurals>
+    <plurals name="running_070">
+        <item quantity="other">\u0020· 服务 %1$d 个</item>
+    </plurals>
+    <string name="running_071">\u0020· 列表内存：%1$s</string>
     <string name="running_031">（读不到，系统限制）</string>
     <string name="running_032">（读不到：PSS 需要 Root，Shizuku / 普通模式请用 RSS）</string>
     <string name="running_033">内存 —</string>
     <string name="running_034">已用 %1$s / 总计 %2$s · 可用 %3$s</string>
-    <string name="running_035">%1$s 个进程 · %2$s 个服务 · %3$s</string>
+    <plurals name="running_035">
+        <item quantity="other">%1$d 个进程</item>
+    </plurals>
+    <plurals name="running_072">
+        <item quantity="other">\u0020· %1$d 个服务</item>
+    </plurals>
+    <string name="running_073">\u0020· %1$s</string>
     <string name="running_036">全部</string>
     <string name="running_037">用户</string>
     <string name="running_038">系统</string>
@@ -603,7 +618,12 @@
     <string name="check_023">权限模式</string>
     <string name="check_024">在「权限模式」里重新授权</string>
     <string name="check_025">通知渠道</string>
-    <string name="check_026">已读取 %1$s 个应用 / %2$s 个渠道</string>
+    <plurals name="check_026">
+        <item quantity="other">已读取 %1$d 个应用</item>
+    </plurals>
+    <plurals name="check_050">
+        <item quantity="other">\u0020/ %1$d 个渠道</item>
+    </plurals>
     <string name="check_027">通知渠道</string>
     <string name="check_028">读不到（普通模式）</string>
     <string name="check_029">需要 Root 或 Shizuku</string>
@@ -635,7 +655,7 @@
     <string name="settings_006">权限与后台</string>
     <string name="settings_007">接管已开启</string>
     <string name="settings_008">接管已关闭</string>
-    <string name="settings_009"> · 放行 %1$s 项</string>
+    <string name="settings_009">\u0020· 放行 %1$s 项</string>
     <string name="settings_010">常用操作</string>
     <string name="settings_011">外观</string>
     <string name="settings_012">关于</string>
@@ -726,8 +746,8 @@
     <string name="settings_092">常驻通知不再写入通知记录</string>
     <string name="settings_093">主题设置</string>
     <string name="settings_094">当前版本 %1$s</string>
-    <string name="settings_095"> · 上次检查 %1$s</string>
-    <string name="settings_096"> · 还没检查过</string>
+    <string name="settings_095">\u0020· 上次检查 %1$s</string>
+    <string name="settings_096">\u0020· 还没检查过</string>
     <string name="settings_097">正在检查更新…</string>
     <string name="settings_098">检查更新</string>
     <string name="settings_099">自动检查更新</string>
@@ -865,7 +885,7 @@
     <string name="trash_037">启用中</string>
     <string name="trash_038">渠道：%1$s（%2$s）</string>
     <string name="trash_039">包名：%1$s</string>
-    <string name="trash_040"> · 分身（user %1$s）</string>
+    <string name="trash_040">\u0020· 分身（user %1$s）</string>
     <string name="trash_041">创建：%1$s · 最近命中：%2$s · 命中 %3$s 次</string>
     <string name="trash_042">应用：%1$s\n包名：%2$s\n渠道：%3$s（%4$s）\n</string>
     <string name="trash_043">空间：分身（user %1$s）\n</string>
@@ -881,10 +901,10 @@
     </plurals>
     <string name="trash_052">取消后删掉这条规则，之后这个渠道的新通知正常显示，并把当时延时的通知放回。</string>
     <string name="trash_053">包名：%1$s</string>
-    <string name="trash_054"> · 分身（user %1$s）</string>
-    <string name="trash_055"> · 渠道：%1$s</string>
+    <string name="trash_054">\u0020· 分身（user %1$s）</string>
+    <string name="trash_055">\u0020· 渠道：%1$s</string>
     <string name="trash_056">延时到：%1$s</string>
-    <string name="trash_057"> · 已自动延时 %1$s 次</string>
+    <string name="trash_057">\u0020· 已自动延时 %1$s 次</string>
     <string name="trash_058">取消延时？</string>
     <string name="trash_059">渠道：%1$s · %2$s\n包名：%3$s\n</string>
     <string name="trash_060">空间：分身（user %1$s）\n</string>

@@ -47,7 +47,7 @@ class RunningActivity : Activity() {
     private lateinit var tvMem: TextView
     private lateinit var tvSub: TextView
     private lateinit var bar: LinearLayout
-    private lateinit var statChips: LinearLayout
+    private lateinit var statChips: FlowLayout
     private lateinit var listBox: LinearLayout
     private lateinit var chipBox: LinearLayout
     private lateinit var tvHint: TextView
@@ -127,10 +127,8 @@ class RunningActivity : Activity() {
         memCard.addView(bar, lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)).apply { topMargin = dp(10) })
         tvSub = text("", c.onSurfaceVariant, Typo.caption).apply { setPadding(0, dp(8), 0, 0) }
         memCard.addView(tvSub)
-        statChips = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(8), 0, 0)
-        }
+        // FlowLayout：英文分类名更长（Foreground / Service / Cache），一行放不下要自动换行
+        statChips = FlowLayout(this, dp(8), dp(8)).apply { setPadding(0, dp(8), 0, 0) }
         memCard.addView(statChips)
         memDetailBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -462,7 +460,10 @@ class RunningActivity : Activity() {
     private fun subLine(s: Running.Snap?): String {
         if (s == null || !s.ok) return ""
         val pssMiss = memPss && s.apps.isNotEmpty() && s.apps.all { it.pssKb == 0L }
-        return Str.s(R.string.running_030, s.apps.size, s.procCount, s.svcCount, memLabel()) +
+        return Str.q(R.plurals.running_030, s.apps.size, s.apps.size) +
+            Str.q(R.plurals.running_069, s.procCount, s.procCount) +
+            Str.q(R.plurals.running_070, s.svcCount, s.svcCount) +
+            Str.s(R.string.running_071, memLabel()) +
             if (!pssMiss) "" else if (Sh.mode(this) == Mode.ROOT) Str.s(R.string.running_031)
             else Str.s(R.string.running_032)
     }
@@ -530,8 +531,7 @@ class RunningActivity : Activity() {
         statChips.removeAllViews()
         listOf(Running.K_FG, Running.K_VIS, Running.K_SVC, Running.K_PERS, Running.K_CCH).forEach { k ->
             if (cnt[k] > 0) {
-                statChips.addView(tag("${Running.kindName(k)} ${cnt[k]}", kindColor(k), c.isDark),
-                    lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
+                statChips.addView(tag("${Running.kindName(k)} ${cnt[k]}", kindColor(k), c.isDark))
             }
         }
 
@@ -548,7 +548,9 @@ class RunningActivity : Activity() {
     private fun subText(a: Running.A): String {
         val v = memOf(a)
         val mem = if (v > 0) "${memLabel()} ${mb(v)}" else "${memLabel()} —"
-        return Str.s(R.string.running_035, a.procs.size, a.svcs.size, mem)
+        return Str.q(R.plurals.running_035, a.procs.size, a.procs.size) +
+            Str.q(R.plurals.running_072, a.svcs.size, a.svcs.size) +
+            Str.s(R.string.running_073, mem)
     }
 
     /** 某个过滤标签在当前快照下能匹配多少项 */

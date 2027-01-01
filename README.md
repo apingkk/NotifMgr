@@ -1,5 +1,7 @@
 # 通知管理 · NotifMgr
 
+**简体中文** | [English](README.en.md)
+
 开源的 Android 通知管理工具：按应用查看通知，关闭、按渠道延时或屏蔽；也能把通知收进本应用，保留通知记录。
 
 支持普通 / Shizuku / Root 三种权限模式；无需 Root 也能使用基础功能。Android 8.0+，中英双语界面。

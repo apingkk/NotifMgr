@@ -73,7 +73,7 @@
     <string name="actions_050">Forever (cancel manually)</string>
     <string name="actions_051">Cancel snooze (restore this channel)</string>
     <string name="actions_052">Channel: %1$s\nSnoozing, restores at %2$s</string>
-    <string name="actions_053"> · auto-snoozed %1$s times</string>
+    <string name="actions_053">\u0020· auto-snoozed %1$s times</string>
     <string name="actions_054">Channel: %1$s\nSnoozed together; new ones are snoozed too; auto-restores on expiry</string>
     <string name="actions_055">Snooze this channel</string>
     <string name="actions_056">Snoozed this channel permanently (cancel in \"Trash → Snooze rules\")</string>
@@ -186,7 +186,7 @@
     <string name="capture_007">Nothing new</string>
     <string name="capture_008">Tap to open notifications</string>
     <string name="capture_009">(no content)</string>
-    <string name="chan_001"> · Clone</string>
+    <string name="chan_001">\u0020· Clone</string>
     <string name="channels_001">Run</string>
     <string name="channels_002">Version %1$s</string>
     <string name="channels_003">Allow notifications</string>
@@ -234,7 +234,7 @@
     <string name="channels_039">Blocked (auto-close)</string>
     <string name="channels_040">Snoozing until %1$s</string>
     <string name="channels_041">Allow = not collected, stays in the shade; Block = this channel\'s notifications close automatically; Snooze = delays this channel, auto-restores on expiry</string>
-    <string name="channels_042">Current: </string>
+    <string name="channels_042">Current:\u0020</string>
     <string name="channels_043">Clone channels have no system page to open; check them in system settings</string>
     <string name="channels_044">Unblocked: notifications of this kind will show up again</string>
     <string name="channels_045">1 hour</string>
@@ -249,8 +249,8 @@
     <string name="channels_051">(no snoozed notifications)</string>
     <string name="channels_052">Blocked \"%1$s\"</string>
     <plurals name="channels_053">
-        <item quantity="one"> · %1$d record moved to trash</item>
-        <item quantity="other"> · %1$d records moved to trash</item>
+        <item quantity="one">\u0020· %1$d record moved to trash</item>
+        <item quantity="other">\u0020· %1$d records moved to trash</item>
     </plurals>
     <string name="channels_054">Block notifications from a system channel?</string>
     <string name="channels_055">Target: %1$s / %2$s\n\n</string>
@@ -351,33 +351,33 @@
     <string name="listener_003">Silent</string>
     <string name="listener_004">Other</string>
     <string name="log_001">=== Notification Manager NotifMgr log export ===%1$s</string>
-    <string name="log_002">Exported at: </string>
-    <string name="log_003">App: </string>
-    <string name="log_004">Device: </string>
-    <string name="log_005">System: </string>
-    <string name="log_006">Screen: </string>
-    <string name="log_007">Permission mode: </string>
+    <string name="log_002">Exported at:\u0020</string>
+    <string name="log_003">App:\u0020</string>
+    <string name="log_004">Device:\u0020</string>
+    <string name="log_005">System:\u0020</string>
+    <string name="log_006">Screen:\u0020</string>
+    <string name="log_007">Permission mode:\u0020</string>
     <string name="log_008">Not selected</string>
-    <string name="log_009">Notification access: </string>
+    <string name="log_009">Notification access:\u0020</string>
     <string name="log_010">On</string>
     <string name="log_011">Off</string>
-    <string name="log_012"> · listener: </string>
+    <string name="log_012">\u0020· listener:\u0020</string>
     <string name="log_013">Connected</string>
     <string name="log_014">Not connected</string>
     <string name="log_015">--- Self-check ---</string>
-    <string name="log_016">Self-check error: </string>
+    <string name="log_016">Self-check error:\u0020</string>
     <string name="log_017">--- Block rules ---</string>
     <string name="log_018">(none)</string>
-    <string name="log_019">  channel=</string>
-    <string name="log_020">  created=</string>
-    <string name="log_021">  hits=</string>
-    <string name="log_022">  last=</string>
+    <string name="log_019">\u0020\u0020channel=</string>
+    <string name="log_020">\u0020\u0020created=</string>
+    <string name="log_021">\u0020\u0020hits=</string>
+    <string name="log_022">\u0020\u0020last=</string>
     <string name="log_023">--- Snooze rules (per channel) ---</string>
     <string name="log_024">(none)</string>
-    <string name="log_025">  channel=</string>
-    <string name="log_026">  snoozed until=</string>
-    <string name="log_027">  auto-snoozes=</string>
-    <string name="log_028"> times</string>
+    <string name="log_025">\u0020\u0020channel=</string>
+    <string name="log_026">\u0020\u0020snoozed until=</string>
+    <string name="log_027">\u0020\u0020auto-snoozes=</string>
+    <string name="log_028">\u0020times</string>
     <string name="log_029">--- Settings ---</string>
     <string name="log_030">(empty)</string>
     <string name="log_031">--- listener.log (last 250 lines) ---</string>
@@ -398,7 +398,7 @@
     <string name="main_008">User</string>
     <string name="main_009">System</string>
     <string name="main_010">Allowed</string>
-    <string name="main_011"> · Clone</string>
+    <string name="main_011">\u0020· Clone</string>
     <string name="main_012">Notification listener service not connected · reconnecting…</string>
     <string name="main_013">Notification listener service not connected · tap to reconnect (long-press for system settings)</string>
     <string name="main_014">Notification access is off · tap to turn on</string>
@@ -436,8 +436,8 @@
     <string name="modepick_003">You can switch later in Settings → Permission mode</string>
     <string name="sheet_001">Recent notifications</string>
     <plurals name="sheet_002">
-        <item quantity="one">  ·  %1$d item</item>
-        <item quantity="other">  ·  %1$d items</item>
+        <item quantity="one">\u0020\u0020·  %1$d item</item>
+        <item quantity="other">\u0020\u0020·  %1$d items</item>
     </plurals>
     <string name="sheet_003">Clear the shade and all records</string>
     <string name="sheet_004">Clear the shade and all records</string>
@@ -450,8 +450,8 @@
         <item quantity="other">Moves %1$d records to trash</item>
     </plurals>
     <plurals name="sheet_009b">
-        <item quantity="one"> and clears the current %1$d notification in the shade.\n</item>
-        <item quantity="other"> and clears the current %1$d notifications in the shade.\n</item>
+        <item quantity="one">\u0020and clears the current %1$d notification in the shade.\n</item>
+        <item quantity="other">\u0020and clears the current %1$d notifications in the shade.\n</item>
     </plurals>
     <string name="sheet_010">· Normal notifications are closed directly; ongoing ones are held back and returned after 24 hours.\n</string>
     <string name="sheet_011">· Block rules, snooze rules and allow settings are not affected.\n</string>
@@ -565,12 +565,32 @@
     <string name="running_027">Data: dumpsys meminfo · refreshing…\n</string>
     <string name="running_028">Data: dumpsys meminfo\n</string>
     <string name="running_029">Tap the card to collapse; read once in the background when entering (about 5 s, only once)</string>
-    <string name="running_030">RAM from MemoryInfo · %1$s apps · %2$s processes · %3$s services · listed memory: %4$s</string>
+    <plurals name="running_030">
+        <item quantity="one">RAM from MemoryInfo · %1$d app</item>
+        <item quantity="other">RAM from MemoryInfo · %1$d apps</item>
+    </plurals>
+    <plurals name="running_069">
+        <item quantity="one">\u0020· %1$d process</item>
+        <item quantity="other">\u0020· %1$d processes</item>
+    </plurals>
+    <plurals name="running_070">
+        <item quantity="one">\u0020· %1$d service</item>
+        <item quantity="other">\u0020· %1$d services</item>
+    </plurals>
+    <string name="running_071">\u0020· listed memory: %1$s</string>
     <string name="running_031">(can\'t read, system restriction)</string>
     <string name="running_032">(can\'t read: PSS needs Root; use RSS in Shizuku / Normal mode)</string>
     <string name="running_033">Memory —</string>
     <string name="running_034">Used %1$s / total %2$s · available %3$s</string>
-    <string name="running_035">%1$s processes · %2$s services · %3$s</string>
+    <plurals name="running_035">
+        <item quantity="one">%1$d process</item>
+        <item quantity="other">%1$d processes</item>
+    </plurals>
+    <plurals name="running_072">
+        <item quantity="one">\u0020· %1$d service</item>
+        <item quantity="other">\u0020· %1$d services</item>
+    </plurals>
+    <string name="running_073">\u0020· %1$s</string>
     <string name="running_036">All</string>
     <string name="running_037">User</string>
     <string name="running_038">System</string>
@@ -633,12 +653,19 @@
     <string name="check_023">Permission mode</string>
     <string name="check_024">Re-authorize in \"Permission mode\"</string>
     <string name="check_025">Notification channels</string>
-    <string name="check_026">Read %1$s apps / %2$s channels</string>
+    <plurals name="check_026">
+        <item quantity="one">Read %1$d app</item>
+        <item quantity="other">Read %1$d apps</item>
+    </plurals>
+    <plurals name="check_050">
+        <item quantity="one">\u0020/ %1$d channel</item>
+        <item quantity="other">\u0020/ %1$d channels</item>
+    </plurals>
     <string name="check_027">Notification channels</string>
     <string name="check_028">Can\'t read (Normal mode)</string>
     <string name="check_029">Root or Shizuku required</string>
     <string name="check_030">Notification channels</string>
-    <string name="check_031">Not read: </string>
+    <string name="check_031">Not read:\u0020</string>
     <string name="check_032">Unknown reason</string>
     <string name="check_033">Try reading again</string>
     <string name="check_034">Receive types</string>
@@ -665,7 +692,7 @@
     <string name="settings_006">Permissions &amp; background</string>
     <string name="settings_007">Capture on</string>
     <string name="settings_008">Capture off</string>
-    <string name="settings_009"> · %1$s allowed</string>
+    <string name="settings_009">\u0020· %1$s allowed</string>
     <string name="settings_010">Common actions</string>
     <string name="settings_011">Appearance</string>
     <string name="settings_012">About</string>
@@ -759,8 +786,8 @@
     <string name="settings_092">Ongoing notifications are no longer written to history</string>
     <string name="settings_093">Theme settings</string>
     <string name="settings_094">Version %1$s</string>
-    <string name="settings_095"> · last checked %1$s</string>
-    <string name="settings_096"> · not checked yet</string>
+    <string name="settings_095">\u0020· last checked %1$s</string>
+    <string name="settings_096">\u0020· not checked yet</string>
     <string name="settings_097">Checking for updates…</string>
     <string name="settings_098">Check for updates</string>
     <string name="settings_099">Auto check for updates</string>
@@ -836,7 +863,7 @@
     <string name="themepage_011">Follow system</string>
     <string name="themepage_012">%1$s accent</string>
     <string name="themepage_013">Accent color</string>
-    <string name="themepage_014"> accent</string>
+    <string name="themepage_014">\u0020accent</string>
     <string name="themepage_015">Pure black background</string>
     <string name="themepage_016">Pure black background in dark mode</string>
     <string name="themepage_017">Works in dark mode only</string>
@@ -907,7 +934,7 @@
     <string name="trash_037">Active</string>
     <string name="trash_038">Channel: %1$s (%2$s)</string>
     <string name="trash_039">Package: %1$s</string>
-    <string name="trash_040"> · Clone (user %1$s)</string>
+    <string name="trash_040">\u0020· Clone (user %1$s)</string>
     <string name="trash_041">Created: %1$s · last hit: %2$s · hits %3$s times</string>
     <string name="trash_042">App: %1$s\nPackage: %2$s\nChannel: %3$s (%4$s)\n</string>
     <string name="trash_043">Space: Clone (user %1$s)\n</string>
@@ -924,10 +951,10 @@
     </plurals>
     <string name="trash_052">After cancelling, this rule is deleted, new notifications on this channel show up normally, and snoozed ones are put back.</string>
     <string name="trash_053">Package: %1$s</string>
-    <string name="trash_054"> · Clone (user %1$s)</string>
-    <string name="trash_055"> · channel: %1$s</string>
+    <string name="trash_054">\u0020· Clone (user %1$s)</string>
+    <string name="trash_055">\u0020· channel: %1$s</string>
     <string name="trash_056">Until: %1$s</string>
-    <string name="trash_057"> · auto-snoozed %1$s times</string>
+    <string name="trash_057">\u0020· auto-snoozed %1$s times</string>
     <string name="trash_058">Cancel snooze?</string>
     <string name="trash_059">Channel: %1$s · %2$s\nPackage: %3$s\n</string>
     <string name="trash_060">Space: Clone (user %1$s)\n</string>
@@ -952,8 +979,8 @@
         <item quantity="other">Deletes %1$d block rules</item>
     </plurals>
     <plurals name="trash_074b">
-        <item quantity="one"> and %1$d snooze rule.\n</item>
-        <item quantity="other"> and %1$d snooze rules.\n</item>
+        <item quantity="one">\u0020and %1$d snooze rule.\n</item>
+        <item quantity="other">\u0020and %1$d snooze rules.\n</item>
     </plurals>
     <string name="trash_075">· After a block rule is deleted, new notifications on these channels show up again;\n</string>
     <string name="trash_076">· After a snooze rule is deleted, new notifications on this channel show up normally, and snoozed ones are put back.\n</string>
@@ -984,8 +1011,8 @@
         <item quantity="other">%1$d block rules</item>
     </plurals>
     <plurals name="trash_096b">
-        <item quantity="one"> and %1$d snooze rule.\n\n</item>
-        <item quantity="other"> and %1$d snooze rules.\n\n</item>
+        <item quantity="one">\u0020and %1$d snooze rule.\n\n</item>
+        <item quantity="other">\u0020and %1$d snooze rules.\n\n</item>
     </plurals>
     <string name="trash_097">%1$s of them involve system packages or security-related channels:\n%2$s\n\n</string>
     <string name="trash_098">These channels may affect security alerts, debugging state or system features. Parsing the file changes nothing; only tapping \"Import\" writes it.</string>

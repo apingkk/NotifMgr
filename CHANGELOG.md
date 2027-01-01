@@ -2,6 +2,24 @@
 
 只记用户可见的变化与重要的内部修复。完整技术细节见 `AGENTS.md` 与提交历史。
 
+## v2.3.1（versionCode 72）
+
+**修复**
+
+- 资源编译会吞掉文案首尾的空格，导致英文出现 `Exported at:2026…`、`· Clone`、`Capture off· 13 allowed`、
+  `Read 252 apps/ 657 channels` 这类粘连；76 条首尾带空格的值改用 `\u0020` 写法（中文的 `微信 · 分身` 等一并修正）。
+- 「正在运行」内存卡的分类标签（Foreground / Visible / Service / Ongoing / Cache）在英文下不再被挤成竖排，
+  放不下时自动换行。
+
+**英文文案**
+
+- 计数文案补完 plurals：自检「Read N app(s) / N channel(s)」、内存卡「N app(s) · N process(es) · N service(s)」、
+  应用卡片行「N process(es) · N service(s)」。
+
+**文档**
+
+- README 精简重写（面向首次访问者），新增英文版 `README.en.md`；两份顶部可互相切换。
+
 ## v2.3.0（versionCode 71）
 
 **界面与交互**
