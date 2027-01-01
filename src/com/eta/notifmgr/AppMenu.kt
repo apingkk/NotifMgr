@@ -110,16 +110,29 @@ fun Activity.askClearAll(c: M3, refresh: () -> Unit = {}) {
     val n = History.all(this).sumOf { it.count }
     if (n == 0) { tst("消息列表是空的"); return }
     confirmDialog("清除所有通知？",
-        "会把消息列表里的 $n 条记录全部移入回收站。\n\n" +
-            "· 不会撤销通知栏里的通知，也不动隐藏 / 延时规则\n" +
-            "· 回收站里可以单条恢复，也可以彻底删除或清空\n" +
-            "· 回收站保留 ${History.trashDays(this)} 天，到期自动清除",
-        "移入回收站", c) {
+        "会把消息列表里的 $n 条记录全部移入回收站，并清空通知栏。\n\n" +
+            "· 通知栏：普通通知直接撤销；常驻 / 前台服务通知系统不允许撤销，改用收纳（24 小时后自动回来）\n" +
+            "· 不动隐藏 / 延时规则；白名单里的应用保留在状态栏\n" +
+            "· 回收站里可以单条恢复，也可以彻底删除或清空，保留 ${History.trashDays(this)} 天",
+        "清除", c) {
         val moved = History.moveAllToTrash(this)
-        try { Capture.update(this) } catch (_: Throwable) { }
+        val (cancelled, held, failed) = clearShadeAndReset(this)
         refresh()
-        tst("已把 $moved 条移入回收站")
+        val tail = when {
+            held > 0 -> "；通知栏撤销 $cancelled 条、收纳 $held 条常驻"
+            cancelled > 0 -> "；通知栏撤销 $cancelled 条"
+            else -> ""
+        }
+        tst("已把 $moved 条移入回收站$tail")
     }
+}
+
+/** 清空通知栏（普通撤销 / 常驻收纳），并把本应用实时列表和聚合计数归零 */
+fun clearShadeAndReset(act: Activity): Triple<Int, Int, Int> {
+    val r = ListenerService.clearShade()
+    ListenerService.clear()
+    try { Capture.resetCount(act) } catch (_: Throwable) { }
+    return r
 }
 
 /** 清除当前通知（本应用内存里的实时列表，不碰历史文件）：先确认，并说明不会动系统通知与规则 */
@@ -127,15 +140,19 @@ fun Activity.askClearRecorded(c: M3, refresh: () -> Unit = {}) {
     val n = ListenerService.items().size
     if (n == 0) { tst("列表里没有通知"); return }
     confirmDialog("清除当前通知？",
-        "当前列表里有 $n 条通知记录。\n\n" +
-            "只清本应用这边的实时列表（历史记录不动），不会撤销系统里的通知，也不会删除隐藏或延时规则。\n" +
-            "下拉刷新或新通知到达后会重新列出（只要它们还在通知栏里）。",
+        "会清空通知栏里现在的 $n 条通知。\n\n" +
+            "· 普通通知：直接撤销\n" +
+            "· 常驻 / 前台服务通知：系统不允许撤销，改用收纳（24 小时后自动回来，进「消息」页不会自动弹回来）\n" +
+            "· 历史记录不动，隐藏 / 延时规则不动；白名单里的应用保留在状态栏",
         "清除", c) {
-        ListenerService.clear()
-        // 状态栏那条聚合常驻通知的「已收 N 条」计数也归零，否则清完还挂着旧数字
-        try { Capture.resetCount(this) } catch (_: Throwable) { }
+        val (cancelled, held, failed) = clearShadeAndReset(this)
         refresh()
-        tst("已清除 $n 条当前通知")
+        val tail = when {
+            held > 0 -> "，另有 $held 条常驻已收纳"
+            failed > 0 -> "，$failed 条失败"
+            else -> ""
+        }
+        tst("已清除 $cancelled 条通知$tail")
     }
 }
 

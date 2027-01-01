@@ -303,7 +303,7 @@ class AllowActivity : Activity() {
 
     /** 把该包「已被托管、还 snooze 在系统里」的通知立刻释放回通知栏，返回释放条数 */
     private fun releaseHeld(pkg: String): Int {
-        val pend = History.pendingRelease(this).filter { it.pkg == pkg }
+        val pend = History.pendingRelease(this, includeOngoing = true).filter { it.pkg == pkg }
         if (pend.isEmpty()) return 0
         var n = 0
         pend.forEach { g ->

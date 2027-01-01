@@ -18,8 +18,9 @@ import android.os.Looper
  * snoozeNotification(key, 1) 能让**原通知原样回到通知栏**（原 App 的图标/内容/点击都在）。
  * 如果一直不放回，24h 后系统也会自动让它回来，不会丢。
  *
- * 不做接管的：常驻通知（FLAG_ONGOING_EVENT，系统拒绝撤销）、本应用自己的通知、白名单包、
- * 以及短时间反复重发的包（防死循环，见 noteCancel）。
+ * 常驻 / 前台服务通知（FLAG_ONGOING_EVENT）同样接管：cancel 会被系统拒绝，但 snooze 可以，
+ * 所以统一走 snooze；想留在状态栏的应用加进白名单即可。
+ * 不做接管的：本应用自己的通知、白名单包（整包或某渠道）、短时间反复重发的包（防死循环，见 noteCancel）。
  */
 object Capture {
     private const val FILE = "cfg"
@@ -130,6 +131,11 @@ object Capture {
         heldKeys.add(key)
     }
 
+    /** 解除「收纳中」标记（不再算 held，但也不进 releasedKeys —— 之后还能再被接管） */
+    fun clearHeld(key: String) {
+        heldKeys.remove(key)
+    }
+
     /** 是否仍被收纳着（snooze 掉的、还没放回） */
     fun isHeld(key: String): Boolean = heldKeys.contains(key) && !releasedKeys.contains(key)
 
@@ -147,6 +153,9 @@ object Capture {
 
     /** key → 释放（snooze(1) 让它回来）的时间戳；只用于 10 秒窗口内识别回调 */
     private val justReleased = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** 这条 key 是不是用户手动释放回通知栏的（不再自动收纳；重新被收纳后 hold() 会清掉） */
+    fun isReleased(key: String): Boolean = releasedKeys.contains(key)
 
     /** 这条 key 是不是刚刚被我们释放回来的（10 秒内） */
     fun wasJustReleased(key: String?): Boolean {
@@ -167,7 +176,8 @@ object Capture {
     fun shouldCapture(c: Context, pkg: String, channel: String?, ongoing: Boolean, key: String? = null): Boolean {
         if (!enabled(c)) return false
         if (pkg == c.packageName) return false          // 自己的通知不接管
-        if (ongoing) return false                        // 常驻通知系统拒绝撤销，跳过
+        // 常驻 / 前台服务通知现在也能接管：cancel 会被系统拒绝，但 snooze 可以（实测 Android 16 生效），
+        // 所以收纳统一走 snooze，常驻不再单独排除；想留在状态栏的应用加白名单即可。
         if (isAllowed(c, pkg, channel)) return false      // 白名单放行（整包或某渠道）
         if (isPaused(pkg)) return false                  // 死循环保护
         if (key != null && releasedKeys.contains(key)) return false   // 刚放回的不再收

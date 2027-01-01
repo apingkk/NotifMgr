@@ -187,6 +187,45 @@ class ListenerService : NotificationListenerService() {
         }
 
         /**
+         * 清空通知栏里此刻显示的通知（手动「清除当前通知 / 清除所有通知」用）：
+         * - 普通通知 → cancelNotification 直接撤掉
+         * - 常驻 / 前台服务通知 → 系统拒绝 cancel，改用 snooze 收纳（24h 后自动回来；
+         *   常驻的不会在进「消息」页时自动释放回来）
+         * 本应用自己的聚合 / 保活通知不动，已经收纳着的（held）跳过。
+         * 返回 (撤销数, 收纳数, 失败数)。
+         */
+        @Synchronized
+        fun clearShade(): Triple<Int, Int, Int> {
+            val s = instance ?: return Triple(0, 0, 0)
+            val cur = try { s.activeNotifications } catch (_: Throwable) { null } ?: return Triple(0, 0, 0)
+            var cancelled = 0
+            var held = 0
+            var failed = 0
+            for (sbn in cur) {
+                if (sbn == null || sbn.notification == null) continue
+                if (sbn.packageName == s.packageName) continue          // 本应用的聚合 / 保活不动
+                if (Capture.isAllowed(s, sbn.packageName, sbn.notification.channelId)) continue  // 白名单 = 留在状态栏
+                if (Capture.isHeld(sbn.key)) continue                   // 已收纳的跳过
+                val ongoing = (sbn.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
+                try {
+                    if (ongoing) {
+                        s.snoozeNotification(sbn.key, Capture.CAPTURE_SNOOZE_MS)
+                        Capture.hold(sbn.key)
+                        held++
+                    } else {
+                        s.cancelNotification(sbn.key)
+                        cancelled++
+                    }
+                    removeByKey(sbn.key)
+                } catch (_: Throwable) { failed++ }
+            }
+            try {
+                Diag.d(s, "clearShade cancelled=$cancelled held=$held failed=$failed")
+            } catch (_: Throwable) { }
+            return Triple(cancelled, held, failed)
+        }
+
+        /**
          * 取消对某条通知的延时：用极短（1ms）的 snooze 让它立刻到期回来。
          * 监听器没有 unsnooze API，这是不依赖 root 的做法。
          */
@@ -267,7 +306,10 @@ class ListenerService : NotificationListenerService() {
         if (item != null && !Capture.wasJustReleased(sbn.key)) History.record(this, item)
 
         // 接管：记完历史后把通知从通知栏收起（snooze 24h，不是 cancel），用聚合常驻通知代替
-        if (item != null && Capture.shouldCapture(this, sbn.packageName, ch, item.ongoing, sbn.key)) {
+        val capture = item != null && Capture.shouldCapture(this, sbn.packageName, ch, item.ongoing, sbn.key)
+        // 之前被收着、现在不收了（白名单放行 / 已手动释放 / 接管关了）→ 解除 held，让它回到当前列表
+        if (item != null && !capture && Capture.isHeld(sbn.key)) Capture.clearHeld(sbn.key)
+        if (capture) {
             try {
                 snoozeNotification(sbn.key, Capture.CAPTURE_SNOOZE_MS)
                 Capture.hold(sbn.key)
@@ -284,8 +326,9 @@ class ListenerService : NotificationListenerService() {
     }
 
     /**
-     * 开启接管时把通知栏里已经堆着的非持续通知也清掉一次（否则旧通知会一直留着）。
-     * 只清能撤销的：常驻 / 本应用的聚合通知 / 白名单不动。
+     * 开启接管 / 监听器连上时，把通知栏里已经堆着的通知也收一次（否则旧通知会一直留着）。
+     * 白名单（整包或渠道）放行；本应用的聚合 / 保活不动。
+     * 普通通知走 snooze（和实时接管一样，24h 后自动回来），常驻也一样（snooze 对常驻有效）。
      */
     fun sweepCapture() {
         val s = instance ?: return
@@ -296,9 +339,9 @@ class ListenerService : NotificationListenerService() {
             if (sbn == null || sbn.notification == null) continue
             val ch = sbn.notification.channelId
             if (sbn.packageName == packageName) continue
-            val ongoing = (sbn.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
-            if (ongoing) continue
             if (Capture.isAllowed(s, sbn.packageName, ch)) continue
+            if (Capture.isHeld(sbn.key)) continue
+            if (Capture.isReleased(sbn.key)) continue     // 手动释放回通知栏的，别又收回去
             targets.add(sbn)
         }
         if (targets.isEmpty()) { Capture.update(s); return }
@@ -311,7 +354,8 @@ class ListenerService : NotificationListenerService() {
                 while (idx < end) {
                     val sbn = targets[idx++]
                     try {
-                        s.cancelNotification(sbn.key)
+                        s.snoozeNotification(sbn.key, Capture.CAPTURE_SNOOZE_MS)
+                        Capture.hold(sbn.key)
                         removeByKey(sbn.key)
                         total++
                     } catch (_: Throwable) { }
@@ -319,7 +363,7 @@ class ListenerService : NotificationListenerService() {
                 if (idx < targets.size) {
                     h.postDelayed(this, 200L)
                 } else {
-                    dbg("SWEEP cancelled=$total")
+                    dbg("SWEEP captured=$total")
                     Capture.update(s)
                 }
             }
@@ -339,7 +383,11 @@ class ListenerService : NotificationListenerService() {
             // 连上时以系统通知栏为准重建列表：断连期间被移除的不会残留、新的会补回来
             val n = syncActive()
             dbg("SYNC active n=$n")
-            if (Capture.enabled(this)) Capture.update(this)
+            if (Capture.enabled(this)) {
+                Capture.update(this)
+                // 接管开着：连上就把通知栏里还挂着的也收一遍（白名单除外），常驻同样收
+                try { sweepCapture() } catch (_: Throwable) { }
+            }
         } catch (t: Throwable) { Log.w(TAG, "getActiveNotifications failed", t) }
     }
 

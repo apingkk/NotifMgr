@@ -28,7 +28,9 @@ data class HistGroup(
     /** 完整 StatusBarNotification.key（放回通知栏时要用；空 = 老记录，放回不了） */
     val fkey: String = "",
     /** >0 = 已放回通知栏（不再自动放回）；0 = 还收纳着 */
-    val relTs: Long = 0L
+    val relTs: Long = 0L,
+    /** 常驻 / 前台服务通知（FLAG_ONGOING_EVENT）：进「消息」页不会自动释放回来，只能手动或加白名单 */
+    val ongoing: Boolean = false
 ) {
     val lastTs: Long get() = entries.firstOrNull()?.ts ?: 0L
     val latestText: String get() = entries.firstOrNull()?.text ?: ""
@@ -128,6 +130,7 @@ object History {
                     val delTs = o.optLong("delTs", 0L)
                     val fkey = o.optString("fkey", "")
                     val relTs = o.optLong("relTs", 0L)
+                    val ongoing = o.optBoolean("ongoing", false)
                     val en = o.optJSONArray("entries")
                     if (en != null) {
                         val list = ArrayList<HistEntry>(en.length())
@@ -135,7 +138,7 @@ object History {
                             val e = en.optJSONObject(j) ?: continue
                             list.add(HistEntry(e.optString("text", ""), e.optLong("ts", 0L), e.optInt("imp", 0)))
                         }
-                        if (list.isNotEmpty()) groups.add(HistGroup(pkg, ch, title, clean(list), nkey, delTs, fkey, relTs))
+                        if (list.isNotEmpty()) groups.add(HistGroup(pkg, ch, title, clean(list), nkey, delTs, fkey, relTs, ongoing))
                     } else {
                         // 旧版扁平格式 {pkg,title,text,channel,imp,ts} → 归到同组里去
                         val e = HistEntry(o.optString("text", ""), o.optLong("ts", 0L), o.optInt("imp", 0))
@@ -259,10 +262,16 @@ object History {
         return n
     }
 
-    /** 还收纳着、能放回（有完整 key）的组 */
+    /**
+     * 还收纳着、能放回（有完整 key）的组。
+     * 常驻通知默认不自动放回（否则每次进「消息」页又回来）——要放回就传 includeOngoing = true
+     * （加白名单时的 releaseHeld 会传）。
+     */
     @Synchronized
-    fun pendingRelease(c: Context): List<HistGroup> =
-        load(c).filter { it.delTs == 0L && it.relTs == 0L && it.fkey.isNotEmpty() }
+    fun pendingRelease(c: Context, includeOngoing: Boolean = false): List<HistGroup> =
+        load(c).filter {
+            it.delTs == 0L && it.relTs == 0L && it.fkey.isNotEmpty() && (includeOngoing || !it.ongoing)
+        }
 
     /** 标记已放回 */
     @Synchronized
@@ -371,9 +380,9 @@ object History {
             // 同一条又来了：保留 relTs（已放回的不要变回未放回，否则每次进 App 都重放），
             // 但清掉 delTs（删过之后 App 又发了新通知 → 让它回到列表里，历史里已有先例）
             groups.add(0, HistGroup(g.pkg, g.channel, g.title, entries,
-                if (g.nkey.isEmpty()) nk else g.nkey, 0L, it.key, g.relTs))
+                if (g.nkey.isEmpty()) nk else g.nkey, 0L, it.key, g.relTs, it.ongoing))
         } else {
-            groups.add(0, HistGroup(it.pkg, it.channel, it.title, listOf(entry), nk, 0L, it.key, 0L))
+            groups.add(0, HistGroup(it.pkg, it.channel, it.title, listOf(entry), nk, 0L, it.key, 0L, it.ongoing))
         }
         while (groups.size > MAX_GROUPS) groups.removeAt(groups.size - 1)
         rev++
@@ -423,6 +432,7 @@ object History {
                     put("delTs", g.delTs)
                     put("fkey", g.fkey)
                     put("relTs", g.relTs)
+                    put("ongoing", g.ongoing)
                     put("entries", en)
                 })
             }
