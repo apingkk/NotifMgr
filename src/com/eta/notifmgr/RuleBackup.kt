@@ -29,12 +29,12 @@ object RuleBackup {
 
         val h = JSONArray()
         for (k in Hidden.all(c).sorted()) {
-            val i = k.indexOf('|')
-            if (i <= 0) continue
+            val sp = Hidden.split(k) ?: continue
             val ri = Hidden.info(c, k)
             h.put(JSONObject().apply {
-                put("packageName", k.substring(0, i))
-                put("channelId", k.substring(i + 1))
+                put("packageName", sp.first)
+                put("channelId", sp.second)
+                put("userId", sp.third)
                 put("channelName", ri?.chanName ?: "")
                 put("action", "hide")
                 put("createdAt", ri?.createdAt ?: 0L)
@@ -106,11 +106,12 @@ object RuleBackup {
             val o = hArr.optJSONObject(i) ?: continue
             val pkg = o.optString("packageName", "")
             val ch = o.optString("channelId", "")
+            val uid = o.optInt("userId", 0)
             if (pkg.isEmpty() || ch.isEmpty()) { skip++; continue }
-            if (Hidden.contains(c, pkg, ch)) { skip++; continue }
+            if (Hidden.contains(c, pkg, ch, uid)) { skip++; continue }
             Hidden.restore(c, pkg, ch, o.optString("channelName", ""),
                 o.optLong("createdAt", 0L), o.optLong("lastHit", 0L),
-                o.optInt("hitCount", 0), o.optInt("imp", -1))
+                o.optInt("hitCount", 0), o.optInt("imp", -1), uid)
             hid++
         }
 

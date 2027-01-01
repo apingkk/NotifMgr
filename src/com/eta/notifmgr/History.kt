@@ -267,6 +267,32 @@ object History {
         return n
     }
 
+    /** 把某个「包名+渠道+用户空间」的所有正常组移入回收站（屏蔽该类型时用），返回移走的组数 */
+    @Synchronized
+    fun moveChannelToTrash(c: Context, pkg: String, ch: String, userId: Int = 0): Int {
+        val g = load(c)
+        val now = System.currentTimeMillis()
+        var moved = 0
+        for (i in g.indices) {
+            val it = g[i]
+            if (it.delTs == 0L && it.pkg == pkg && it.channel == ch && it.userId == userId) {
+                g[i] = it.copy(delTs = now)
+                moved++
+            }
+        }
+        if (moved == 0) return 0
+        while (g.count { it.delTs > 0L } > 100) {
+            val oldest = g.filter { it.delTs > 0L }.minByOrNull { it.delTs } ?: break
+            g.remove(oldest)
+        }
+        appCtx = c.applicationContext
+        rev++
+        dirty = true
+        io.removeCallbacks(saveTask)
+        io.postDelayed(saveTask, SAVE_DELAY_MS)
+        return moved
+    }
+
     /**
      * 还收纳着、能放回（有完整 key）的组。
      * 常驻通知默认不自动放回（否则每次进「消息」页又回来）——要放回就传 includeOngoing = true

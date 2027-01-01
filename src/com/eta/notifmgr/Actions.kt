@@ -23,7 +23,7 @@ internal val RISKY_CH = listOf(
 fun Activity.notifActions(i: ListenerService.Item, c: M3, onChanged: () -> Unit) {
     val title = if (i.title.isEmpty()) i.pkg else i.title
     val chId = i.channel
-    val hiddenNow = !chId.isNullOrEmpty() && Hidden.contains(this, i.pkg, chId)
+    val hiddenNow = !chId.isNullOrEmpty() && Hidden.contains(this, i.pkg, chId, i.userId)
     val opts = ArrayList<String>()
     opts.add("关闭当前通知")
     opts.add("延时此类型…")
@@ -38,7 +38,7 @@ fun Activity.notifActions(i: ListenerService.Item, c: M3, onChanged: () -> Unit)
             else -> {
                 if (chId.isNullOrEmpty()) return@optionsDialog
                 if (hiddenNow) {
-                    Hidden.remove(this, i.pkg, chId)
+                    Hidden.remove(this, i.pkg, chId, i.userId)
                     Diag.d(this, "act unhide ${i.pkg}|$chId")
                     toast("已删除隐藏规则；后续通知会重新显示（已撤销的旧通知无法恢复）")
                     onChanged()
@@ -47,10 +47,10 @@ fun Activity.notifActions(i: ListenerService.Item, c: M3, onChanged: () -> Unit)
                         RISKY_CH.any { chId.contains(it, ignoreCase = true) }
                     val doHide = {
                         Diag.d(this, "act hide ${i.pkg}|$chId risky=$risky ongoing=${i.ongoing}")
-                        Hidden.add(this, i.pkg, chId, ChanStore.chanName(this, i.pkg, chId), i.imp)
+                        Hidden.add(this, i.pkg, chId, ChanStore.chanName(this, i.pkg, chId), i.imp, i.userId)
                         // 与「延时此类型」对齐：同渠道当前还在通知栏里的其它通知也一并撤销（常驻的跳过，系统会拒）
                         ListenerService.items()
-                            .filter { it.pkg == i.pkg && it.channel == chId && it.key != i.key && !it.ongoing }
+                            .filter { it.pkg == i.pkg && it.channel == chId && it.userId == i.userId && it.key != i.key && !it.ongoing }
                             .forEach { other -> ListenerService.cancelKey(other.key) }
                         closeWithVerify(i, c, hiddenSaved = true, onChanged = onChanged)
                     }

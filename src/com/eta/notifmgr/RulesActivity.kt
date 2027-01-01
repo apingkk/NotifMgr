@@ -115,12 +115,10 @@ class RulesActivity : Activity() {
                 val box = card(c, c.surfaceContainerLow, 20, 0)
                 hidden.sortedByDescending { Hidden.info(this, it)?.createdAt ?: 0L }
                     .forEachIndexed { idx, key ->
-                        val i = key.indexOf('|')
-                        if (i <= 0) return@forEachIndexed
-                        val pkg = key.substring(0, i)
-                        val chId = key.substring(i + 1)
+                        val sp = Hidden.split(key) ?: return@forEachIndexed
+                        val (pkg, chId, uid) = sp
                         if (idx > 0) box.addView(divider())
-                        box.addView(hiddenRow(key, pkg, chId))
+                        box.addView(hiddenRow(key, pkg, chId, uid))
                     }
                 content.addView(box, lp().apply { topMargin = dp(8) })
             }
@@ -163,17 +161,17 @@ class RulesActivity : Activity() {
         content.addView(row)
     }
 
-    private fun hiddenRow(key: String, pkg: String, chId: String): View {
+    private fun hiddenRow(key: String, pkg: String, chId: String, uid: Int = 0): View {
         val ri = Hidden.info(this, key)
         val chName = ri?.chanName?.takeIf { it.isNotEmpty() }
             ?: ChanStore.chanName(this, pkg, chId).takeIf { it.isNotEmpty() }
-        val name = AppMeta.label(packageManager, pkg)
+        val name = AppMeta.labelFor(packageManager, pkg, uid)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(12), dp(18), dp(12))
             isClickable = true
             background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
-            setOnClickListener { confirmHidden(key, pkg, chId, name, chName ?: chId, ri) }
+            setOnClickListener { confirmHidden(key, pkg, chId, name, chName ?: chId, ri, uid) }
         }
         val r1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         r1.addView(text(name, c.onSurface, 15f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -207,13 +205,14 @@ class RulesActivity : Activity() {
         return row
     }
 
-    private fun confirmHidden(key: String, pkg: String, chId: String, appName: String, chName: String, ri: RuleInfo?) {
+    private fun confirmHidden(key: String, pkg: String, chId: String, appName: String, chName: String, ri: RuleInfo?, uid: Int = 0) {
         val msg = "应用：$appName\n包名：$pkg\n渠道：$chName（$chId）\n" +
+            (if (uid != 0) "空间：分身（user $uid）\n" else "") +
             "创建：${Hidden.fmtTime(ri?.createdAt ?: 0L)}\n" +
             "最近命中：${Hidden.fmtTime(ri?.lastHit ?: 0L)} · 命中 ${ri?.hits ?: 0} 次\n\n" +
             "恢复只删除这条规则：之后该渠道的新通知会正常显示。\n已撤销的旧通知无法回来。"
         confirmDialog("恢复规则：$appName", msg, "恢复规则", c) {
-            Hidden.remove(this, pkg, chId)
+            Hidden.remove(this, pkg, chId, uid)
             toast("已恢复：$appName / $chId")
             refresh()
         }

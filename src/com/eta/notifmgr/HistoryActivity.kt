@@ -309,6 +309,14 @@ class HistoryActivity : Activity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val line1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         line1.addView(text(app, c.onSurfaceVariant, 12.5f), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (!g.channel.isNullOrEmpty() && Hidden.contains(this, g.pkg, g.channel, g.userId)) {
+            line1.addView(text("已屏蔽", c.tertiary, 11f, true).apply {
+                setPadding(dp(6), dp(1), dp(6), dp(1))
+                background = rounded(this@HistoryActivity, tint(c.tertiary, 0.14f), 8)
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { marginEnd = dp(8) })
+        }
         line1.addView(text(relTime(g.lastTs, now), c.onSurfaceVariant, 12f))
         col.addView(line1)
         col.addView(text(g.title.ifEmpty { "（无标题）" }, c.onSurface, 15.5f, true)
@@ -377,16 +385,20 @@ class HistoryActivity : Activity() {
 
     // ---------------- 左滑操作（白名单 / 删除） ----------------
 
-    /** 白名单键：优先 包名|渠道，没有渠道就用整包 */
+    /** 白名单键（按用户空间分开）：优先 包名|渠道，没有渠道就用整包 */
     private fun allowKeyFor(g: HistGroup): String =
-        if (!g.channel.isNullOrEmpty()) "${g.pkg}|${g.channel}" else g.pkg
+        if (!g.channel.isNullOrEmpty()) Capture.chanKey(g.pkg, g.channel, g.userId)
+        else Capture.appKey(g.pkg, g.userId)
 
     /** 当前命中的白名单键（整包 or 渠道），没命中返回 null */
     private fun allowMatched(g: HistGroup): String? {
         val a = Capture.allow(this)
-        if (a.contains(g.pkg)) return g.pkg
-        val k = allowKeyFor(g)
-        if (a.contains(k)) return k
+        val appK = Capture.appKey(g.pkg, g.userId)
+        if (a.contains(appK)) return appK
+        if (!g.channel.isNullOrEmpty()) {
+            val k = Capture.chanKey(g.pkg, g.channel, g.userId)
+            if (a.contains(k)) return k
+        }
         return null
     }
 
@@ -399,22 +411,23 @@ class HistoryActivity : Activity() {
         else { v.animate().cancel(); v.translationX = 0f }
     }
 
-    /** 把卡片包成可左滑的：底下露出 2 个操作（白名单 / 删除） */
+    /** 把卡片包成可左滑的：底下露出 2~3 个操作（放行 / 屏蔽类型 / 删除） */
     private fun swipeWrap(g: HistGroup, card: View): View {
         val key = g.key()
-        val actionsW = dp(150)
+        val hasCh = !g.channel.isNullOrEmpty()
+        val actionsW = dp(if (hasCh) 222 else 150)
         val box = FrameLayout(this)
 
-        // ---- 底层：右侧两个操作按钮 ----
+        // ---- 底层：右侧操作按钮 ----
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = FrameLayout.LayoutParams(actionsW, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)
         }
         val matched = allowMatched(g)
-        row.addView(actBtn(if (matched != null) "取消白名单" else "加白名单", c.primary) {
+        row.addView(actBtn(if (matched != null) "取消放行" else "放行", c.primary) {
             if (matched != null) {
                 Capture.removeAllow(this, matched)
-                toast("已取消白名单：" + g.pkg + (if (g.channel != null && matched == allowKeyFor(g)) " · ${g.channel}" else ""))
+                toast("已取消白名单：$matched")
             } else {
                 val k = allowKeyFor(g)
                 Capture.addAllow(this, k)
@@ -423,6 +436,22 @@ class HistoryActivity : Activity() {
             collapseSwipe(animate = false)
             forceRefresh()
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(4) })
+
+        if (hasCh) {
+            val ch = g.channel!!
+            val hiddenNow = Hidden.contains(this, g.pkg, ch, g.userId)
+            row.addView(actBtn(if (hiddenNow) "取消屏蔽" else "屏蔽", c.tertiary) {
+                collapseSwipe(animate = false)
+                if (hiddenNow) {
+                    Hidden.remove(this, g.pkg, ch, g.userId)
+                    Diag.d(this, "act unhide ${g.pkg}|$ch${if (g.userId != 0) "|u${g.userId}" else ""}")
+                    toast("已取消屏蔽：之后的这类通知会重新显示")
+                    forceRefresh()
+                } else {
+                    askHideType(g, ch)
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(4) })
+        }
 
         row.addView(actBtn("删除", c.error) {
             val title = g.title.ifEmpty { g.latestText }.ifEmpty { "（无标题）" }
@@ -507,6 +536,37 @@ class HistoryActivity : Activity() {
             }
         })
         return box
+    }
+
+    /** 屏蔽该类型（本机隐藏规则）：以后同渠道通知到达自动撤销；当前这类通知撤掉、记录移入回收站 */
+    private fun askHideType(g: HistGroup, ch: String) {
+        val app = AppMeta.labelFor(packageManager, g.pkg, g.userId)
+        val chName = ChanStore.chanName(this, g.pkg, ch).ifEmpty { ch }
+        val risky = g.pkg in SYSTEM_PKGS || RISKY_CH.any { ch.contains(it, ignoreCase = true) }
+        val cnt = History.all(this).count { it.pkg == g.pkg && it.channel == ch && it.userId == g.userId }
+        confirmDialog(
+            "屏蔽该类型通知？",
+            "应用：$app\n类型：$chName（$ch）\n\n" +
+                "· 以后这个类型的通知到达时自动撤销，不再进消息列表\n" +
+                "· 当前这个类型的 $cnt 条记录移入回收站（可恢复），在系统里还没放回的也会一起撤掉\n" +
+                "· 不改系统的通知类别设置；规则可在「设置 → 隐藏 / 延时规则」里恢复" +
+                (if (risky) "\n\n⚠ 这是系统包或安全相关类型，屏蔽可能影响系统提示" else ""),
+            "屏蔽", c) {
+            Hidden.add(this, g.pkg, ch, chName, g.entries.firstOrNull()?.imp ?: -1, g.userId)
+            Diag.d(this, "act hide-type ${g.pkg}|$ch${if (g.userId != 0) "|u${g.userId}" else ""} risky=$risky")
+            // 通知栏里正在显示的同类（普通通知能撤，常驻系统会拒）
+            ListenerService.items()
+                .filter { it.pkg == g.pkg && it.channel == ch && it.userId == g.userId && !it.ongoing }
+                .forEach { ListenerService.cancelKey(it.key) }
+            // 还收纳在系统里的同类（否则 24h 后自己弹回来）
+            History.all(this)
+                .filter { it.pkg == g.pkg && it.channel == ch && it.userId == g.userId && it.fkey.isNotEmpty() && it.relTs == 0L }
+                .forEach { try { ListenerService.cancelKey(it.fkey) } catch (_: Throwable) { } }
+            val moved = History.moveChannelToTrash(this, g.pkg, ch, g.userId)
+            swipeOpenKey = null
+            toast("已屏蔽「$chName」· $moved 条记录移入回收站")
+            forceRefresh()
+        }
     }
 
     /** 滑动操作按钮：淡底 + 圆角 + 文字居中（宽度由外面 weight 决定） */

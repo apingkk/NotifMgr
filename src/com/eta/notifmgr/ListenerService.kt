@@ -93,8 +93,9 @@ class ListenerService : NotificationListenerService() {
                 // 被收纳（snooze）的还在 activeNotifications 里，但它不在通知栏，别算进列表
                 if (Capture.isHeld(sbn.key)) continue
                 if (ch != null) Hidden.remember(s, pkg, ch)
-                // 隐藏规则：常驻通知系统会拒绝撤销 → 跳过（不记命中、不反复尝试）
-                if (ch != null && Hidden.contains(s, pkg, ch)) {
+                // 隐藏规则（按用户空间分开）：常驻通知系统会拒绝撤销 → 跳过（不记命中、不反复尝试）
+                val uid0 = sbn.key.split('|').firstOrNull()?.toIntOrNull() ?: 0
+                if (ch != null && Hidden.contains(s, pkg, ch, uid0)) {
                     if ((n.flags and Notification.FLAG_ONGOING_EVENT) == 0) {
                         try { s.cancelNotification(sbn.key) } catch (_: Throwable) { }
                     }
@@ -273,8 +274,9 @@ class ListenerService : NotificationListenerService() {
         // 本应用自己的聚合常驻 / 保活通知：不记历史、不上列表（否则接管模式下会被自己刷屏）
         if (sbn.packageName == packageName && (ch == Capture.CHANNEL || ch == KeepService.CHANNEL_IDLE)) return
         if (ch != null) Hidden.remember(this, sbn.packageName, ch)
-        // 规则：该包该渠道被标了【隐藏】→ 立刻撤销
-        if (ch != null && Hidden.contains(this, sbn.packageName, ch)) {
+        // 规则：该包该渠道被标了【隐藏】→ 立刻撤销（按用户空间分开：分身 128 与主空间互不影响）
+        val uid = sbn.key.split('|').firstOrNull()?.toIntOrNull() ?: 0
+        if (ch != null && Hidden.contains(this, sbn.packageName, ch, uid)) {
             val ongoing = (sbn.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
             if (ongoing) {
                 // 常驻 / 前台服务通知：系统会拒绝撤销。别记命中、别反复尝试，正常放进列表
@@ -282,7 +284,7 @@ class ListenerService : NotificationListenerService() {
             } else {
                 try {
                     cancelNotification(sbn.key)
-                    Hidden.hit(this, sbn.packageName, ch)
+                    Hidden.hit(this, sbn.packageName, ch, uid)
                     dbg("HIDDEN-RULE ${sbn.packageName} / $ch → cancel")
                     Log.i(TAG, "hidden-cancel ${sbn.packageName} / $ch")
                 } catch (t: Throwable) { Log.w(TAG, "cancel failed", t) }

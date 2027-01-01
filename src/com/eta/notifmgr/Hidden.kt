@@ -34,9 +34,32 @@ object Hidden {
 
     fun all(c: Context): Set<String> = sp(c).getStringSet(KEY, emptySet<String>())?.toSet() ?: emptySet()
 
-    fun contains(c: Context, pkg: String?, ch: String?): Boolean {
+    /**
+     * 规则键：user 0 = `包名|渠道ID`（兼容旧格式）；分身空间 = `包名|渠道ID|u128`。
+     * 主空间和分身空间的规则互不影响。
+     */
+    fun keyOf(pkg: String, ch: String, userId: Int = 0): String =
+        if (userId == 0) "$pkg|$ch" else "$pkg|$ch|u$userId"
+
+    /** 从键里拆出 (包名, 渠道ID, 用户号)；渠道 ID 本身可能含 '|'，按最后一段 uN 判断 */
+    fun split(key: String): Triple<String, String, Int>? {
+        val parts = key.split('|')
+        if (parts.size < 2) return null
+        var end = parts.size
+        var userId = 0
+        if (parts.size >= 3) {
+            val last = parts.last()
+            if (last.length > 1 && last[0] == 'u' && last.substring(1).all { it.isDigit() }) {
+                userId = last.substring(1).toIntOrNull() ?: 0
+                end = parts.size - 1
+            }
+        }
+        return Triple(parts[0], parts.subList(1, end).joinToString("|"), userId)
+    }
+
+    fun contains(c: Context, pkg: String?, ch: String?, userId: Int = 0): Boolean {
         if (pkg == null || ch == null) return false
-        return all(c).contains("$pkg|$ch")
+        return all(c).contains(keyOf(pkg, ch, userId))
     }
 
     fun info(c: Context, key: String): RuleInfo? {
@@ -57,9 +80,9 @@ object Hidden {
     }
 
     @Synchronized
-    fun toggle(c: Context, pkg: String, ch: String) {
+    fun toggle(c: Context, pkg: String, ch: String, userId: Int = 0) {
         val s = all(c).toMutableSet()
-        val k = "$pkg|$ch"
+        val k = keyOf(pkg, ch, userId)
         if (!s.remove(k)) {
             s.add(k)
             putInfo(c, k, RuleInfo(createdAt = System.currentTimeMillis(), chanName = ChanStore.chanName(c, pkg, ch)))
@@ -73,9 +96,9 @@ object Hidden {
 
     /** 新增规则；已存在则保留原来的创建时间与命中次数 */
     @Synchronized
-    fun add(c: Context, pkg: String?, ch: String?, chanName: String? = null, imp: Int = -1) {
+    fun add(c: Context, pkg: String?, ch: String?, chanName: String? = null, imp: Int = -1, userId: Int = 0) {
         if (pkg == null || ch == null) return
-        val k = "$pkg|$ch"
+        val k = keyOf(pkg, ch, userId)
         val s = all(c).toMutableSet()
         if (s.add(k)) {
             val old = info(c, k)
@@ -100,9 +123,9 @@ object Hidden {
     /** 从备份恢复一条规则（已存在则不覆盖） */
     @Synchronized
     fun restore(c: Context, pkg: String, ch: String, chanName: String, createdAt: Long,
-                lastHit: Long, hits: Int, imp: Int) {
+                lastHit: Long, hits: Int, imp: Int, userId: Int = 0) {
         if (pkg.isEmpty() || ch.isEmpty()) return
-        val k = "$pkg|$ch"
+        val k = keyOf(pkg, ch, userId)
         val s = all(c).toMutableSet()
         if (!s.add(k)) return
         putInfo(c, k, RuleInfo(
@@ -114,17 +137,17 @@ object Hidden {
 
     /** 规则命中一次（后续同渠道通知到达被自动撤销） */
     @Synchronized
-    fun hit(c: Context, pkg: String?, ch: String?) {
+    fun hit(c: Context, pkg: String?, ch: String?, userId: Int = 0) {
         if (pkg == null || ch == null) return
-        val k = "$pkg|$ch"
+        val k = keyOf(pkg, ch, userId)
         val old = info(c, k) ?: RuleInfo(createdAt = System.currentTimeMillis())
         putInfo(c, k, old.copy(lastHit = System.currentTimeMillis(), hits = old.hits + 1))
     }
 
     @Synchronized
-    fun remove(c: Context, pkg: String?, ch: String?) {
+    fun remove(c: Context, pkg: String?, ch: String?, userId: Int = 0) {
         if (pkg == null || ch == null) return
-        val k = "$pkg|$ch"
+        val k = keyOf(pkg, ch, userId)
         val s = all(c).toMutableSet()
         if (s.remove(k)) {
             sp(c).edit().putStringSet(KEY, s).apply()
