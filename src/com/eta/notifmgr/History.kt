@@ -37,9 +37,16 @@ data class HistGroup(
     val lastTs: Long get() = entries.firstOrNull()?.ts ?: 0L
     val latestText: String get() = entries.firstOrNull()?.text ?: ""
     val count: Int get() = entries.size
-    fun key(): String =
-        (if (nkey.isNotEmpty()) "$pkg|$nkey|$title" else "$pkg|${channel ?: ""}|$title") +
-            if (userId != 0) "|u$userId" else ""
+
+    /**
+     * 组的唯一键。普通通知 = 包 + 槽位 + 标题；常驻通知 = 包 + 渠道 + 用户空间
+     * （v2.1.0 起常驻通知按「包 + 渠道」合并：标题会变，比如播放器换歌，不能算进键里）。
+     */
+    fun key(): String {
+        val u = if (userId != 0) "|u$userId" else ""
+        return if (ongoing) "$pkg|#o|${channel ?: ""}$u"
+        else (if (nkey.isNotEmpty()) "$pkg|$nkey|$title" else "$pkg|${channel ?: ""}|$title") + u
+    }
 }
 
 /**
@@ -62,6 +69,14 @@ object History {
     fun trashDays(c: Context): Int =
         c.getSharedPreferences("cfg", Context.MODE_PRIVATE)
             .getInt("trash_days", TRASH_DAYS_DEFAULT).let { if (it in intArrayOf(3, 7, 30)) it else TRASH_DAYS_DEFAULT }
+
+    /** 是否把常驻通知（FLAG_ONGOING_EVENT：播放器、VPN、前台服务等）也记进「消息」；默认不记 */
+    fun recordOngoing(c: Context): Boolean =
+        c.getSharedPreferences("cfg", Context.MODE_PRIVATE).getBoolean("ongoing_record", false)
+
+    fun setRecordOngoing(c: Context, on: Boolean) {
+        c.getSharedPreferences("cfg", Context.MODE_PRIVATE).edit().putBoolean("ongoing_record", on).apply()
+    }
 
     /** 惰性清理：>48h 的正常组移入回收站；回收站里超期的彻底删掉。返回是否有变化 */
     @Synchronized
@@ -197,6 +212,39 @@ object History {
         val me = c.packageName
         if (groups.removeAll { it.pkg == me }) {
             // 删掉的是脏数据，落盘一次，免得下次启动又从文件里读回来
+            appCtx = c.applicationContext
+            dirty = true
+            io.removeCallbacks(saveTask)
+            io.postDelayed(saveTask, 500L)
+        }
+
+        // 一次性合并（v2.1.0）：常驻通知改成按「包 + 渠道 + 用户空间」合并成一条（原来按槽位，
+        // 播放器换歌标题一变就多一条，Salt Player 一条常驻能刷出上百组）。老数据在这里并起来：
+        // 同一空间同一渠道只留最近的一条，entries 只留最新 1 条。运行中 / 回收站分开合并。
+        var mergedOngoing = false
+        run {
+            val keep = HashMap<String, Int>()
+            val out = ArrayList<HistGroup>(groups.size)
+            for (g in groups) {
+                if (!g.ongoing) { out.add(g); continue }
+                val k = "${g.pkg}|${g.channel ?: ""}|${g.userId}|${if (g.delTs > 0L) 1 else 0}"
+                val i = keep[k]
+                if (i == null) {
+                    keep[k] = out.size
+                    out.add(g)
+                } else {
+                    mergedOngoing = true
+                    val old = out[i]
+                    val win = if (g.lastTs > old.lastTs) g else old
+                    out[i] = win.copy(entries = win.entries.take(1))
+                }
+            }
+            if (mergedOngoing) {
+                groups.clear()
+                groups.addAll(out)
+            }
+        }
+        if (mergedOngoing) {
             appCtx = c.applicationContext
             dirty = true
             io.removeCallbacks(saveTask)
@@ -387,13 +435,45 @@ object History {
         return if (p.size >= 5) "${p[2]}|${p[3]}" else sbnKey
     }
 
+    /** 由一条通知算出它会落在哪个组（和 HistGroup.key() / record() 同一套规则） */
+    fun keyOf(it: ListenerService.Item): String {
+        val u = if (it.userId != 0) "|u${it.userId}" else ""
+        return if (it.ongoing) "${it.pkg}|#o|${it.channel ?: ""}$u"
+        else "${it.pkg}|${slotKey(it.key)}|${it.title}$u"
+    }
+
     /** 收到通知时记一笔（归组见类注释；同文本只更新时间，不重复记） */
     @Synchronized
-    fun record(c: Context, it: ListenerService.Item) {
+    fun record(c: Context, it: ListenerService.Item) { record(c, it, false) }
+
+    /**
+     * @param force 常驻通知默认不记（设置里可开）；但被接管（要 snooze 收纳）的常驻必须留一条记录，
+     *              否则「释放已收纳通知 / 放行时释放」找不到它 —— 这种调用传 force = true。
+     */
+    @Synchronized
+    fun record(c: Context, it: ListenerService.Item, force: Boolean) {
         if (it.pkg == c.packageName) return   // 本应用自己的通知永远不进历史（兜底，防别的路径漏进来）
+        if (it.ongoing && !force && !recordOngoing(c)) return
         appCtx = c.applicationContext
         val groups = load(c)
         val nk = slotKey(it.key)
+        val entry = HistEntry(it.text, it.ts, it.imp)
+        if (it.ongoing) {
+            // 常驻通知：按「包 + 渠道 + 用户空间」合并成一条，组内只留最新 1 条
+            // （标题会变——播放器换歌、进度文案——不能当分组依据，否则又刷屏）
+            val idx = groups.indexOfFirst { g ->
+                g.ongoing && g.pkg == it.pkg && g.channel == it.channel && g.userId == it.userId
+            }
+            if (idx >= 0) {
+                val g = groups.removeAt(idx)
+                groups.add(HistGroup(g.pkg, g.channel, it.title, listOf(entry),
+                    if (g.nkey.isEmpty()) nk else g.nkey, 0L, it.key, g.relTs, true, it.userId))
+            } else {
+                groups.add(HistGroup(it.pkg, it.channel, it.title, listOf(entry), nk, 0L, it.key, 0L, true, it.userId))
+            }
+            finishRecord(groups)
+            return
+        }
         val k = "${it.pkg}|${nk}|${it.title}" + if (it.userId != 0) "|u${it.userId}" else ""
         var idx = groups.indexOfFirst { it.key() == k }
         // 旧数据（没有 nkey）：同包+同渠道+同标题的老组认领这个槽位，避免新旧两条并存
@@ -402,7 +482,6 @@ object History {
                 g.nkey.isEmpty() && g.pkg == it.pkg && g.channel == it.channel && g.title == it.title
             }
         }
-        val entry = HistEntry(it.text, it.ts, it.imp)
         if (idx >= 0) {
             val g = groups.removeAt(idx)
             // 同文本（1 分钟内）视为同一次更新：只更新时间并移到最前，不新增条目
@@ -419,10 +498,15 @@ object History {
             // 同一条又来了：保留 relTs（已放回的不要变回未放回，否则每次进 App 都重放），
             // 但清掉 delTs（删过之后 App 又发了新通知 → 让它回到列表里，历史里已有先例）
             groups.add(HistGroup(g.pkg, g.channel, g.title, entries,
-                if (g.nkey.isEmpty()) nk else g.nkey, 0L, it.key, g.relTs, it.ongoing, it.userId))
+                if (g.nkey.isEmpty()) nk else g.nkey, 0L, it.key, g.relTs, g.ongoing, it.userId))
         } else {
             groups.add(HistGroup(it.pkg, it.channel, it.title, listOf(entry), nk, 0L, it.key, 0L, it.ongoing, it.userId))
         }
+        finishRecord(groups)
+    }
+
+    /** record() 收尾：按最近时间倒序、截断、标脏 */
+    private fun finishRecord(groups: MutableList<HistGroup>) {
         // 始终按「最近一次时间」倒序维护数组顺序（不用 add(0) 无条件顶到最前）：
         // syncActive() 会把通知栏里仍活跃的旧通知重新 record 一遍（ts = 原 postTime 很旧），
         // 无条件 add(0) 会把这些旧记录顶到最前，列表看起来就不是按时间排的了。

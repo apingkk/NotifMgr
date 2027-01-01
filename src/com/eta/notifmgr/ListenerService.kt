@@ -125,6 +125,7 @@ class ListenerService : NotificationListenerService() {
             ITEMS.clear()
             fresh.sortedByDescending { it.ts }.take(MAX).forEach { ITEMS.add(it) }
             // 监听器刚连上 / 手动刷新时把当前通知栏里的也补记进历史（连接期间漏掉的会补回来）
+            // 常驻通知默认不记（History.record 里自己判断 ongoing），这里不用再筛
             fresh.forEach { History.record(s, it) }
             return ITEMS.size
         }
@@ -320,14 +321,16 @@ class ListenerService : NotificationListenerService() {
         val item = put(sbn, impOf(sbn, rm))
         // 刚被我们释放回通知栏的同一条通知（snooze 到期回调）→ 不再重复记一条历史，也不再立刻收回去
         val justBack = item != null && Capture.wasJustReleased(sbn.key)
-        if (item != null && !justBack) History.record(this, item)
+        // 记历史：常驻通知默认不记（设置里可开）；但被接管（snooze 收纳）的常驻要留一条记录，
+        // 否则「释放已收纳通知 / 放行时释放」找不到它 —— 所以 force = capture（下一行先算出来）
+        val capture = item != null && !justBack && Capture.shouldCapture(this, sbn.packageName, ch, item.ongoing, sbn.key, item.userId)
+        if (item != null && !justBack) History.record(this, item, capture)
         // 普通通知的「放回豁免」只对刚放回那一条有效：之后同槽位（同 key）的新消息视为新通知，
         // 清掉 released 标记照常接管（否则迁移／放回一次后，该槽位以后永远不进接管）。
         // 常驻通知（常驻/前台服务）保留豁免——放回后一直留在通知栏，直到用户自己取消放行或重启进程。
         if (item != null && !justBack && !item.ongoing && Capture.isReleased(sbn.key)) Capture.untrack(sbn.key)
 
         // 接管：记完历史后把通知从通知栏收起（snooze 24h，不是 cancel），用聚合常驻通知代替
-        val capture = item != null && !justBack && Capture.shouldCapture(this, sbn.packageName, ch, item.ongoing, sbn.key, item.userId)
         // 之前被收着、现在不收了（白名单放行 / 已手动释放 / 接管关了）→ 解除 held，让它回到当前列表
         if (item != null && !capture && Capture.isHeld(sbn.key)) Capture.clearHeld(sbn.key)
         if (capture) {
@@ -337,7 +340,7 @@ class ListenerService : NotificationListenerService() {
                     snoozeNotification(sbn.key, Capture.CAPTURE_SNOOZE_MS)
                     Capture.hold(sbn.key)
                     try {
-                        History.resetReleased(this, "${sbn.packageName}|${History.slotKey(sbn.key)}|${item.title}")
+                        History.resetReleased(this, History.keyOf(item))
                     } catch (_: Throwable) { }
                     dbg("CAPTURE ${sbn.packageName} ${briefKey(sbn.key)} snoozed")
                 } else {

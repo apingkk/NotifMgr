@@ -332,6 +332,11 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 ## 版本历史（各版本实现要点，从长期记忆归档而来）
 
+- **v2.1.0（69）** 常驻通知不再刷屏「消息」页（实测盘中 199 组正常记录里 175 组是常驻：Salt Player 169 组 + Eta 11 组）：
+  1) **默认不记常驻**：`History.recordOngoing(c)` 读 cfg `ongoing_record`（默认 false）；`History.record(c, it, force)` 在 `it.ongoing && !force && !recordOngoing(c)` 时直接返回。`ListenerService.handle()` 把 `Capture.shouldCapture(...)` 挪到 record 之前、传 `force = capture`——被 snooze 收纳的常驻必须留记录，否则「释放已收纳通知 / 放行时释放」找不到它；`syncActive()` 走 `record(c, it)`（force=false，常驻默认跳过）。
+  2) **常驻按 包+渠道+用户空间 合并**：`HistGroup.key()` 对 ongoing 改成 `pkg|#o|channel[|uN]`（不再含槽位/标题：播放器换歌标题一变就多一条）；`record` 的 ongoing 分支按 `g.ongoing && pkg && channel && userId` 找旧组、entries 只留最新 1 条；`History.keyOf(item)` 给 `resetReleased` 算同一套键（原来手拼 `pkg|槽位|标题`，对 ongoing 已不成立）；`load()` 里一次性合并旧数据（同 pkg+channel+userId 的 ongoing 只留 lastTs 最大的一条，entries 取 1 条；运行中/回收站分开合并）。
+  3) 设置「权限与后台」组末尾加「记录常驻通知」开关（默认关）：开启则回到旧行为但仍是合并成一条。
+  实测（v2.1.0 装机）：升级后 `history.json` 从 199 组（ongoing 175）并成 16 组（ongoing 4：eta_execution / salt / dsh / emmx 各 1，entries 各 1）；消息页只剩 16 条。 salt 的 HANDLE 每几秒来一次但 ts 冻在升级那一刻（默认不记）；手动开开关后 eta_execution 的 ts 跟着更新（仍 1 组 1 条），关掉后再次冻结。8 个老常驻组（升级前记下的）会留在消息页直到 48h 自动进回收站，别手动清（被捕获收纳的 ongoing 靠它放回）。
 - **v2.0.1（68）** 修消息页顺序不对（新通知没排在最前、旧的 Eta 记录顶在上面）：`History.record()` 原来无条件 `groups.add(0, …)`；`syncActive()` 把通知栏里仍活跃的旧通知按原 postTime 重新 record 一遍时（ts 是旧的），这些旧组被顶到数组最前 → 列表顺序 ≠ 时间顺序。现在 record 末尾统一 `groups.sortByDescending { it.lastTs }`（稳定排序，同时间保持原序），`load()` 的排序保留；`HistoryActivity.refresh` 在 `asc=false` 时也显式 `sortedByDescending { lastTs }` 兜底。实测（装机后）：文件里的顺序 = lastTs 倒序；重新绑监听器触发 syncActive 后顺序仍正确、最前是最新一条（微信 / Eta 按时间正常交错）。
 
 - **v2.0.0（67）** 分身空间的规则口径统一（两件遗留一起修）：

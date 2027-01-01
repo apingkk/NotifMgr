@@ -489,6 +489,19 @@ class SettingsActivity : Activity() {
             overridePendingTransition(0, 0)
             finish()
         })
+        box.addView(divider())
+        // ---- 常驻通知记录开关（v2.1.0） ----
+        val recOng = History.recordOngoing(this)
+        box.addView(switchRow(
+            "记录常驻通知",
+            if (recOng) "播放器 / VPN / 前台服务这类常驻通知也记进「消息」（同一渠道合并成一条）"
+            else "不记：播放器、VPN、前台服务这类常驻通知不进「消息」，通知栏照常显示",
+            recOng
+        ) {
+            History.setRecordOngoing(this, !recOng)
+            forceRefresh()
+            toast(if (!recOng) "以后常驻通知也会记进「消息」（同一渠道合并成一条）" else "常驻通知不再记进「消息」")
+        })
         content.addView(box, lp().apply { topMargin = dp(8) })
     }
 
