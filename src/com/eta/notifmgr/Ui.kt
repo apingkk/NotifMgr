@@ -35,17 +35,20 @@ import android.widget.TextView
 
 fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
 
-fun tint(color: Int, alpha: Float): Int =
-    Color.argb((255 * alpha).toInt(), Color.red(color), Color.green(color), Color.blue(color))
+/** 纯位运算（不碰 android.graphics.Color）：M3 的玻璃 token 和单测都要用 */
+fun tint(color: Int, alpha: Float): Int {
+    val a = (255 * alpha).toInt().coerceIn(0, 255)
+    return (a shl 24) or (color and 0x00FFFFFF)
+}
 
 fun blend(a: Int, b: Int, f: Float): Int {
     val inv = 1f - f
-    return Color.argb(
-        255,
-        (Color.red(a) * inv + Color.red(b) * f).toInt(),
-        (Color.green(a) * inv + Color.green(b) * f).toInt(),
-        (Color.blue(a) * inv + Color.blue(b) * f).toInt()
-    )
+    fun mix(sh: Int): Int {
+        val ca = (a shr sh) and 0xFF
+        val cb = (b shr sh) and 0xFF
+        return (ca * inv + cb * f).toInt().coerceIn(0, 255)
+    }
+    return (0xFF shl 24) or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
 }
 
 fun lp(w: Int = ViewGroup.LayoutParams.MATCH_PARENT,
@@ -77,12 +80,7 @@ fun Context.chip(label: String, bg: Int, fg: Int): TextView =
         background = rounded(this@chip, bg, 8)
     }
 
-// 类型标签配色（参照系统「应用/通知」列表里的绿/蓝/紫小标签）
-val TAG_GREEN = 0xFF2E7D32.toInt()
-val TAG_BLUE = 0xFF1565C0.toInt()
-val TAG_PURPLE = 0xFF6750A4.toInt()
-val TAG_GRAY = 0xFF6E6E6E.toInt()
-val TAG_AMBER = 0xFFB26A00.toInt()
+// 类型标签配色已收口到 Tags（见 Tags.kt）：页面里不要直接写 0xFF… 语义色
 
 /**
  * 液态玻璃底（View 版）：
@@ -156,17 +154,13 @@ class GlassDrawable(
     override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
 }
 
-fun Context.glassBg(c: M3, radiusDp: Int): Drawable {
-    val base = c.surfaceContainerHigh
-    val top = blend(base, Color.WHITE, if (c.isDark) 0.12f else 0.45f)
-    return GlassDrawable(
-        radius = dp(radiusDp).toFloat(),
-        topColor = tint(top, if (c.isDark) 0.93f else 0.95f),
-        bottomColor = tint(base, if (c.isDark) 0.87f else 0.90f),
-        rim = tint(Color.WHITE, if (c.isDark) 0.17f else 0.62f),
-        rimW = dp(1).toFloat()
-    )
-}
+fun Context.glassBg(c: M3, radiusDp: Int): Drawable = GlassDrawable(
+    radius = dp(radiusDp).toFloat(),
+    topColor = c.glassTop,
+    bottomColor = c.glassBottom,
+    rim = c.glassRim,
+    rimW = dp(1).toFloat()
+)
 
 /** 让弹窗/菜单的窗口背景做系统级模糊（Android 12+ 且系统开启跨界模糊时才生效） */
 fun Context.applyWindowBlur(w: android.view.Window?, radiusDp: Int = 28) {
@@ -248,8 +242,8 @@ class FlowLayout(ctx: Context, private val gapX: Int, private val gapY: Int) : V
 
 /** 淡色块标签：底 7~14% 同色 + 描边 + 同色系字（浅色下把字往 onSurface 压一点，别太扎眼） */
 fun Context.tag(label: String, base: Int, dark: Boolean): TextView {
-    val fg = if (dark) blend(base, Color.WHITE, 0.55f) else blend(base, 0xFF1D1B20.toInt(), 0.28f)
-    val bg = if (dark) tint(base, 0.14f) else tint(base, 0.07f)
+    val fg = Tags.fg(base, dark)
+    val bg = Tags.bg(base, dark)
     return this.text(label, fg, 11f, true).apply {
         setPadding(dp(9), dp(4), dp(9), dp(4))
         background = rounded(this@tag, bg, 8, tint(fg, if (dark) 0.28f else 0.22f), 1)

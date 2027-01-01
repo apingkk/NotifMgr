@@ -106,7 +106,7 @@ class ThemeActivity : Activity() {
         // 启用 Monet 颜色（跟随系统配色）
         box.addView(switchRow(
             "启用 Monet 颜色",
-            if (canMonet) "Android 12+ 从系统壁纸取色；关掉后用下面的强调色"
+            if (canMonet) "Android 12+ 从系统壁纸取主色（只换主色调，底色不变）；关掉后用下面的强调色"
             else "这台设备没有系统动态色（需要 Android 12+）",
             monet, enabled = canMonet
         ) {

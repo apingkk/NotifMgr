@@ -5,7 +5,7 @@
 
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 ![minSdk](https://img.shields.io/badge/minSdk-26%20(Android%208.0)-3ddc84.svg)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-7f52ff.svg)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7f52ff.svg)
 
 ## Features
 

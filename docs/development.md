@@ -5,10 +5,10 @@
 ## 环境要求
 
 - JDK 17+
-- Android SDK：platform 37.1（`platforms/android-37.1/android.jar`）+ build-tools 36.0.0
-  （`compileSdk 37.1` 是 Jetpack Compose 1.13 / core 1.19 的要求；`targetSdk` 仍是 36）
+- Android SDK：platform 36（`platforms/android-36/android.jar`）+ build-tools 36.0.0
+  （`compileSdk 36` 是 `androidx.core:core:1.18.0` 的要求；`targetSdk` 也是 36）
 - Gradle 9.9.4（仓库自带 wrapper `./gradlew`，首次运行会自动下载）
-- Android Gradle Plugin 9.5.3（使用其内建 Kotlin 支持，不需要另外装 kotlinc；Kotlin 版本由 Compose 插件声明对齐，当前 2.5.0）
+- Android Gradle Plugin 9.5.3（使用其内建 Kotlin 支持，当前内建 Kotlin 2.2.10，不需要另外装 kotlinc）
 - 不需要 Android Studio
 
 ## 构建
@@ -27,10 +27,10 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 ```
 
 - 版本号仍然写在 `AndroidManifest.xml`（`android:versionCode` / `android:versionName`）；
-  `minSdk 26` / `targetSdk 36` / `compileSdk 37.1` 写在 `build.gradle.kts`。
-- Compose：`buildFeatures { compose = true }`，插件 `org.jetbrains.kotlin.plugin.compose` 版本必须
-  跟 AGP 内建 Kotlin 一致（`build.gradle.kts` 里声明为 2.5.0，Gradle 会自动把 KGP 对齐到同一版本），改版本时这两处要一起改；依赖用 `androidx.compose:compose-bom:2026.12.00`。
-  目前只有「关于」页（`AboutActivity`）用 Compose，其余页面仍是原生 View。
+  `minSdk 26` / `targetSdk 36` / `compileSdk 36` 写在 `build.gradle.kts`。
+- UI 全部是原生 View（手写 Material 3 色板，`M3.of(ctx)` 唯一取色口）；Jetpack 依赖只有
+  `androidx.core:core:1.18.0`（insets / WindowCompat）和 `androidx.swiperefreshlayout:swiperefreshlayout:1.2.0`（下拉刷新）。
+  不要为了一个页面再引 Compose —— 之前「关于」页用 Compose 试过，APK 从 1 MB 涨到 9 MB，已回退。
 - `build.gradle.kts` 直接把源码目录指到仓库根的 `src/`、`res/`、`AndroidManifest.xml`，
   没有搬目录结构。
 - 在 ARM 设备上构建（Termux / proot）：AGP 默认从 Maven 下载的 aapt2 是 x86_64 二进制，跑不起来。
@@ -46,7 +46,7 @@ android.aapt2FromMavenOverride=/path/to/aapt2
 
 ## 旧的手工构建（已移除）
 
-`build.sh` 已删除：源码里出现 Compose 之后，不依赖 Gradle 的手工构建拿不到 Compose 的运行库。
+`build.sh` 已删除：现在靠 Gradle 解析 AndroidX 依赖（core / swiperefreshlayout），手工 kotlinc 拼不齐。
 
 ## 发布签名
 
@@ -159,7 +159,7 @@ src/com/eta/notifmgr/
   RunningActivity.kt         # 正在运行的应用
   SettingsActivity.kt        # 设置（权限方式 / 状态自检 / 已隐藏 / 已延时）
   SelfCheck.kt               # 状态自检
-  AboutActivity.kt           # 关于（Compose Material 3）
+  AboutActivity.kt           # 关于（原生 View）
   ListenerService.kt         # 通知监听
   Actions.kt                 # 关闭 / 延时 / 隐藏 对话框
   Running.kt                 # 运行中应用数据读取
@@ -176,8 +176,9 @@ src/com/eta/notifmgr/
   LogSink.kt                 # 日志落盘（内存缓冲 + log-sink 单线程，listener.log / diag.log 共用）
   Diag.kt                    # 操作日志（写走 LogSink）
   LogExport.kt               # 日志导出
-  M3.kt / Ui.kt              # Material 3 配色与原生 View 控件
-  ComposeUi.kt               # Compose 侧公共层（M3 色板 → MaterialTheme）
+  M3.kt / Theme.kt           # Material 3 色板（含玻璃三色 token）与主题偏好
+  Tags.kt                    # 非主题语义色（tag 基色 + 前景/淡底派生）
+  Ui.kt                      # 原生 View 基础工具与控件
 res/                         # 图标与字符串
 config/detekt/detekt.yml      # detekt 规则（只开复杂度/大文件类）
 config/detekt/baseline.xml    # 现存问题冻结（只拦新增）

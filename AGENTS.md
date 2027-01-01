@@ -53,24 +53,25 @@ cd /workspace/NotifMgr
 ./gradlew assembleDebug
 ```
 
-- 构建：AGP 9.5.3（内建 Kotlin 2.2.10，不 apply kotlin-android 插件）+ Gradle 9.9.4（`./gradlew` / 本机 `/workspace/apkbuild/gradle-9.9.4/bin/gradle`）
-  + Compose 编译器插件 `org.jetbrains.kotlin.plugin.compose` **2.2.10（必须跟内建 Kotlin 版本一致）**。
+- 构建：AGP 9.5.3（内建 Kotlin **2.2.10**，不 apply kotlin-android / 不装 Compose 插件）+ Gradle 9.9.4（`./gradlew` / 本机 `/workspace/apkbuild/gradle-9.9.4/bin/gradle`）。
   源码/资源目录没搬：`build.gradle.kts` 的 `sourceSets.main` 指到仓库根的 `src/`、`res/`、`AndroidManifest.xml`。
   **坑**：`java.setSrcDirs("src")` 和 `kotlin.setSrcDirs("src")` 两个都要设。只设 java 时 AGP 9 内建 Kotlin 压根不编译 .kt，
   dex 里只有 kotlin-stdlib，装上启动就 `ClassNotFoundException: com.eta.notifmgr.LogProvider`（provider 先崩）。
 - `AndroidManifest.xml` 里**不能有 `package` 属性**（AGP 8+ 强制，改由 `namespace = "com.eta.notifmgr"`）；
-  `minSdk 26` / `targetSdk 36` / `compileSdk 37` + `compileSdkMinor 1` 在 `build.gradle.kts`；`versionCode` / `versionName` 仍留在 manifest（DSL 不重复设）。
-  `compileSdk 37.1` 是 Compose 1.13.1 / core 1.19 的硬要求（报 "requires ... compile against version 37.1 or later"）。
-- Compose：`buildFeatures { compose = true }` + BOM `androidx.compose:compose-bom:2026.12.00` + `activity-compose 1.13.1`。
-  **目前只有 `AboutActivity` 用 Compose**（`ComposeUi.kt` 把 `M3` 色板映射成 `MaterialTheme` 的 `ColorScheme`，保证与原生 View 页面同色；`M3Theme{}` 包裹）。
-  其余页面仍是 `Ui.kt` 的原生 View。APK 因此从 ~760 KB 涨到 ~9 MB（未开 minify）。
+  `minSdk 26` / `targetSdk 36` / `compileSdk 36` 在 `build.gradle.kts`；`versionCode` / `versionName` 仍留在 manifest（DSL 不重复设）。
+- **Compose 已回退**（2026-01-01，收敛清单 B）：`AboutActivity` 改回原生 View，删了 `ComposeUi.kt`、
+  compose 插件 / BOM / `activity-compose` / `buildFeatures.compose`，`compileSdk` 从 37.1 降回 36。
+  Jetpack 依赖只剩 `androidx.core:core:1.18.0`（insets / WindowCompat，要求 compileSdk 36）和
+  `androidx.swiperefreshlayout:swiperefreshlayout:1.2.0`。debug APK 2.8 MB、release（R8）~271 KB，回到「纯原生 View」。
+  别再为一个页面引 Compose（之前 About 一页让 debug 包从 ~2.7 MB 涨到 ~12 MB）。
 - 本机（ARM 设备 proot）特有配置（**不入库**）：
-  - `local.properties`：`sdk.dir=/workspace/gradle-sdk`（`platforms/android-36` 软链到 apkbuild/sdk、`platforms/android-37.1` 是官方 `platform-37.1_r01.zip` 解出来的、`build-tools/36.0.0` 软链 armtools 的 aapt2 等）
+  - `local.properties`：`sdk.dir=/workspace/gradle-sdk`（`platforms/android-36` 软链到 apkbuild/sdk、`build-tools/36.0.0` 软链 armtools 的 aapt2 等）
   - `~/.gradle/gradle.properties`：`android.aapt2FromMavenOverride=/workspace/apkbuild/armtools/build-tools/aapt2`（AGP 从 Maven 下的 aapt2 是 x86_64）
   - `/workspace/gradle-sdk/build-tools/36.0.0` 必须有 `core-lambda-stubs.jar`（官方 zip 里拿的），否则报 "Installed Build Tools revision 36.0.0 is corrupted"
 - 首次克隆后若没有 Shizuku classes.jar：`sh tools/get-shizuku-jars.sh`（下载 API 13.1.5 的 4 个 aar 并解出 classes.jar 到 `./.shizuku`；`dependencies` 里用 `fileTree(".shizuku")` 引）。
 - 改版本号：`AndroidManifest.xml` 的 `android:versionCode` / `android:versionName`（`AboutActivity` 的版本信息是从 PackageManager 读的，不用改代码）。
-- 旧的 `build.sh` 已删除（源码引入 Compose 后，手工 kotlinc 构建拿不到 Compose 运行库）。Gradle 是唯一构建方式。
+- 旧的 `build.sh` 已删除（要 Gradle 解析 AndroidX 依赖）。Gradle 是唯一构建方式。
+- 依赖解析：本机 Gradle 缓存已有 `androidx.core:1.18.0` 及其传递依赖；`--offline` 可跑。首次见 `No cached version of androidx.collection:collection:1.4.2` 之类，去掉 `--offline` 跑一次即可。
 
 ## 安装 / 换签名后必做
 
@@ -131,8 +132,8 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 | `RunningActivity.kt` | 正在运行的应用（内存卡、过滤、RSS/PSS 切换、懒加载卡片、详情 Dialog、强制停止/杀进程） |
 | `Running.kt` | 运行中数据的读取与解析（dumpsys activity lru / services / ps / smaps_rollup） |
 | `SettingsActivity.kt` | 设置：状态卡 + 可折叠分组（权限与后台 / 常用操作 / 外观 / 关于 / 工作原理与限制）。「权限与后台」一组里依次是：权限方式分段、4 项权限、后台常驻开关、**接管全部通知开关 + 「接管怎么工作 ▾」折叠说明 + 接管白名单行**（v1.10.0 起接管不再单独成组；白名单行跳到应用页已放行）；`actionRow(title, sub)` 带副标题 + › |
-| `AboutActivity.kt` | 关于页（Compose Material 3，试点） |
-| `ComposeUi.kt` | Compose 公共层：`M3.toColorScheme()` 把 M3 色板映射成 Compose `ColorScheme`，`M3Theme {}` |
+| `AboutActivity.kt` | 关于页（原生 View：图标 + 名称 + 版本 + 信息卡） |
+| `Tags.kt` | 非主题语义色（GREEN/BLUE/PURPLE/GRAY/AMBER/INK + `fg/bg/bgOn` 派生）；页面只用 `Tags.XXX`，不写 `0xFF…` |
 | `ListenerService.kt` | NotificationListenerService；维护 items（按 key 幂等）、隐藏渠道自动 cancel、`files/listener.log` 调试日志 |
 | `Actions.kt` | 单条通知的操作对话框（关闭当前 / 延时 / 隐藏此类） |
 | `Channels.kt` | `Chan`、`ChanStore`（dumpsys 解析 + 60s 缓存；v2.0.0 起缓存键 = `ChanStore.key(pkg, userId)` = 主用户 `pkg`、分身 `pkg\|u128`，uid/100000 得 userId，`chanName` 多一个 `userId = 0` 参数）、`AppMeta`（label/labelFor/version） |
@@ -257,7 +258,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   - 单测 `test/com/eta/notifmgr/CapStateTest.kt`（20 个）：各事件转移、wasJustReleased 10s 窗口、Prune 边界、Reconcile（丢未知 / 保留仍然 held / 幂等 / 过期 / 空 pending）、JSON 编解码（含特殊字符、坏数据跳过、模拟重启）。
 - `cancelVerified()` 的 350ms 回读从 `Thread{Thread.sleep}` 改成主线程 `verifyHandler.postDelayed`；回调现在在**主线程**（调用方 `runOnUiThread` 保留也无害）。
 - 单测仍只有纯函数 24 个（Update/SelfCheck/PrivShell/RuleKey/RuleBackup）；ListenerService / Capture / History 没有自动化测试，改动这三处要真机验证（看 `listener.log` 是否照常落盘、`history.json` 是否完好）。
-- 文档版本号：`build.gradle.kts` 声明 Compose 插件 2.5.0（KGP 随之对齐 2.5.0），README badge 与 `docs/development.md` 已同步改口，别写回 2.2.10。
+- 文档版本号：去 Compose 插件后 Kotlin 回到 AGP 内建 **2.2.10**，README badge 与 `docs/development.md` 已同步；别再写 2.5.0。
 - README 截图已换成真机截图（`docs/screenshots/01-messages.jpg` … `06-menu.jpg`，由设备系统截图拷贝而来）；旧的 Pillow 示意图脚本已删。
 - Issue 模板在 `.github/ISSUE_TEMPLATE/`（bug_report.yml / compatibility_report.yml / config.yml）；`docs/compatibility.md` 有「已验证的设备」表，收到兼容性反馈就补一行。
 
@@ -288,7 +289,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   `windowManager.isCrossWindowBlurEnabled` 才生效**；是 LayoutParams 的字段，不是 Window 的方法！），已接在
   dialogWindow / menuPopup / smallMenuAt / Main 的帮助弹窗 / Running 的详情弹窗上。
   ⚠ View 只能做到「半透明+高光」的假玻璃（同窗口内没法模糊背后内容），真模糊只有弹窗窗口级有；折射 shader 没做（要 API 33 AGSL + 背景快照管线，性价比低）。
-  Compose 侧要用真模糊可上 `dev.chrisbanes.haze:haze:2.3.0`（仅 AboutActivity 是 Compose）。
+  玻璃三色已收口成 M3 的 `glassTop/glassBottom/glassRim` token（纯位运算 `tint/blend`，可被单测调用），`glassBg(c, r)` 只读不猜。
 - 底部导航（参考 KernelSU 的**整条式**）：`bottomNav(c, current) { switchTab(it) }` 加在三个一级页面 root 的最后（ScrollView 之后）。
   外层 wrap padding 12/4/12/8；条 `MATCH_PARENT` 宽，`rounded(c.surfaceContainerHigh, 30, tint(outlineVariant,.45), 1)` + `elevation 6dp` + 内 padding 6dp；
   每项 `weight=1` 三等分，竖排 图标 22dp + 11sp 文字；**选中项 = `rounded(c.surfaceContainerLowest, 24)` 圆角高亮块**（浅色下是白块、深色下是深块），图标/文字 primary；
@@ -343,12 +344,23 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   `menuPopup` 的宽度按最长一项的文字量测出来（dp(8+8+16+16+22+14) + 最长文字宽 + 有勾选时 30dp），不再固定 66% 屏宽。
   点开的菜单是右上角悬浮卡片：`Ui.kt` 的 `menuPopup(anchor, c, entries)`（Dialog + Gravity.TOP or END，宽 min(280dp, 66% 屏)，圆角 24，每项 `MenuEntry(icon, label, checked?, onClick)`，图标是 `res/drawable/ic_menu_*.xml` 矢量）。新增菜单项 = 加一个 ic_menu 图标 + 一条 MenuEntry。
   菜单文案要短（通知使用权 / 测试通知 / 按包名查看 / 重读类别 / 重绑监听器 / 电池优化 / 清空列表 / 使用说明 / 关于），别写长句。
-- M3 配色全部来自 `M3.of(ctx)`：`Theme.followSystem(ctx)`（默认 true）+ Android 12+ → 系统动态色（缺的 tone 用 CIELAB 的 L* 插值）；
-  否则 `Theme.preset(ctx)` 的固定配色（`purple` = 官方 baseline 原值，其余用 `seeded(seed,dark)` 生成）。
+- M3 配色全部来自 `M3.of(ctx)`：`Theme.followSystem(ctx)`（默认 true）+ Android 12+ → 系统动态色
+  （**只换 accent 三个角色** primary/secondary/tertiary 及 container；surface/neutral/error 用固定紫 baseline，
+  见 `dynamic()` 里 `base.copy(...)`，2026-01-01 收敛清单 A 改的）；否则 `Theme.preset(ctx)` 的固定配色
+  （`purple` = 官方 baseline 原值，其余用 `seeded(seed,dark)` 生成，缺的 tone 用 CIELAB 的 L* 插值）。
+- 色彩 token 三层：① `M3` 里的 M3 角色 + 应用语义 token（`glassTop/glassBottom/glassRim` 三个计算属性，
+  从 `surfaceContainerHigh` 派生，纯黑 copy 会跟着变；`glassBg(c, r)` 只读这三个）；
+  ② `Tags`（`Tags.kt`）非主题语义色 GREEN/BLUE/PURPLE/GRAY/AMBER/INK + `fg/bg/bgOn` 派生；
+  页面里只写 `Tags.XXX`，不再散写 `0xFF…`；③ 单测 `test/com/eta/notifmgr/ContrastTest.kt`
+  （WCAG 相对亮度，全为纯 JVM）：6 预设 × 浅/深文字类角色 ≥4.5:1、5 个 tag 语义色 fg 对合成淡底 ≥4.5:1、
+  玻璃三色半透明/渐变两极不同、纯黑 copy 生效。**改色板或 tag 派生系数要过这组断言，别调阈值**。
+  `tint()/blend()`（Ui.kt）已改成纯位运算（不碰 `android.graphics.Color`），单测才能直接调用。
+- 文字一律实色：不再用 `alpha = 0.7x` 调层级（SettingsActivity 分组副标题原先的 `alpha = 0.78f` 已删）。
+- `M3.ofPreset(preset, dark)`（internal）是单测入口，不吃系统动态色、不吃纯黑。
   **改了配色要让各页换色**：`Theme.key(ctx)` 是「来源|深浅|纯黑」指纹，各 Activity 在 onCreate 存 `themeKey0`，onResume 比较不同就 `recreate()`
-  （Main/Channels/Running 是 Activity.recreate；About 是 ComponentActivity 手动 recreate；SettingsActivity 的 `applyThemeNow()` 也是 `recreate()`——因为它的顶栏 header 不在 content 里，原地重画换不了 header 的颜色）。
+  （About 也是普通 Activity，全部走 Activity.recreate；SettingsActivity 的 `applyThemeNow()` 也是 `recreate()`——因为它的顶栏 header 不在 content 里，原地重画换不了 header 的颜色）。
   只有 ThemeActivity 是原地重画：`applyThemeNow()` = `c = M3.of(this)` + `root.setBackgroundColor` + `m3Window(c)` + `refresh()`（header 在 content 内）。
-- M3 的 `build(ctx, dark)` 负责取色板：`Theme.followSystem` + Android 12+ → dynamic；否则 preset（purple = baseline 原值，其他 seeded(seed)）。
+- M3 的 `build(ctx, dark)` 负责取色板：`Theme.followSystem` + Android 12+ → dynamic（只换 accent）；否则 `ofPreset(preset, dark)`。
   `M3.of` 在深色 + `theme_pure_black` 时把 surface 系列换成黑/深灰（0xFF0C0C0C / 0x121212 / 0x1A1A1A / 0x242424）。`M3.preview(ctx, dark)` 给主题设置页预览卡用（不吃纯黑）。
 - 设置页分组可折叠：`group(title, key) { ... }`（key：mode/check/snoozed/hidden/look/other），折叠集合 `collapsed` 是 Activity 字段，refresh 后仍保留；折叠时标题行显示 ▸，展开 ▾。
 - 首页应用条目是 `surfaceContainerLow` 圆角 16 淡色卡片（`appRow` 里 `RippleDrawable(tint(onSurface,.08), rounded(this@MainActivity, c.surfaceContainerLow, 16), null)`），
@@ -356,7 +368,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - `m3Window(c)` 必须 `setContentView` 之后调（之前 `insetsController` 为 null）。
 - 竖 LinearLayout 里带 weight 的 ScrollView 必须 `lp(MATCH_PARENT, 0, 1f)`。
 - `chips.addView(view, lp())` 默认 MATCH_PARENT 会拉满宽，标签要显式 `WRAP_CONTENT`。
-- 应用图标 `appIcon(pm, pkg, dp)`；标签 `tag(label, baseColor, isDark)`（配色 `TAG_GREEN/BLUE/PURPLE/GRAY`）；胶囊 `pill()`。
+- 应用图标 `appIcon(pm, pkg, dp)`；标签 `tag(label, baseColor, isDark)`（基色用 `Tags.GREEN/BLUE/PURPLE/GRAY/AMBER`）；胶囊 `pill()`。
 - 页面文字语言：简体中文，语气务实。
 
 ## 排查工具

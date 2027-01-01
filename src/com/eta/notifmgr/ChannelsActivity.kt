@@ -278,10 +278,10 @@ class ChannelsActivity : Activity() {
                 lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
         }
         if (isChannel && snoozeNow.containsKey(RuleKey.of(pkg, ch.id, userId))) {
-            head.addView(tag("已延时", TAG_BLUE, c.isDark),
+            head.addView(tag("已延时", Tags.BLUE, c.isDark),
                 lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
         }
-        if (hidden) head.addView(tag("已隐藏", TAG_GRAY, c.isDark),
+        if (hidden) head.addView(tag("已隐藏", Tags.GRAY, c.isDark),
             lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(2) })
         head.addView(text(if (isOpen) "⌄" else "›", c.onSurfaceVariant, 18f).apply { setPadding(dp(8), 0, dp(4), 0) })
         cd.addView(head)
@@ -307,7 +307,7 @@ class ChannelsActivity : Activity() {
                 r.addView(text(if (n.title.isEmpty()) "(无标题)" else n.title, c.onSurface, 15f, true),
                     lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 if (n.ongoing) {
-                    r.addView(tag("常驻", TAG_GRAY, c.isDark),
+                    r.addView(tag("常驻", Tags.GRAY, c.isDark),
                         lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                             .apply { marginEnd = dp(6) })
                 }

@@ -662,10 +662,10 @@ class RunningActivity : Activity() {
     }
 
     private fun kindColor(k: Int): Int = when (k) {
-        Running.K_FG -> TAG_GREEN
-        Running.K_VIS, Running.K_PRCP -> TAG_BLUE
-        Running.K_SVC -> TAG_PURPLE
-        else -> TAG_GRAY
+        Running.K_FG -> Tags.GREEN
+        Running.K_VIS, Running.K_PRCP -> Tags.BLUE
+        Running.K_SVC -> Tags.PURPLE
+        else -> Tags.GRAY
     }
 
     private fun appCard(a: Running.A): LinearLayout {
@@ -775,7 +775,7 @@ class RunningActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(7), 0, dp(7))
         }
-        r.addView(tag(if (s.fg) "前台服务" else "服务", if (s.fg) TAG_PURPLE else TAG_GRAY, c.isDark))
+        r.addView(tag(if (s.fg) "前台服务" else "服务", if (s.fg) Tags.PURPLE else Tags.GRAY, c.isDark))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(text(s.cls, c.onSurface, 14f, true))
         col.addView(text(s.comp, c.onSurfaceVariant, 11f).apply { setPadding(0, dp(1), 0, 0) })

@@ -521,19 +521,19 @@ class MainActivity : Activity() {
         val chips = FlowLayout(this, dp(6), dp(6)).apply { setPadding(0, dp(7), 0, 0) }
         fun add(label: String, base: Int) { chips.addView(tag(label, base, c.isDark)) }
         if (list.isNotEmpty()) add("通知 ${list.size}", c.primary)
-        if (chCount > 0) add("渠道 $chCount", TAG_GRAY)
+        if (chCount > 0) add("渠道 $chCount", Tags.GRAY)
         if (r.hiddenCount > 0) add("屏蔽 ${r.hiddenCount}", c.error)
-        if (r.snoozeCount > 0) add("延时 ${r.snoozeCount}", TAG_AMBER)
+        if (r.snoozeCount > 0) add("延时 ${r.snoozeCount}", Tags.AMBER)
 
         val byType = list.groupingBy { ListenerService.typeName(it.entries.firstOrNull()?.imp ?: 0) }.eachCount()
-        listOf("横幅" to TAG_GREEN, "响铃" to TAG_BLUE, "静默" to TAG_PURPLE, "其他" to TAG_GRAY).forEach { (n, color) ->
+        listOf("横幅" to Tags.GREEN, "响铃" to Tags.BLUE, "静默" to Tags.PURPLE, "其他" to Tags.GRAY).forEach { (n, color) ->
             val k = byType[n] ?: 0
             if (k > 0) add(n, color)
         }
         val allowOn = allowSet.contains(Capture.appKey(pkg, r.userId))
-        if (allowOn) add("已放行", TAG_BLUE)
-        if (info?.first == false) add("总开关已关", TAG_GRAY)
-        if (r.system) add("系统", TAG_GRAY)
+        if (allowOn) add("已放行", Tags.BLUE)
+        if (info?.first == false) add("总开关已关", Tags.GRAY)
+        if (r.system) add("系统", Tags.GRAY)
         if (chips.childCount > 0) col.addView(chips)
 
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(14) })

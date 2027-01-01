@@ -1,7 +1,5 @@
 plugins {
     id("com.android.application") version "9.5.3"
-    // Compose 编译器插件：声明后 Gradle 自动把 KGP 对齐到该版本（官方 migrate-to-built-in-kotlin 文档）
-    id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
     // 静态检查（只开复杂度 / 大文件类规则，baseline 冻结现存问题，CI 只拦新增）
     id("dev.detekt") version "2.0.0-alpha.8"
 }
@@ -15,9 +13,8 @@ val hasReleaseKey: Boolean = releaseKs.exists() && releasePwFile.exists()
 
 android {
     namespace = "com.eta.notifmgr"
-    // Compose 1.13 / core 1.19 要求 compileSdk >= 37.1（targetSdk 仍是 36）
-    compileSdk = 37
-    compileSdkMinor = 1
+    // 原生 View 路线：core 1.18 只要 compileSdk 36（targetSdk 仍是 36）
+    compileSdk = 36
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
@@ -72,10 +69,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
-    buildFeatures {
-        compose = true
-    }
 }
 
 // AGP 9 内建 Kotlin（不再需要 kotlin-android 插件），jvmTarget 跟 compileOptions 默认对齐
@@ -84,12 +77,9 @@ dependencies {
     // Shizuku API：tools/get-shizuku-jars.sh 下载到 .shizuku/
     implementation(fileTree(".shizuku") { include("*-classes.jar") })
 
-    // Compose Material 3（目前只有 AboutActivity 试点使用）
-    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.activity:activity-compose:1.13.1")
+    // WindowCompat / WindowInsetsCompat / WindowInsetsControllerCompat（BottomNav 的 insets 与沉浸上滑）
+    // 只留 core 一个 Jetpack 依赖：1.18.0 要求 compileSdk 36
+    implementation("androidx.core:core:1.18.0")
 
     // 下拉刷新（通知 / 运行中两个一级页面）
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.2.0")

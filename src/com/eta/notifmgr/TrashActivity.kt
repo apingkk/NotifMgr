@@ -273,7 +273,7 @@ class TrashActivity : Activity() {
         }
         val r1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         r1.addView(text(name, c.onSurface, 15f, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        r1.addView(tag("启用中", TAG_GREEN, c.isDark))
+        r1.addView(tag("启用中", Tags.GREEN, c.isDark))
         row.addView(r1)
         row.addView(text("类型：${chName ?: chId}（$chId）", c.onSurfaceVariant, 12f)
             .apply { setPadding(0, dp(3), 0, 0) })

@@ -161,8 +161,8 @@ class SettingsActivity : Activity() {
         val box = card(c, c.surfaceContainerHigh, 20, 14)
 
         val levelColor = when (r?.level) {
-            SelfCheck.OK -> TAG_GREEN
-            SelfCheck.WARN -> COLOR_WARN
+            SelfCheck.OK -> Tags.GREEN
+            SelfCheck.WARN -> Tags.AMBER
             SelfCheck.FAIL -> c.error
             else -> c.outlineVariant
         }
@@ -261,8 +261,8 @@ class SettingsActivity : Activity() {
                     gravity = Gravity.CENTER_VERTICAL
                 }
                 val color = when (it.level) {
-                    SelfCheck.OK -> TAG_GREEN
-                    SelfCheck.WARN -> COLOR_WARN
+                    SelfCheck.OK -> Tags.GREEN
+                    SelfCheck.WARN -> Tags.AMBER
                     else -> c.error
                 }
                 head.addView(text(when (it.level) {
@@ -314,7 +314,6 @@ class SettingsActivity : Activity() {
         if (sub.isNotEmpty()) {
             col.addView(text(sub, c.onSurfaceVariant, 11.5f).apply {
                 setPadding(0, dp(2), dp(16), 0)
-                alpha = 0.78f
             })
         }
         head.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -611,7 +610,7 @@ class SettingsActivity : Activity() {
         box.addView(text(
             "已经撤销的历史通知通常无法恢复；隐藏规则可以恢复，但不会重新显示旧通知。\n" +
                 "Root 失效后规则仍可能保留，但读不到系统渠道和总开关。",
-            COLOR_WARN, 12f).apply { setPadding(0, dp(10), 0, 0) })
+            Tags.AMBER, 12f).apply { setPadding(0, dp(10), 0, 0) })
         content.addView(box, lp().apply { topMargin = dp(8) })
     }
 
@@ -739,7 +738,4 @@ class SettingsActivity : Activity() {
         Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
     }
 
-    companion object {
-        private val COLOR_WARN = 0xFFB26A00.toInt()
-    }
 }

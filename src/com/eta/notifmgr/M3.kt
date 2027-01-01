@@ -29,7 +29,27 @@ data class M3(
     val surfaceContainerHighest: Int,
     val isDark: Boolean, val dynamic: Boolean
 ) {
+    /**
+     * 液态玻璃三色（应用自己的语义 token）：只在 M3 里算一次，GlassDrawable 只读不猜。
+     * - glassTop：surfaceContainerHigh 深色提亮 12% / 浅色 45%，alpha 93% / 95%
+     * - glassBottom：surfaceContainerHigh 原色，alpha 87% / 90%
+     * - glassRim：白色高光描边，alpha 17% / 62%
+     * 纯黑模式走 copy() 改了 surfaceContainerHigh，这里会跟着变。
+     */
+    val glassTop: Int
+        get() = tint(blend(surfaceContainerHigh, WHITE, if (isDark) 0.12f else 0.45f), if (isDark) 0.93f else 0.95f)
+    val glassBottom: Int
+        get() = tint(surfaceContainerHigh, if (isDark) 0.87f else 0.90f)
+    val glassRim: Int
+        get() = tint(WHITE, if (isDark) 0.17f else 0.62f)
+
     companion object {
+        private const val WHITE = 0xFFFFFFFF.toInt()
+
+        /** 单测用：按内置预设直接出色板（不吃系统动态色、不吃纯黑） */
+        internal fun ofPreset(p: ThemePreset, dark: Boolean): M3 =
+            if (p == ThemePreset.PURPLE) (if (dark) darkBase() else lightBase()) else seeded(p.seed, dark)
+
         fun of(ctx: Context): M3 {
             val dark = Theme.dark(ctx)
             var m = build(ctx, dark)
@@ -51,16 +71,14 @@ data class M3(
         fun preview(ctx: Context, dark: Boolean): M3 = build(ctx, dark)
 
         private fun build(ctx: Context, dark: Boolean): M3 {
-            // 跟随系统配色（默认）且系统支持动态色 → 用系统动态色
+            // 跟随系统配色（默认）且系统支持动态色 → 只换 accent，中性/表面仍用固定紫 seed
             if (Theme.followSystem(ctx) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 try {
                     return dynamic(ctx, dark)
                 } catch (_: Throwable) { /* 回退固定配色 */ }
             }
-            val p = Theme.preset(ctx)
             // 紫 = 官方 baseline，色值原样保留；其余用种子色生成整套 tone
-            return if (p == ThemePreset.PURPLE) (if (dark) darkBase() else lightBase())
-            else seeded(p.seed, dark)
+            return ofPreset(Theme.preset(ctx), dark)
         }
 
         private val BLACK = 0xFF000000.toInt()
@@ -169,60 +187,31 @@ data class M3(
             isDark = true, dynamic = false
         )
 
+        /**
+         * 动态色：只换 accent 三个角色（primary / secondary / tertiary 及 container），
+         * neutral / surface / error 一律用固定紫 seed 的 baseline —— 否则玻璃、卡片的
+         * 明暗基调会跟着壁纸漂，每个主题观感都不一样。
+         */
         private fun dynamic(ctx: Context, dark: Boolean): M3 {
             val r = ctx.resources
             fun g(id: Int): Int = r.getColor(id, null)
             val a1 = g(android.R.color.system_accent1_500)
             val a2 = g(android.R.color.system_accent2_500)
             val a3 = g(android.R.color.system_accent3_500)
-            val n1 = g(android.R.color.system_neutral1_500)
-            val n2 = g(android.R.color.system_neutral2_500)
 
             fun t(p: Int, tone: Int): Int = toneOf(p, tone)
 
-            val primary: Int; val onPrimary: Int; val primaryContainer: Int; val onPrimaryContainer: Int
-            val secondary: Int; val onSecondary: Int; val secondaryContainer: Int; val onSecondaryContainer: Int
-            val tertiary: Int; val onTertiary: Int; val tertiaryContainer: Int; val onTertiaryContainer: Int
-            val surface: Int; val onSurface: Int; val surfaceVariant: Int; val onSurfaceVariant: Int
-            val outline: Int; val outlineVariant: Int
-            val lowest: Int; val low: Int; val container: Int; val high: Int; val highest: Int
-
-            if (dark) {
-                primary = t(a1, 80); onPrimary = t(a1, 20); primaryContainer = t(a1, 30); onPrimaryContainer = t(a1, 90)
-                secondary = t(a2, 80); onSecondary = t(a2, 20); secondaryContainer = t(a2, 30); onSecondaryContainer = t(a2, 90)
-                tertiary = t(a3, 80); onTertiary = t(a3, 20); tertiaryContainer = t(a3, 30); onTertiaryContainer = t(a3, 90)
-                surface = t(n1, 6); onSurface = t(n1, 90)
-                surfaceVariant = t(n2, 30); onSurfaceVariant = t(n2, 80)
-                outline = t(n2, 60); outlineVariant = t(n2, 30)
-                lowest = t(n1, 4); low = t(n1, 10); container = t(n1, 12); high = t(n1, 17); highest = t(n1, 22)
-            } else {
-                primary = t(a1, 40); onPrimary = t(a1, 100); primaryContainer = t(a1, 90); onPrimaryContainer = t(a1, 10)
-                secondary = t(a2, 40); onSecondary = t(a2, 100); secondaryContainer = t(a2, 90); onSecondaryContainer = t(a2, 10)
-                tertiary = t(a3, 40); onTertiary = t(a3, 100); tertiaryContainer = t(a3, 90); onTertiaryContainer = t(a3, 10)
-                surface = t(n1, 98); onSurface = t(n1, 10)
-                surfaceVariant = t(n2, 90); onSurfaceVariant = t(n2, 30)
-                outline = t(n2, 50); outlineVariant = t(n2, 80)
-                lowest = t(n1, 100); low = t(n1, 96); container = t(n1, 94); high = t(n1, 92); highest = t(n1, 90)
-            }
-
             val base = if (dark) darkBase() else lightBase()
-            return M3(
-                primary = primary, onPrimary = onPrimary,
-                primaryContainer = primaryContainer, onPrimaryContainer = onPrimaryContainer,
-                secondary = secondary, onSecondary = onSecondary,
-                secondaryContainer = secondaryContainer, onSecondaryContainer = onSecondaryContainer,
-                tertiary = tertiary, onTertiary = onTertiary,
-                tertiaryContainer = tertiaryContainer, onTertiaryContainer = onTertiaryContainer,
-                error = base.error, onError = base.onError,
-                errorContainer = base.errorContainer, onErrorContainer = base.onErrorContainer,
-                background = surface, onBackground = onSurface,
-                surface = surface, onSurface = onSurface,
-                surfaceVariant = surfaceVariant, onSurfaceVariant = onSurfaceVariant,
-                outline = outline, outlineVariant = outlineVariant,
-                surfaceContainerLowest = lowest, surfaceContainerLow = low,
-                surfaceContainer = container, surfaceContainerHigh = high,
-                surfaceContainerHighest = highest,
-                isDark = dark, dynamic = true
+            return if (dark) base.copy(
+                primary = t(a1, 80), onPrimary = t(a1, 20), primaryContainer = t(a1, 30), onPrimaryContainer = t(a1, 90),
+                secondary = t(a2, 80), onSecondary = t(a2, 20), secondaryContainer = t(a2, 30), onSecondaryContainer = t(a2, 90),
+                tertiary = t(a3, 80), onTertiary = t(a3, 20), tertiaryContainer = t(a3, 30), onTertiaryContainer = t(a3, 90),
+                dynamic = true
+            ) else base.copy(
+                primary = t(a1, 40), onPrimary = t(a1, 100), primaryContainer = t(a1, 90), onPrimaryContainer = t(a1, 10),
+                secondary = t(a2, 40), onSecondary = t(a2, 100), secondaryContainer = t(a2, 90), onSecondaryContainer = t(a2, 10),
+                tertiary = t(a3, 40), onTertiary = t(a3, 100), tertiaryContainer = t(a3, 90), onTertiaryContainer = t(a3, 10),
+                dynamic = true
             )
         }
 
