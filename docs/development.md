@@ -117,7 +117,7 @@ cmd notification allow_listener com.eta.notifmgr/com.eta.notifmgr.ListenerServic
 ```
 
 - 换签名 / 卸载重装后，要在 KernelSU / Magisk / APatch 里重新给本应用授予 root 权限，
-  否则读取类别的功能会失败。
+  否则读取渠道的功能会失败。
 
 ## 目录结构
 
@@ -131,7 +131,7 @@ gradlew / gradle/            # Gradle wrapper（9.9.4）
 local.properties             # sdk.dir（不入库，自己建）
 src/com/eta/notifmgr/
   MainActivity.kt            # 通知列表（按应用）
-  ChannelsActivity.kt        # 应用通知类别
+  ChannelsActivity.kt        # 应用通知渠道
   RunningActivity.kt         # 正在运行的应用
   SettingsActivity.kt        # 设置（权限方式 / 状态自检 / 已隐藏 / 已延时）
   SelfCheck.kt               # 状态自检
@@ -139,7 +139,7 @@ src/com/eta/notifmgr/
   ListenerService.kt         # 通知监听
   Actions.kt                 # 关闭 / 延时 / 隐藏 对话框
   Running.kt                 # 运行中应用数据读取
-  Channels.kt                # 类别 & 应用信息
+  Channels.kt                # 渠道 & 应用信息
   Sh.kt                      # 权限方式的配置与状态（mode / trySetMode / status）
   priv/PrivShell.kt          # ExecResult + PrivShell 接口（exec / probe）
   priv/NormalShell.kt        # 普通模式：exec 明确失败

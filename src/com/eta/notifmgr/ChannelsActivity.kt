@@ -17,9 +17,9 @@ import android.widget.Toast
 
 /**
  * 应用通知详情页（照着系统「通知管理」那页的样式）：
- * 头部应用图标 + 名称 + 版本，允许通知开关，下面「类别」列表：
- * 类别名 + 副标题（横幅, 锁屏, 铃声 / 静默通知）。
- * 点类别展开该类别下正在显示的通知；长按类别弹菜单（系统类别设置 / 放行此渠道）。
+ * 头部应用图标 + 名称 + 版本，允许通知开关，下面「渠道」列表：
+ * 渠道名 + 副标题（横幅, 锁屏, 铃声 / 静默通知）。
+ * 点渠道展开该渠道下正在显示的通知；长按渠道弹菜单（系统渠道设置 / 放行此渠道）。
  * 渠道级放行（不接管 = 白名单 `包名|渠道ID`）也在这里：卡片顶部列出已放行的渠道，可取消。
  */
 class ChannelsActivity : Activity() {
@@ -35,7 +35,7 @@ class ChannelsActivity : Activity() {
     private var chanAllow: Set<String> = emptySet()
     /** 本包所有放行键（含整包 pkg 与分身 pkg|uN），长按菜单里标「取消放行此渠道」用 */
     private var allowAll: Set<String> = emptySet()
-    /** 本包类别（后台线程读，主线程只读这份缓存） */
+    /** 本包渠道（后台线程读，主线程只读这份缓存） */
     private var infoCh: Pair<Boolean?, List<Chan>>? = null
     private var infoAt = 0L
     private var infoLoading = false
@@ -75,7 +75,7 @@ class ChannelsActivity : Activity() {
         loadInfo(force = false)
     }
 
-    /** 后台读本包类别（ChanStore 会跑 shell，不能放主线程）；读完回主线程刷新 */
+    /** 后台读本包渠道（ChanStore 会跑 shell，不能放主线程）；读完回主线程刷新 */
     private fun loadInfo(force: Boolean) {
         if (infoLoading) return
         if (!force && infoCh != null && System.currentTimeMillis() - infoAt < 60_000) return
@@ -115,7 +115,7 @@ class ChannelsActivity : Activity() {
         val info = infoCh
         val allow = info?.first
 
-        // root 读到全部类别；没 root 就退化为「监听器见过的类别」
+        // root 读到全部渠道；没 root 就退化为「监听器见过的渠道」
         val merged = LinkedHashMap<String, Chan>()
         info?.second?.forEach { if (!it.deleted) merged[it.id] = it }
         items.forEach { i ->
@@ -223,11 +223,11 @@ class ChannelsActivity : Activity() {
             content.addView(ac, lp().apply { topMargin = dp(12) })
         }
 
-        content.addView(text("类别", c.onSurfaceVariant, 14f, true).apply { setPadding(dp(4), dp(22), 0, dp(8)) })
+        content.addView(text("通知渠道", c.onSurfaceVariant, 14f, true).apply { setPadding(dp(4), dp(22), 0, dp(8)) })
 
         val noCh = items.filter { it.channel.isNullOrEmpty() }
         if (chs.isEmpty() && noCh.isEmpty()) {
-            content.addView(text("没有可显示的类别。\n（没 root 时只能显示已经收到过通知的类别）", c.onSurfaceVariant, 14f))
+            content.addView(text("没有可显示的渠道。\n（没 root 时只能显示已经收到过通知的渠道）", c.onSurfaceVariant, 14f))
             return
         }
 
@@ -236,11 +236,11 @@ class ChannelsActivity : Activity() {
             content.addView(channelCard(ch, notifs, hiddenSet, isChannel = true), lp().apply { bottomMargin = dp(10) })
         }
         if (noCh.isNotEmpty()) {
-            val ch = Chan(id = "", name = "无类别通知", imp = noCh[0].imp)
+            val ch = Chan(id = "", name = "无渠道通知", imp = noCh[0].imp)
             content.addView(channelCard(ch, noCh, hiddenSet, isChannel = false), lp().apply { bottomMargin = dp(10) })
         }
 
-        content.addView(text("点击类别：展开该类别下正在显示的通知，再点通知可关闭 / 延时 / 隐藏此类\n长按类别：系统类别设置 · 放行渠道 · 屏蔽类型 · 延时\n" +
+        content.addView(text("点击渠道：展开该渠道下正在显示的通知，再点通知可关闭 / 延时 / 隐藏此类\n长按渠道：系统渠道设置 · 放行渠道 · 屏蔽类型 · 延时\n" +
             "方式：关闭 = 通知监听撤销；延时此类型 = 整类延时（之后同类新通知也自动延时，到期恢复）；隐藏此类 = 本机规则（旧通知无法恢复）",
             c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(6), dp(4), 0) })
     }
@@ -264,7 +264,7 @@ class ChannelsActivity : Activity() {
             head.isLongClickable = true
         }
         val dim = ch.deleted || ch.imp == 0
-        val name = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id.ifEmpty { "无类别通知" }
+        val name = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id.ifEmpty { "无渠道通知" }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(text(name, if (dim) c.onSurfaceVariant else c.onSurface, 17f, true))
         col.addView(text(descOf(ch.imp, ch.deleted), c.onSurfaceVariant, 13f).apply { setPadding(0, dp(3), dp(0), 0) })
@@ -326,14 +326,14 @@ class ChannelsActivity : Activity() {
             return
         }
         if (notifs.isEmpty()) {
-            toast("这个类别下当前没有通知")
+            toast("这个渠道下当前没有通知")
             return
         }
         expanded.add(key)
         forceRefresh()
     }
 
-    /** 和系统「类别」副标题一致：横幅, 锁屏, 铃声 / 锁屏, 铃声 / 静默通知 */
+    /** 和系统「渠道」副标题一致：横幅, 锁屏, 铃声 / 锁屏, 铃声 / 静默通知 */
     private fun descOf(imp: Int, deleted: Boolean): String = when {
         deleted || imp == 0 -> "已关闭"
         imp >= 4 -> "横幅, 锁屏, 铃声"
@@ -349,7 +349,7 @@ class ChannelsActivity : Activity() {
     }
 
     /**
-     * 长按类别弹菜单：系统类别设置 / 放行此渠道 / 屏蔽此类型 / 延时（1 小时 · 1 天 · 30 天 · 永久） / 取消延时。
+     * 长按渠道弹菜单：系统渠道设置 / 放行此渠道 / 屏蔽此类型 / 延时（1 小时 · 1 天 · 30 天 · 永久） / 取消延时。
      * 屏蔽与延时和消息页左滑的那两个动作同一套实现（Actions.kt 的 hideTypeNow / snoozeTypeNow）。
      */
     private fun showChannelMenu(ch: Chan) {
@@ -361,7 +361,7 @@ class ChannelsActivity : Activity() {
         val name = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id
 
         val opts = ArrayList<String>()
-        opts += "打开系统类别设置"
+        opts += "打开系统渠道设置"
         opts += if (allowed) "取消放行此渠道" else "放行此渠道（不接管）"
         opts += if (hiddenNow) "取消屏蔽此类型" else "屏蔽此类型"
         opts += "延时 1 小时"
@@ -418,7 +418,7 @@ class ChannelsActivity : Activity() {
             confirmDialog("屏蔽系统类型？",
                 "目标：$pkg / ${ch.id}\n\n" +
                     "这是系统包或安全相关类型，屏蔽可能影响安全提示、调试状态或系统功能。\n" +
-                    "只做两件事：撤销当前同类通知 + 以后同类型到达时自动撤销；不改系统类别设置。\n" +
+                    "只做两件事：撤销当前同类通知 + 以后同类型到达时自动撤销；不改系统渠道设置。\n" +
                     "规则可在「回收站 → 已屏蔽」里恢复；已撤销的通知无法找回。",
                 "继续屏蔽", c) { doHide() }
         } else if (cnt > 0) {
@@ -426,7 +426,7 @@ class ChannelsActivity : Activity() {
                 "类型：$chName（${ch.id}）\n\n" +
                     "· 以后这个类型的通知到达时自动撤销，不再进消息列表\n" +
                     "· 当前这个类型的 $cnt 条记录移入回收站（可恢复）\n" +
-                    "· 不改系统的通知类别设置；规则可在「回收站 → 已屏蔽」里恢复",
+                    "· 不改系统的通知渠道设置；规则可在「回收站 → 已屏蔽」里恢复",
                 "屏蔽", c) { doHide() }
         } else doHide()
     }

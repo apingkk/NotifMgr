@@ -195,7 +195,7 @@ class SettingsActivity : Activity() {
                 "权限方式" to (r.mode?.short ?: "未选") + (if (r.mode != null) " 模式" else ""),
                 "连接状态" to (if (r.connected) "已连接" else "未连接"),
                 "接收类型" to (r.types?.toString() ?: "未读取"),
-                "应用 / 类别" to (if (r.apps > 0) "${r.apps} / ${r.channels}" else "—"),
+                "应用 / 渠道" to (if (r.apps > 0) "${r.apps} / ${r.channels}" else "—"),
                 "已屏蔽" to "${r.hidden}",
                 "已延时" to "${r.snooze}"
             )
@@ -290,7 +290,7 @@ class SettingsActivity : Activity() {
         if (r != null && (r.mode == Mode.ROOT || r.mode == Mode.SHIZUKU) && !r.modeOk &&
             (r.hidden > 0 || r.snooze > 0)) {
             content.addView(text(
-                "规则仍保留在本机，但当前读不到系统类别和总开关（权限方式失效）。",
+                "规则仍保留在本机，但当前读不到系统渠道和总开关（权限方式失效）。",
                 c.onSurfaceVariant, 12f).apply { setPadding(dp(6), dp(8), dp(6), 0) })
         }
     }
@@ -329,10 +329,10 @@ class SettingsActivity : Activity() {
 
     private fun sectionOps(cur: Mode?) {
         val box = card(c, c.surfaceContainerLow, 20, 0)
-        box.addView(actionRow("重新读取通知类别", "当前模式：${cur?.title ?: "未选择"}") {
+        box.addView(actionRow("重新读取通知渠道", "当前模式：${cur?.title ?: "未选择"}") {
             if (chansBusy) { toast("正在读取…"); return@actionRow }
             chansBusy = true
-            toast("正在重新读取类别…")
+            toast("正在重新读取渠道…")
             val app = applicationContext
             Thread {
                 ChanStore.invalidate()
@@ -390,8 +390,8 @@ class SettingsActivity : Activity() {
         val ok = cur == Mode.NORMAL || st.startsWith("可用") || st.isEmpty()
         val line = when (cur) {
             Mode.NORMAL -> "普通模式：只能查看、撤销、延时通知"
-            Mode.ROOT -> if (ok) "Root 已授权，可读取通知总开关和类别。" else st.ifEmpty { "正在检查…" }
-            Mode.SHIZUKU -> if (ok) "Shizuku 已授权，可读取通知总开关和类别。" else st.ifEmpty { "正在检查…" }
+            Mode.ROOT -> if (ok) "Root 已授权，可读取通知总开关和渠道。" else st.ifEmpty { "正在检查…" }
+            Mode.SHIZUKU -> if (ok) "Shizuku 已授权，可读取通知总开关和渠道。" else st.ifEmpty { "正在检查…" }
             null -> "还没选过权限方式"
         }
         val tvSt = text(line, if (ok) c.onSurfaceVariant else c.error, 12.5f)
@@ -411,8 +411,8 @@ class SettingsActivity : Activity() {
         if (permHelpOpen) {
             top.addView(text(
                 "三种权限方式的差别\n" +
-                    "· 普通：只用通知使用权，能看通知、撤销、延时、隐藏；读不到通知总开关和类别全集。\n" +
-                    "· Shizuku：需安装并启动 Shizuku 并授权，可读取总开关、全部类别、运行中应用。\n" +
+                    "· 普通：只用通知使用权，能看通知、撤销、延时、隐藏；读不到通知总开关和渠道全集。\n" +
+                    "· Shizuku：需安装并启动 Shizuku 并授权，可读取总开关、全部渠道、运行中应用。\n" +
                     "· Root：同 Shizuku，走 su。\n\n" +
                     "接收类型（Android 13+ 的通知类型过滤）\n" +
                     "位含义：对话=1、提醒=2、静默=4、常驻=8；3 = 对话+提醒，15 = 全部。\n" +
@@ -583,7 +583,7 @@ class SettingsActivity : Activity() {
         val box = card(c, c.surfaceContainerLow, 20, 16)
         box.addView(text(
             "本应用不修改渠道开关、重要度、锁屏和铃声设置。\n" +
-                "只做三件事：撤销当前通知、按类别延时、保存本机隐藏规则。",
+                "只做三件事：撤销当前通知、按渠道延时、保存本机隐藏规则。",
             c.onSurface, 13.5f))
         box.addView(text(
             "1. 撤销当前通知：系统可能拒绝，例如常驻或前台服务通知。\n" +
@@ -597,7 +597,7 @@ class SettingsActivity : Activity() {
         })
         box.addView(text(
             "已经撤销的历史通知通常无法恢复；隐藏规则可以恢复，但不会重新显示旧通知。\n" +
-                "Root 失效后规则仍可能保留，但读不到系统类别和总开关。",
+                "Root 失效后规则仍可能保留，但读不到系统渠道和总开关。",
             COLOR_WARN, 12f).apply { setPadding(0, dp(10), 0, 0) })
         content.addView(box, lp().apply { topMargin = dp(8) })
     }

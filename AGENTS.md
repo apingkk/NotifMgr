@@ -91,7 +91,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 | 文件 | 职责 |
 |---|---|
-| `MainActivity.kt` | 「应用」页（底部导航 Tab 2）：已装应用列表（淡色卡片，含分身应用区块，`pm list packages -3 --user N`）；卡片右侧开关 = 接管开关（关 = 放行，写 `Capture.appKey` 并 `Capture.releaseHeldNow` 释放已收纳）；筛选 全部/用户/系统/已放行 + 搜索（v1.12.1 起排序固定、无排序开关：有通知置顶→组数多的在前→同数按名称→无通知按名称）；「有通知」用 `History.all()`（按 userId 分组），不用 `ListenerService.items()`（接管会把它清空，导致置顶失效）；`EXTRA_FILTER="allowed"` 启动即停在已放行（设置/菜单的「接管白名单」入口用） |
+| `MainActivity.kt` | 「应用」页（底部导航 Tab 2）：已装应用列表（淡色卡片，含分身应用区块，`pm list packages -3 --user N`）；卡片右侧开关 = 接管开关（关 = 放行，写 `Capture.appKey` 并 `Capture.releaseHeldNow` 释放已收纳）；筛选 全部/用户/系统/已放行 + 搜索（排序固定、无排序开关：有通知置顶→组数多的在前→屏蔽+延时规则多的在前→按名称）；「有通知」用 `History.all()`（按 userId 分组），不用 `ListenerService.items()`；卡片标签用 `FlowLayout` 自动换行（通知 N / 渠道 N / 屏蔽 N / 延时 N，>0 才显示）+ 类型标签 + 状态标签；`EXTRA_FILTER="allowed"` 启动即停在已放行 |
 | `BottomNav.kt` | 底部小号居中胶囊导航：`Tab` 枚举（NOTI / RUN / SET）+ `bottomNav(c, current) { switchTab(it) }` + `NavHider`（上滑隐藏）+ `pageHeader(c, title, actions)` 大标题顶栏 |
 | `ChannelsActivity.kt` | 应用通知类别页（开关状态、类别列表、展开类别下的活跃通知）；顶部「已放行此渠道（不接管）」卡片（`Capture.channelAllowKeys`，可取消放行）；长按类别弹 `optionsDialog`：系统类别设置 / 放行此渠道 / 屏蔽此类型（`hideTypeNow`）/ 延时 1 小时·1 天·30 天·永久（`snoozeTypeNow`），已屏蔽或延时中时多「取消屏蔽」「取消延时」项，说明行写当前状态（v1.12.0 起） |
 | `RunningActivity.kt` | 正在运行的应用（内存卡、过滤、RSS/PSS 切换、懒加载卡片、详情 Dialog、强制停止/杀进程） |
@@ -331,6 +331,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 ## 版本历史（各版本实现要点，从长期记忆归档而来）
 
+- **v1.13.0（64）** 界面术语「类别」统一改名「渠道」（全部界面文案 + README/docs）；应用卡片改成胶囊标签：`FlowLayout`（Ui.kt 新增，自动换行）里依次 通知 N（`hist.size`，主题色）/ 渠道 N（TAG_GRAY）/ 屏蔽 N（`Hidden.all` 按 pkg+uid 计数，`c.error`）/ 延时 N（`Snoozed.all` 按包名计数，新增 `TAG_AMBER`），>0 才显示；后面跟类型标签（横幅/响铃/静默/其他）和状态标签（已放行/总开关已关/系统），原来的「N 条通知 · M 个渠道」文字行和「已隐藏 N」标签去掉；排序在通知数之后加一级「屏蔽+延时规则数多的在前」；渠道页小标题改「通知渠道」。
 - **v1.12.1（63）** 修「有通知优先」不生效：原来判断「有通知」用 `ListenerService.items()`（通知栏实时项），接管把通知收走后它几乎为空，所有应用都算「没通知」；改用 `History.all()`（最近 48 小时通知组，按 userId 分组）。同时砍掉排序功能（sortMode / 排序 chip / app_sort 偏好全删），排序固定为 有通知置顶 → 组数多的在前 → 同数按名称 → 没通知按名称；`sig` 里加 `History.stamp()`。
 - **v1.12.0（62）** 类别页长按菜单加 屏蔽此类型 / 延时 1 小时·1 天·30 天·永久 / 取消延时 / 取消屏蔽（复用 `Actions.kt` 新抽出的 `hideTypeNow` / `snoozeTypeNow` / `cancelSnoozeTypeNow`，消息页左滑屏蔽也改用同一个函数）；消息页左滑按钮重做：圆角卡片 + 上方图标（`ic_act_allow` ✓ / `ic_act_block` ⊘ / `ic_menu_trash` 垃圾桶）+ 下方 11.5sp 文字，按钮间距 6dp、上下 2dp，宽度 232dp（2 个时 156dp）。
 - **v1.11.4（61）** 修「能收到但不被收纳」：v1.11.3 的迁移 `releaseHeld` 会把放回的 key 写进 `Capture.releasedKeys`（原意是「用户手动释放的不要再收」），普通通知之后同槽位的新消息也被这条永久豁免挡住（13:21 分身微信 `HANDLE` 了但没 `CAPTURE`）。规则改成：普通通知的放回豁免只对**刚放回那一条**（`wasJustReleased` 10 秒窗口）有效，之后同 key 的新通知 `Capture.untrack` 清掉标记照常接管；常驻通知保留原豁免（放回后一直留在通知栏）。

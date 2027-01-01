@@ -41,7 +41,7 @@ class ListenerService : NotificationListenerService() {
         @Synchronized
         fun removeByKey(key: String) { ITEMS.removeAll { it.key == key } }
 
-        /** 渠道重要度 → 类型名（对应系统「通知类别」里的副标题） */
+        /** 渠道重要度 → 类型名（对应系统「通知渠道」里的副标题） */
         fun typeName(imp: Int): String = when {
             imp >= 4 -> "横幅"
             imp == 3 -> "响铃"

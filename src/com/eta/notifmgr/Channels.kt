@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import com.eta.notifmgr.priv.Privilege
 
-/** 通知类别（渠道）元数据 */
+/** 通知渠道元数据 */
 class Chan(var id: String = "", var name: String? = null, var imp: Int = -1, var deleted: Boolean = false)
 
 /**
@@ -22,7 +22,7 @@ object ChanStore {
 
     @Volatile var suError: String = ""
 
-    /** pkg -> (允许通知开关 / null=未知, 类别列表) */
+    /** pkg -> (允许通知开关 / null=未知, 渠道列表) */
     @Volatile private var cache: Map<String, Pair<Boolean?, List<Chan>>> = emptyMap()
     @Volatile private var cacheAt = 0L
 

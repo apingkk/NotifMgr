@@ -29,8 +29,8 @@ import android.widget.Toast
 import rikka.shizuku.Shizuku
 
 /**
- * 「应用」页：全部已装应用（用户 / 系统 / 已放行可切），有通知的优先，可按名称 / 通知数 / 类别数排序。
- * 点应用进它的通知类别页（[ChannelsActivity]）。
+ * 「应用」页：全部已装应用（用户 / 系统 / 已放行可切），有通知的优先，可按名称 / 通知数 / 渠道数排序。
+ * 点应用进它的通知渠道页（[ChannelsActivity]）。
  * 每张卡片右侧的开关 = 接管白名单（关掉 = 放行，通知照常留在通知栏）；顶部「分身应用」区块
  * 与主空间分开勾选（键 包名|u128）。原来的「接管白名单」页（AllowActivity）已并入这里。
  */
@@ -50,7 +50,11 @@ class MainActivity : Activity() {
         /** 这个应用最近 48 小时的通知组（来自 History；接管会把通知栏实时项收走，不能用 ListenerService.items 判断「有通知」） */
         val hist: List<HistGroup>,
         val chanCount: Int,
-        val userId: Int = 0
+        val userId: Int = 0,
+        /** 这个应用（这个用户空间）命中的屏蔽规则数 */
+        val hiddenCount: Int = 0,
+        /** 这个应用的延时规则数（Snoozed 按包名存，不分用户空间） */
+        val snoozeCount: Int = 0
     )
 
     private lateinit var c: M3
@@ -69,7 +73,7 @@ class MainActivity : Activity() {
     private var query = ""
     /** 0 全部 / 1 用户 / 2 系统 / 3 已放行（存 cfg，回来保持上次选的） */
     private var scope = 0
-    /** 后台读类别中（防止重复触发） */
+    /** 后台读渠道中（防止重复触发） */
     private var chansLoading = false
     /** 已装应用快照（后台线程读，见 loadAppsAsync） */
     private var apps: List<AppBasic> = emptyList()
@@ -189,7 +193,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, dp(12), dp(84))
         }
-        // 下拉刷新：重新读类别（force）+ 重读应用列表 + 刷新
+        // 下拉刷新：重新读渠道（force）+ 重读应用列表 + 刷新
         sv = ScrollView(this).apply { addView(listBox) }
         swRefresh = SwipeRefreshLayout(this).apply {
             addView(sv)
@@ -347,7 +351,7 @@ class MainActivity : Activity() {
         try { Shizuku.removeRequestPermissionResultListener(permListener) } catch (_: Throwable) {}
     }
 
-    /** 后台读类别（ChanStore 会跑 shell，绝不能在主线程调）；读完回主线程刷新 */
+    /** 后台读渠道（ChanStore 会跑 shell，绝不能在主线程调）；读完回主线程刷新 */
     private fun loadChansAsync(force: Boolean, done: (() -> Unit)? = null) {
         if (chansLoading) return
         chansLoading = true
@@ -381,7 +385,7 @@ class MainActivity : Activity() {
         } else {
             tvStatus.text = when {
                 !g -> "未开启通知使用权 · 点这里去开启"
-                else -> "监听器已连接 · 点应用看它的通知类别和正在用的通知"
+                else -> "监听器已连接 · 点应用看它的通知渠道和正在用的通知"
             }
         }
         tvStatus.setTextColor(if (g && conn) c.onSurfaceVariant else c.error)
@@ -395,13 +399,26 @@ class MainActivity : Activity() {
 
         val allow = Capture.allow(this@MainActivity)
         allowSet = allow
+        // 标签计数：屏蔽规则（按 包名+用户空间）、延时规则（按包名）；通知数和渠道数在构造 Row 时算
+        val hiddenAll = Hidden.all(this@MainActivity)
+        val hiddenBy = HashMap<String, Int>()   // "包名|用户号"
+        hiddenAll.forEach { k ->
+            val sp = Hidden.split(k) ?: return@forEach
+            val key = sp.first + "|" + sp.third
+            hiddenBy[key] = (hiddenBy[key] ?: 0) + 1
+        }
+        val snoozeBy = HashMap<String, Int>()   // 包名
+        Snoozed.all(this@MainActivity).keys.forEach { k ->
+            val pk = k.substringBefore('|')
+            snoozeBy[pk] = (snoozeBy[pk] ?: 0) + 1
+        }
         val sig = buildString {
             append(appsStamp).append('|').append(scope)
             append('|').append(query).append('|').append(conn).append(g)
             append('|').append(chans.size).append('|').append(allow.hashCode())
             append('|').append(clones.size).append('|').append(History.stamp())
             hist.forEach { append(it.key()).append(':').append(it.count).append(';') }
-            append('|').append(Hidden.all(this@MainActivity).size)
+            append('|').append(hiddenAll.hashCode()).append('|').append(snoozeBy.hashCode())
         }
         if (sig == lastSig) return
         lastSig = sig
@@ -414,9 +431,11 @@ class MainActivity : Activity() {
             if (scope == 2 && !system) return false
             return q.isEmpty() || pkg.lowercase().contains(q) || label.lowercase().contains(q)
         }
-        // 固定排序：有通知的应用置顶 → 通知组数多的在前 → 同数按应用名 → 没通知的按应用名
+        // 固定排序：有通知的应用置顶 → 通知组数多的在前 → 有屏蔽/延时规则多的在前（跟随通知数量后面）
+        // → 按应用名 → 没通知的按应用名
         val byRule = compareByDescending<Row> { it.hist.isNotEmpty() }
             .thenByDescending { it.hist.size }
+            .thenByDescending { it.hiddenCount + it.snoozeCount }
             .thenBy { it.label.lowercase() }
             .thenBy { it.pkg }
 
@@ -432,13 +451,19 @@ class MainActivity : Activity() {
 
         val rows = seen.values.filter { keep(it.pkg, it.label, it.system, 0) }.map { a ->
             Row(a.pkg, a.label, a.system, histMain[a.pkg] ?: emptyList(),
-                chans[a.pkg]?.second?.count { !it.deleted } ?: 0)
+                chans[a.pkg]?.second?.count { !it.deleted } ?: 0,
+                hiddenCount = hiddenBy["${a.pkg}|0"] ?: 0,
+                snoozeCount = snoozeBy[a.pkg] ?: 0)
         }.sortedWith(byRule)
 
         // 分身应用（顶部区块，勾选写 包名|uN，跟主空间分开）；「系统」筛选下不显示分身
         val cloneRows = if (scope == 2) emptyList() else clones
             .filter { keep(it.pkg, it.label, false, it.userId) }
-            .map { a -> Row(a.pkg, a.label, false, hist.filter { it.pkg == a.pkg && it.userId == a.userId }, 0, a.userId) }
+            .map { a ->
+                Row(a.pkg, a.label, false, hist.filter { it.pkg == a.pkg && it.userId == a.userId }, 0, a.userId,
+                    hiddenCount = hiddenBy["${a.pkg}|${a.userId}"] ?: 0,
+                    snoozeCount = snoozeBy[a.pkg] ?: 0)
+            }
             .sortedWith(byRule)
 
         listBox.removeAllViews()
@@ -500,7 +525,7 @@ class MainActivity : Activity() {
         sv.postDelayed({ Runtime.getRuntime().gc() }, 600)
     }
 
-    /** 一行应用：图标 + 名称 + 「N 条通知 · M 个类别」+ 按类型分的数量标签 */
+    /** 一行应用：图标 + 名称 + 标签（通知 N · 渠道 N · 屏蔽 N · 延时 N · 类型 · 状态） */
     private fun appRow(r: Row): View {
         val pm = packageManager
         val pkg = r.pkg
@@ -525,33 +550,24 @@ class MainActivity : Activity() {
         row.addView(appIcon(pm, pkg, 46))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(text(r.label, c.onSurface, 16.5f, true))
-        col.addView(text(
-            if (list.isEmpty()) "没有通知 · ${chCount} 个类别"
-            else "${list.size} 条通知 · ${chCount} 个类别",
-            c.onSurfaceVariant, 12.5f).apply { setPadding(0, dp(2), 0, 0) })
 
-        val chips = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(8), 0, 0)
-        }
+        // 标签行（自动换行）：计数标签（>0 才显示）在前，类型 / 状态标签在后
+        val chips = FlowLayout(this, dp(6), dp(6)).apply { setPadding(0, dp(7), 0, 0) }
+        fun add(label: String, base: Int) { chips.addView(tag(label, base, c.isDark)) }
+        if (list.isNotEmpty()) add("通知 ${list.size}", c.primary)
+        if (chCount > 0) add("渠道 $chCount", TAG_GRAY)
+        if (r.hiddenCount > 0) add("屏蔽 ${r.hiddenCount}", c.error)
+        if (r.snoozeCount > 0) add("延时 ${r.snoozeCount}", TAG_AMBER)
+
         val byType = list.groupingBy { ListenerService.typeName(it.entries.firstOrNull()?.imp ?: 0) }.eachCount()
         listOf("横幅" to TAG_GREEN, "响铃" to TAG_BLUE, "静默" to TAG_PURPLE, "其他" to TAG_GRAY).forEach { (n, color) ->
             val k = byType[n] ?: 0
-            if (k > 0) {
-                val t = tag(n, color, c.isDark)
-                chips.addView(t, lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
-            }
+            if (k > 0) add(n, color)
         }
         val allowOn = allowSet.contains(Capture.appKey(pkg, r.userId))
-        if (allowOn) chips.addView(tag("已放行", TAG_BLUE, c.isDark),
-            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
-        val hid = Hidden.seen(this, pkg).count { Hidden.contains(this, pkg, it) }
-        if (hid > 0) chips.addView(tag("已隐藏 $hid", TAG_GRAY, c.isDark),
-            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
-        if (info?.first == false) chips.addView(tag("总开关已关", TAG_GRAY, c.isDark),
-            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
-        if (r.system) chips.addView(tag("系统", TAG_GRAY, c.isDark),
-            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        if (allowOn) add("已放行", TAG_BLUE)
+        if (info?.first == false) add("总开关已关", TAG_GRAY)
+        if (r.system) add("系统", TAG_GRAY)
         if (chips.childCount > 0) col.addView(chips)
 
         row.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(14) })

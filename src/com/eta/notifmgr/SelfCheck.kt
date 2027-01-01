@@ -17,7 +17,7 @@ data class CheckItem(
 
 /**
  * 状态自检：确认「现在这些状态是不是真的」。
- * 监听器是否连着、权限方式是否还能用、类别能不能读到、系统给监听器的类型过滤（types）实际是多少。
+ * 监听器是否连着、权限方式是否还能用、渠道能不能读到、系统给监听器的类型过滤（types）实际是多少。
  * 都是只读操作；Root / Shizuku 模式下会跑两条 shell（dumpsys + abx2xml），放后台线程调用。
  */
 object SelfCheck {
@@ -81,7 +81,7 @@ object SelfCheck {
         items.add(when {
             mode == null -> CheckItem("权限方式", FAIL, "还没选过权限方式", "点「权限方式」选一个")
             mode == Mode.NORMAL -> CheckItem("权限方式", WARN, "普通模式（只用通知使用权）",
-                "只能看通知，读不到类别全集与运行中应用")
+                "只能看通知，读不到渠道全集与运行中应用")
             modeOk -> CheckItem("权限方式", OK, "${mode.title} · 可用")
             else -> CheckItem("权限方式", FAIL, st, "在「权限方式」里重新授权")
         })
@@ -91,9 +91,9 @@ object SelfCheck {
         val err = ChanStore.suError
         val okRead = err.isEmpty() && all.isNotEmpty()
         items.add(when {
-            okRead -> CheckItem("通知类别", OK, "已读取 ${all.size} 个应用 / $chCount 个类别")
-            mode == Mode.NORMAL -> CheckItem("通知类别", WARN, "读不到（普通模式）", "需要 Root 或 Shizuku")
-            else -> CheckItem("通知类别", FAIL,
+            okRead -> CheckItem("通知渠道", OK, "已读取 ${all.size} 个应用 / $chCount 个渠道")
+            mode == Mode.NORMAL -> CheckItem("通知渠道", WARN, "读不到（普通模式）", "需要 Root 或 Shizuku")
+            else -> CheckItem("通知渠道", FAIL,
                 "没读到：" + err.take(90).ifEmpty { "未知原因" }, "重新读取试试")
         })
 

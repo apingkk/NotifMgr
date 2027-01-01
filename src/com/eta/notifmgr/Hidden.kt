@@ -18,7 +18,7 @@ data class RuleInfo(
  * 隐藏规则 & 已见渠道：按 包名|渠道ID 存在 SharedPreferences。
  *
  * - set  ：规则集合（"包名|渠道ID"）
- * - seen ：监听器见过的（包名|渠道ID），没 root 时用来补类别列表
+ * - seen ：监听器见过的（包名|渠道ID），没 root 时用来补渠道列表
  * - m:…  ：规则附加信息 "createdAt|lastHit|hits|imp|chanName"（chanName 放最后，可含 '|'）
  *
  * 注意：本应用不修改任何渠道设置，规则只做「本地记一笔 + 后续同渠道通知到达时自动撤销」。

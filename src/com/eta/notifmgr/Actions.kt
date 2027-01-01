@@ -70,7 +70,7 @@ fun Activity.notifActions(i: ListenerService.Item, c: M3, onChanged: () -> Unit)
                                 "这条通知带常驻标记（如前台服务通知），系统通常会拒绝撤销，\n" +
                                 "所以隐藏规则对当前这条基本不生效（命中也不会再记次数）。\n" +
                                 "规则保存后，对以后同渠道的普通通知仍然有效。\n\n" +
-                                "要彻底关掉这个类别，请到系统类别设置里处理。",
+                                "要彻底关掉这个渠道，请到系统渠道设置里处理。",
                             "仍然保存规则", c
                         ) { doHide() }
                         else -> doHide()
@@ -97,7 +97,7 @@ private fun Activity.closeWithVerify(i: ListenerService.Item, c: M3, hiddenSaved
                     toast(if (hiddenSaved) "规则已保存；但当前这条系统未撤销" else "系统未撤销这条通知")
                     optionsDialog(
                         "通知仍然留在通知栏",
-                        listOf("打开系统类别设置（关闭 / 降级该类别）", "强行停止 ${i.pkg}（会中断其功能）"), c
+                        listOf("打开系统渠道设置（关闭 / 降级该渠道）", "强行停止 ${i.pkg}（会中断其功能）"), c
                     ) { k ->
                         if (k == 0) openChannelSetting(i.pkg, i.channel) else forceStop(i.pkg)
                         onChanged()
@@ -128,12 +128,12 @@ private fun Activity.openChannelSetting(pkg: String, ch: String?) {
                 .putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
                 .putExtra(Settings.EXTRA_CHANNEL_ID, ch)
         )
-    } catch (t: Throwable) { toast("打不开系统类别设置：$t") }
+    } catch (t: Throwable) { toast("打不开系统渠道设置：$t") }
 }
 
 /** 永久：系统对 snooze 时长没有上限（实测 10 年也接受），这里就按 10 年算 */
 internal const val PERMANENT_MS = 315360000000L
-/** 延时档位（类别页长按菜单的快捷档） */
+/** 延时档位（渠道页长按菜单的快捷档） */
 internal const val MS_1H = 60 * 60_000L
 internal const val MS_1D = 24 * 60 * 60_000L
 internal const val MS_30D = 30 * 24 * 60 * 60_000L

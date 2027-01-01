@@ -254,7 +254,7 @@ class TrashActivity : Activity() {
         }
         content.addView(text(
             "恢复只删规则：之后该类型的新通知正常显示，已撤销的旧通知回不来。\n" +
-                "屏蔽不改系统的通知类别设置，也不影响回收站里的记录。",
+                "屏蔽不改系统的通知渠道设置，也不影响回收站里的记录。",
             c.onSurfaceVariant, 12f).apply { setPadding(dp(4), dp(10), dp(4), 0) })
         rulesFooter(hidden.size, snoozed.size)
     }

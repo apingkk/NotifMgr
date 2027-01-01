@@ -82,6 +82,7 @@ val TAG_GREEN = 0xFF2E7D32.toInt()
 val TAG_BLUE = 0xFF1565C0.toInt()
 val TAG_PURPLE = 0xFF6750A4.toInt()
 val TAG_GRAY = 0xFF6E6E6E.toInt()
+val TAG_AMBER = 0xFFB26A00.toInt()
 
 /**
  * 液态玻璃底（View 版）：
@@ -172,6 +173,52 @@ fun Context.applyWindowBlur(w: android.view.Window?, radiusDp: Int = 28) {
         lp.blurBehindRadius = dp(radiusDp)
         w.attributes = lp
     } catch (_: Throwable) { }
+}
+
+/**
+ * 自动换行的标签容器：子 View 一行放不下就换下一行，行内 / 行间间距由构造函数给（px）。
+ * 应用卡片上一排标签（通知 / 渠道 / 屏蔽 / 延时 + 类型 + 状态）用它。
+ */
+class FlowLayout(ctx: Context, private val gapX: Int, private val gapY: Int) : ViewGroup(ctx) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val widthMode = MeasureSpec.getMode(widthMeasureSpec)
+        val widthSize = MeasureSpec.getSize(widthMeasureSpec)
+        var x = 0
+        var y = 0
+        var rowH = 0
+        var maxW = 0
+        for (i in 0 until childCount) {
+            val ch = getChildAt(i)
+            if (ch.visibility == GONE) continue
+            ch.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            val w = ch.measuredWidth
+            val h = ch.measuredHeight
+            if (x > 0 && x + w > widthSize) { x = 0; y += rowH + gapY; rowH = 0 }
+            x += w + gapX
+            if (x - gapX > maxW) maxW = x - gapX
+            if (h > rowH) rowH = h
+        }
+        val w = if (widthMode == MeasureSpec.UNSPECIFIED) maxW else widthSize
+        setMeasuredDimension(w, y + rowH)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val maxW = r - l
+        var x = 0
+        var y = 0
+        var rowH = 0
+        for (i in 0 until childCount) {
+            val ch = getChildAt(i)
+            if (ch.visibility == GONE) continue
+            val w = ch.measuredWidth
+            val h = ch.measuredHeight
+            if (x > 0 && x + w > maxW) { x = 0; y += rowH + gapY; rowH = 0 }
+            ch.layout(x, y, x + w, y + h)
+            x += w + gapX
+            if (h > rowH) rowH = h
+        }
+    }
 }
 
 /** 淡色块标签：底 7~14% 同色 + 描边 + 同色系字（浅色下把字往 onSurface 压一点，别太扎眼） */

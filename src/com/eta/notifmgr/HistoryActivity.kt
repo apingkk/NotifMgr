@@ -559,7 +559,7 @@ class HistoryActivity : Activity() {
             "应用：$app\n类型：$chName（$ch）\n\n" +
                 "· 以后这个类型的通知到达时自动撤销，不再进消息列表\n" +
                 "· 当前这个类型的 $cnt 条记录移入回收站（可恢复），在系统里还没放回的也会一起撤掉\n" +
-                "· 不改系统的通知类别设置；规则可在「回收站 → 已屏蔽」里恢复" +
+                "· 不改系统的通知渠道设置；规则可在「回收站 → 已屏蔽」里恢复" +
                 (if (risky) "\n\n⚠ 这是系统包或安全相关类型，屏蔽可能影响系统提示" else ""),
             "屏蔽", c) {
             val moved = hideTypeNow(this, g.pkg, ch, g.userId, chName, g.entries.firstOrNull()?.imp ?: -1)

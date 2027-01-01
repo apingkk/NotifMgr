@@ -64,7 +64,7 @@ fun Activity.appMenu(
     )
     val common = listOf(
         MenuEntry(R.drawable.ic_menu_add, "测试通知") { postTest() },
-        MenuEntry(R.drawable.ic_menu_refresh, "重读类别") { reloadChannels(onRefresh) },
+        MenuEntry(R.drawable.ic_menu_refresh, "重读渠道") { reloadChannels(onRefresh) },
     )
     val connect = listOf(
         MenuEntry(R.drawable.ic_menu_bell, "通知使用权") {
@@ -192,19 +192,19 @@ fun Activity.askClearRecorded(c: M3, refresh: () -> Unit = {}) {
     }
 }
 
-/** 重读类别（后台读 dumpsys，主线程只回调） */
+/** 重读渠道（后台读 dumpsys，主线程只回调） */
 private var chansReloading = false
 
 fun Activity.reloadChannels(refresh: () -> Unit = {}) {
     if (chansReloading) { tst("正在读取…"); return }
     chansReloading = true
-    tst("正在重新读取类别…")
+    tst("正在重新读取渠道…")
     val app = applicationContext
     Thread {
         try { ChanStore.all(app, true) } catch (_: Throwable) { }
         runOnUiThread {
             chansReloading = false
-            tst(if (ChanStore.suError.isEmpty()) "已重新读取类别" else "读取失败：${ChanStore.suError.take(80)}")
+            tst(if (ChanStore.suError.isEmpty()) "已重新读取渠道" else "读取失败：${ChanStore.suError.take(80)}")
             refresh()
         }
     }.start()
