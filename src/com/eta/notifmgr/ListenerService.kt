@@ -263,7 +263,8 @@ class ListenerService : NotificationListenerService() {
             }
         }
         val item = put(sbn, impOf(sbn, rm))
-        item?.let { History.record(this, it) }
+        // 刚被我们释放回通知栏的同一条通知（snooze 到期回调）→ 不再重复记一条历史
+        if (item != null && !Capture.wasJustReleased(sbn.key)) History.record(this, item)
 
         // 接管：记完历史后把通知从通知栏收起（snooze 24h，不是 cancel），用聚合常驻通知代替
         if (item != null && Capture.shouldCapture(this, sbn.packageName, ch, item.ongoing, sbn.key)) {

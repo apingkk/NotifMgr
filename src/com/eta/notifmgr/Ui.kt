@@ -280,19 +280,24 @@ fun Context.appIcon(pm: android.content.pm.PackageManager, pkg: String, sizeDp: 
     return iv
 }
 
-/** M3 风格开关外观（仅展示，点击由外层卡片处理） */
-fun Context.m3Switch(checked: Boolean, c: M3): View {
+/** M3 风格开关外观（仅展示，点击由外层卡片处理）；compact = 菜单里用的小号 */
+fun Context.m3Switch(checked: Boolean, c: M3, compact: Boolean = false): View {
+    val w = if (compact) 42 else 52
+    val h = if (compact) 24 else 32
+    val r = if (compact) 12 else 16
+    val th = if (compact) 16 else 22
+    val m = if (compact) 4 else 5
     val track = FrameLayout(this).apply {
-        layoutParams = LinearLayout.LayoutParams(dp(52), dp(32))
-        background = if (checked) rounded(this@m3Switch, c.primary, 16)
-        else rounded(this@m3Switch, c.surfaceVariant, 16, c.outline, 2)
+        layoutParams = LinearLayout.LayoutParams(dp(w), dp(h))
+        background = if (checked) rounded(this@m3Switch, c.primary, r)
+        else rounded(this@m3Switch, c.surfaceVariant, r, c.outline, 2)
     }
     val thumb = View(this).apply {
-        background = rounded(this@m3Switch, if (checked) c.onPrimary else c.outline, 11)
-        layoutParams = FrameLayout.LayoutParams(dp(22), dp(22)).apply {
+        background = rounded(this@m3Switch, if (checked) c.onPrimary else c.outline, if (compact) 8 else 11)
+        layoutParams = FrameLayout.LayoutParams(dp(th), dp(th)).apply {
             gravity = Gravity.CENTER_VERTICAL or (if (checked) Gravity.END else Gravity.START)
-            marginStart = dp(5)
-            marginEnd = dp(5)
+            marginStart = dp(m)
+            marginEnd = dp(m)
         }
     }
     track.addView(thumb)
@@ -546,25 +551,30 @@ fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>, top: View?
     val d = Dialog(this)
     val box = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(8), dp(8), dp(8), dp(8))
-        background = glassBg(c, 24)
+        setPadding(dp(6), dp(6), dp(6), dp(6))
+        background = glassBg(c, 22)
         elevation = dp(8).toFloat()
     }
     if (top != null) box.addView(top)
+    // 行内统一尺寸（紧凑版，比 v1.5.8 整体小一圈）
+    val rowV = dp(9)
+    val rowH = dp(13)
+    val iconD = dp(18)
+    val labelSp = 14.5f
     var lastGroup: String? = null
     entries.forEachIndexed { i, e ->
         val g = e.group
         if (g != null && g != lastGroup) {
-            // 分组小标题（11sp onSurfaceVariant），不参与点击
-            box.addView(this.text(g, c.onSurfaceVariant, 11f, true).apply {
-                setPadding(dp(16), dp(10), dp(16), dp(4))
+            // 分组小标题（10sp onSurfaceVariant），不参与点击
+            box.addView(this.text(g, c.onSurfaceVariant, 10f, true).apply {
+                setPadding(dp(13), dp(7), dp(13), dp(2))
             })
             lastGroup = g
         }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setPadding(rowH, rowV, rowH, rowV)
             isClickable = true
             background = RippleDrawable(ColorStateList.valueOf(tint(c.onSurface, 0.08f)), null, null)
         }
@@ -572,33 +582,36 @@ fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>, top: View?
         row.addView(ImageView(this).apply {
             setImageResource(e.icon)
             setColorFilter(if (active) c.primary else c.onSurfaceVariant)
-            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22))
+            layoutParams = LinearLayout.LayoutParams(iconD, iconD)
         })
-        row.addView(this.text(e.label, if (active) c.primary else c.onSurface, 16f),
-            lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(14) })
+        row.addView(this.text(e.label, if (active) c.primary else c.onSurface, labelSp),
+            lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(11) })
         if (e.switch != null) {
-            // 开关项：右侧 M3 开关，点整行就地切换，不关闭菜单
+            // 开关项：右侧小号 M3 开关，点整行就地切换，不关闭菜单
             var st: Boolean = e.switch
-            val sw = m3Switch(st, c) as FrameLayout
-            row.addView(sw, LinearLayout.LayoutParams(dp(52), dp(32)).apply { marginStart = dp(12) })
+            val sw = m3Switch(st, c, compact = true) as FrameLayout
+            fun paint(on: Boolean) {
+                sw.background = if (on) rounded(this@menuPopup, c.primary, 12)
+                                else rounded(this@menuPopup, c.surfaceVariant, 12, c.outline, 2)
+                sw.getChildAt(0)?.let { th ->
+                    th.background = rounded(this@menuPopup, if (on) c.onPrimary else c.outline, 8)
+                    th.layoutParams = FrameLayout.LayoutParams(dp(16), dp(16)).apply {
+                        gravity = Gravity.CENTER_VERTICAL or (if (on) Gravity.END else Gravity.START)
+                        marginStart = dp(4); marginEnd = dp(4)
+                    }
+                }
+                (row.getChildAt(1) as? android.widget.TextView)?.setTextColor(if (on) c.primary else c.onSurface)
+                (row.getChildAt(0) as? ImageView)?.setColorFilter(if (on) c.primary else c.onSurfaceVariant)
+            }
+            row.addView(sw, LinearLayout.LayoutParams(dp(42), dp(24)).apply { marginStart = dp(10) })
             row.setOnClickListener {
                 st = !st
                 e.onClick()
-                sw.background = if (st) rounded(this@menuPopup, c.primary, 16)
-                                else rounded(this@menuPopup, c.surfaceVariant, 16, c.outline, 2)
-                (sw.getChildAt(0)?.layoutParams as? FrameLayout.LayoutParams)?.apply {
-                    gravity = Gravity.CENTER_VERTICAL or (if (st) Gravity.END else Gravity.START)
-                }
-                sw.getChildAt(0)?.let { th ->
-                    th.layoutParams = th.layoutParams
-                    th.background = rounded(this@menuPopup, if (st) c.onPrimary else c.outline, 11)
-                }
-                (row.getChildAt(1) as? android.widget.TextView)?.setTextColor(if (st) c.primary else c.onSurface)
-                (row.getChildAt(0) as? ImageView)?.setColorFilter(if (st) c.primary else c.onSurfaceVariant)
+                paint(st)
             }
         } else {
             if (e.checked) {
-                row.addView(this.text("✓", c.primary, 16f, true).apply { setPadding(dp(10), 0, 0, 0) })
+                row.addView(this.text("✓", c.primary, 14f, true).apply { setPadding(dp(8), 0, 0, 0) })
             }
             row.setOnClickListener { d.dismiss(); e.onClick() }
         }
@@ -611,7 +624,7 @@ fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>, top: View?
         // 宽度：按最长一项的文字实测（图标 + 间距 + 右侧勾选/开关），右侧贴边
         var textW = 0
         entries.forEach { e ->
-            val tv = this.text(e.label, c.onSurface, 16f)
+            val tv = this.text(e.label, c.onSurface, labelSp)
             tv.measure(
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
@@ -620,20 +633,20 @@ fun Activity.menuPopup(anchor: View, c: M3, entries: List<MenuEntry>, top: View?
         }
         val sideExtra = entries.maxOf { e ->
             when {
-                e.switch != null -> dp(52 + 12)
-                e.checked -> dp(28)
+                e.switch != null -> dp(42 + 10)
+                e.checked -> dp(24)
                 else -> 0
             }
         }
-        val fixed = dp(8 + 8 + 16 + 16 + 22 + 14)
-        val width = (fixed + textW + sideExtra + dp(4)).coerceAtMost((dm.widthPixels * 0.8f).toInt())
-        // 量一下卡片实际高度：超过屏幕 72% 就套 ScrollView 可滚动；底部放不下就往上收
+        val fixed = dp(6 + 6 + 13 + 13 + 18 + 11)
+        val width = (fixed + textW + sideExtra + dp(4)).coerceAtMost((dm.widthPixels * 0.76f).toInt())
+        // 量一下卡片实际高度：超过屏幕 66% 就套 ScrollView 可滚动；底部放不下就往上收
         box.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
         val screenH = dm.heightPixels
-        val maxH = (screenH * 0.72f).toInt()
+        val maxH = (screenH * 0.66f).toInt()
         val fullH = box.measuredHeight
         val h = if (fullH > maxH) maxH else fullH
         if (fullH > maxH) {

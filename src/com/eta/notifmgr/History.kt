@@ -165,6 +165,26 @@ object History {
                 groups.removeAt(i)
             }
         }
+        // 一次性修复（旧版本）：通知被「释放」回通知栏时会被再记一条——新条目的 ts ≈ relTs 且文本同上一条。
+        // 现在 handle() 用 Capture.wasJustReleased() 挡掉了，这里把已经写进文件里的重复条目削掉。
+        var fixedDup = false
+        for (k in groups.indices) {
+            val g = groups[k]
+            if (g.relTs <= 0L || g.entries.size < 2) continue
+            val e0 = g.entries[0]
+            val e1 = g.entries[1]
+            if (e0.text == e1.text && kotlin.math.abs(e0.ts - g.relTs) < 15_000L) {
+                groups[k] = g.copy(entries = g.entries.drop(1))
+                fixedDup = true
+            }
+        }
+        if (fixedDup) {
+            appCtx = c.applicationContext
+            dirty = true
+            io.removeCallbacks(saveTask)
+            io.postDelayed(saveTask, 500L)
+        }
+
         // 本应用自己的通知不进历史（老版本有点漏网：聚合通知 / 保活通知被 syncActive 记进来过）
         val me = c.packageName
         if (groups.removeAll { it.pkg == me }) {

@@ -133,10 +133,23 @@ object Capture {
     /** 是否仍被收纳着（snooze 掉的、还没放回） */
     fun isHeld(key: String): Boolean = heldKeys.contains(key) && !releasedKeys.contains(key)
 
-    /** 放回后标记：不再被收纳 */
+    /** 放回后标记：不再被收纳；并记下时间戳，用来识别「释放回来的同一条通知」避免重复记历史 */
     fun markReleased(key: String) {
         heldKeys.remove(key)
         releasedKeys.add(key)
+        justReleased[key] = System.currentTimeMillis()
+    }
+
+    /** key → 释放（snooze(1) 让它回来）的时间戳；只用于 10 秒窗口内识别回调 */
+    private val justReleased = java.util.Collections.synchronizedMap(HashMap<String, Long>())
+
+    /** 这条 key 是不是刚刚被我们释放回来的（10 秒内） */
+    fun wasJustReleased(key: String?): Boolean {
+        if (key == null) return false
+        val t = justReleased[key] ?: return false
+        val ok = System.currentTimeMillis() - t < 10_000L
+        if (!ok) justReleased.remove(key)
+        return ok
     }
 
     /** 通知真的没了（被用户清掉/被 App 撤掉）：清掉两边的记录 */
