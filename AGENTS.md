@@ -116,7 +116,13 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 | `M3.kt` | Material 3 配色：`M3.of(ctx)` 唯一入口（动态色 / 固定预设都从这里出），`seeded(seed, dark)` 按种子生成整套色板（CIELAB 近似 tone） |
 | `Theme.kt` | 主题偏好（`cfg` prefs：`theme_mode` system/light/dark 默认 system、`theme_follow_system` 默认 true、`theme_preset` 默认 purple、`theme_pure_black` 默认 false）+ `ThemePreset` 6 套内置配色（紫/蓝/绿/橙/青/粉）+ `Theme.dark(ctx)`（强制深浅优先于 uiMode）+ `Theme.key(ctx)` 主题指纹 + `Theme.summary(ctx)` |
 | `ThemeActivity.kt` | 主题设置页（浅色/深色预览卡、跟随系统、启用 Monet、强调色、纯黑背景）；`applyThemeNow()` 原地重画（header 在 content 里，所以重建 content 就会换色） |
-| `Ui.kt` | dp/tint/blend/lp/rounded/text/chip/tag/button/card/topBar/m3Input/optionsDialog/inputDialog/m3Window/pill/m3Switch/appIcon/roundIconBtn |
+| `Ui.kt` | dp/tint/blend/lp/rounded/text/chip/tag/button/card/topBar/m3Input/optionsDialog/inputDialog/m3Window/pill/m3Switch/appIcon/roundIconBtn/attachIconTip/menuPopup/glassBg |
+| `Capture.kt` | 接管（snooze 收纳）+ 聚合常驻通知（DecoratedCustomViewStyle + RemoteViews 3 条）+ 白名单（按用户空间 `pkg` / `pkg|u128`）+ 捕获计数 `capture_count` |
+| `History.kt` | 历史通知 `files/history.json`（HistGroup 带 `userId` / `ongoing` / `fkey` / `relTs`）；`sweep()` >48h 移回收站 + 回收站到期清除；`moveAllToTrash` / `moveChannelToTrash` |
+| `AppMenu.kt` | 全应用唯一的菜单目录（5 组：通知 / 接管 / 连接 / 常用 / 其它；按页面把相关组置顶）+ 动作实现 `askClearAll` / `askClearRecorded` / `releaseHeldAll` / `clearShadeAndReset` / `clearAllNow` / `reloadChannels` / `requestIgnoreBatteryOpt` / `postTest` / `showHelp` |
+| `AllowActivity.kt` | 接管白名单页：全部已装应用（用户/系统筛选、搜索）+「分身应用」区块（`pm list packages -3 --user N`，只列第三方）；勾选 = 放行（写 `pkg` 或 `pkg|u128`） |
+| `NotiSheetActivity.kt` | 点聚合通知弹出的底部「最近通知」卡片面板（12 条毛玻璃卡、左滑删除、右上角清除全部、点卡跳应用、长按进消息页）；内含 `NotiActionReceiver`（通知「清除全部」动作按钮） |
+| `res/layout/noti_agg_small.xml` `noti_agg_big.xml` | 聚合通知的自定义视图（每行 26dp 应用图标 + 应用名 + 标题/摘要，最多 3 条） |
 
 ## 数据与坑（实测）
 
@@ -290,7 +296,9 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 ## 已知限制 / 待办
 
-- 常驻通知不能取消（系统限制）。
+- 常驻通知不能取消（系统限制；但可以 snooze 收纳，白名单可保留在状态栏）。
+- 同一通知槽位被 snooze 后 24h 内同 key 新消息会被系统继续压住、监听器收不到（所有 snooze 式收纳的固有坑；点「释放已收纳通知」或等 24h）。
+- 无「清空历史通知」入口（已按用户要求移除，清空走回收站）。
 - 普通模式读不到类别全集与运行中应用。
 - 「延时到自定义时间」未做。
 - 列表里的服务数可能把同组多个实例算在一起（按 `ServiceRecord` 计数）；`Running.A.procs`/`svcs` 是聚合后的。
@@ -306,6 +314,20 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 ## 版本历史（各版本实现要点，从长期记忆归档而来）
 
+- **v1.8.0（53）** 消息页卡片左滑加「屏蔽 / 取消屏蔽」= 按类型隐藏（`Hidden` 键按用户空间分开：`pkg|ch` / `pkg|ch|u128`，新增 `keyOf/split`）；屏蔽时撤掉通知栏与 snooze 中同类、记录进回收站；规则页/备份/日志/分身解析同步；卡片显示「已屏蔽」标签；白名单按钮文案缩短为「放行 / 取消放行」。
+- **v1.7.7（52）** 面板左滑误触发长按修掉（拖动开始/抬手 `cancelLongPress()` + `isPressed=false`）。
+- **v1.7.6（51）** 卡片面板加左滑删除（进回收站 + `cancelKey(fkey)`）；面板右上角清除全部图标；聚合通知加「清除全部」动作按钮（`NotiActionReceiver` 广播，`clearAllNow`）。
+- **v1.7.5（50）** 聚合通知从 `MessagingStyle` 换成 `DecoratedCustomViewStyle` + RemoteViews（每行带应用图标）——MessagingStyle 下系统只画一个会话头像（取最后发送者图标）且叠本应用小图标，图标重叠。
+- **v1.7.3（48）** 白名单按用户空间分开（`pkg` / `pkg|u128`），白名单页加「分身应用」区块（`pm list packages -3 --user N` 只列第三方）；`isAllowed/shouldCapture/sweepCapture/clearShade` 都带 userId。
+- **v1.7.2（47）** 分身应用支持：`Item`/`HistGroup` 加 `userId`（取 key 第一段 `128|…`），显示「· 分身」，点开走 `Privilege.exec("am start --user 128 -n comp")`；**实测主空间监听器就能收分身通知、也能对 128 的 key snooze/cancel**，分身空间不需要再装本应用（`pm uninstall --user 128` + `disallow_listener … 128` 清掉即可）。
+- **v1.7.1（46）** 聚合通知 MessagingStyle（最新 3 条）+ 点通知弹底部卡片面板 `NotiSheetActivity`（`contentIntent=openSheet`）。
+- **v1.7.0（45）** 聚合通知展开成「一条条带应用图标」；「折叠/展开」按钮试做后已删（系统不允许应用收起已展开通知 + 常驻通知只显示 3 条更干净）。
+- **v1.6.7（44）** 取消「进消息页自动释放 snooze 通知」（会打开 App 就把通知弹回状态栏）；菜单加回「释放已收纳通知」手动入口。
+- **v1.6.6（43）** 常驻/前台服务通知也能接管（snooze 对常驻有效）；清除当前/所有通知真正清空通知栏（普通 cancel、常驻 snooze 收纳、白名单保留）；监听器连上时 sweep 一并收。
+- **v1.6.3（40）** 「清除所有通知」（全部移入回收站 + 清空通知栏）；修「清除当前通知」后聚合通知「已收 N 条」不清零（`Capture.resetCount`）。
+- **v1.6.0（37）** 修释放回来重复记历史（`Capture.justReleased` 10 秒窗口挡住 snooze 到期回调的重复 `record`，旧数据一次性去重）；菜单紧凑化（14.5sp / 18dp 图标 / 开关 42×24 / 限高 66%）。
+- **v1.5.7（34）** 菜单合并 `AppMenu.kt`（通知页/应用页共用 5 组目录，按页面置顶）；`menuPopup` 宽度按最长文字、右侧贴边、超屏可滚。
+- **v1.5.6（33）** 顶栏图标改强调色 + 长按 `attachIconTip` 气泡；「放回」全部改名「释放」；48h 自动进回收站 + 回收站保留 3/7/30 天 + 清空二次确认；`AllowActivity` 白名单页。
 - **v1.4.3（26）** 特权通道拆分（纯结构重构，行为不变）：新增 `priv/` 包——`ExecResult(code,out,err)` + `PrivShell` 接口（`exec` / `probe`）+ 三个实现 `NormalShell`（`exec` 明确返回失败，不再用空串冒充成功）、`RootShell`（su 子进程，原逻辑原样搬）、`ShizukuShell`（远程 newProcess，`alive`/`granted` 也搬来）+ 工厂 `Privilege.of(ctx)`。**删掉 `Sh.run` / `Sh.runWith` / `Sh.lastErr`（ThreadLocal）**，11 个调用点（Channels / Running×2 / Actions / MainActivity / ListenerService / SelfCheck / LogExport×2 / RunningActivity）改为看 `ExecResult.ok` + `r.err`；`Sh` 只留配置与状态，`status()` 的 Root 探测缓存 5 秒（不再每次刷新都起 su）；新增 `test/.../PrivShellTest.kt`（4 个单测）。单测 12 个全过、`assembleDebug` 通过、已装机验证。
 - **v1.4.2（25）** 下拉刷新收尾：`RunningActivity.loadNow()` 的 `if (loading) return` 会吞掉 onRefresh 后的复位 → 进入页面自动加载期间下拉，圈一直转；改为 `if (loading) { swRefresh?.isRefreshing = false; return }`。`SwipeRefreshLayout.progressBelow` 刷新中不再调 `setProgressViewOffset`（内部会 `reset()` 把 `mRefreshing` 置 false，顶栏因状态行换行变高时圈会被收掉），只记高度等下次布局。MainActivity 下拉回调改用 `applicationContext` 取类别，`runOnUiThread` 里加 `!isFinishing && !isDestroyed` 守卫（下拉后立刻切 Tab 不会动已 finish 的 Activity），`isRefreshing = false` 放在守卫外保证一定复位。⚠ `syncActive()` **本来就是 `@Synchronized`**（AGENTS 早先误记「没加锁」，已核实）。实测首页 / 运行页下拉圈都在顶栏下方可见、松手 2~3 秒后自动消失。
 - **v1.4.1（24）** 修「下拉刷新失效」：其实一直在刷新，只是 SwipeRefreshLayout 铺满全屏（y=0 起）、刷新圈默认画在最上面，被不透明 + `bringToFront()` 的顶栏盖住，只剩一小截露在搜索框右边。`BottomNav.kt` 新增 `SwipeRefreshLayout.progressBelow(header)`（`setProgressViewOffset(false, headerH, headerH + 64dp)`，顶栏高度变化才调，因为该方法内部会 `reset()` 并把 `mRefreshing` 置 false，正在刷新时调会把圈收掉），Main 与 Running 都接上；实测下拉时圈出现在顶栏下方可见、松手刷新完成后自动消失。
