@@ -51,7 +51,7 @@ object SelfCheck {
         /** 状态卡标题 */
         val title: String
             get() = when {
-                failCount > 0 -> Str.s(R.string.check_001, failCount)
+                failCount > 0 -> Str.q(R.plurals.check_001, failCount, failCount)
                 warnCount > 0 -> Str.s(R.string.check_002, warnCount)
                 else -> Str.s(R.string.check_003)
             }

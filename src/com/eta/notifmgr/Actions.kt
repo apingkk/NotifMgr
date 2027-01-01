@@ -215,7 +215,7 @@ private fun Activity.snoozeDialog(i: ListenerService.Item, c: M3, onChanged: () 
         Diag.d(this, "act snooze-type ${RuleKey.of(i.pkg, chId, i.userId)} idx=$k ms=$ms keys=${keys.size}")
         toast(
             if (k == names.size - 1) Str.s(R.string.actions_056)
-            else Str.s(R.string.actions_057, names[k], keys.size)
+            else Str.q(R.plurals.actions_057, keys.size, names[k], keys.size)
         )
         onChanged()
     }
@@ -240,7 +240,7 @@ private fun Activity.cancelTypeSnooze(pkg: String, chId: String, userId: Int = 0
     val keys = r?.keys ?: emptyList()
     var back = 0
     keys.forEach { k -> if (ListenerService.unsnoozeKey(k)) back++ }
-    toast(Str.s(R.string.actions_058) + if (back > 0) Str.s(R.string.actions_059, back) else Str.s(R.string.actions_060))
+    toast(Str.s(R.string.actions_058) + if (back > 0) Str.q(R.plurals.actions_059, back, back) else Str.s(R.string.actions_060))
 }
 
 private fun msUntilTomorrow9(): Long {

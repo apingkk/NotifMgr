@@ -197,7 +197,7 @@ class ChannelsActivity : Activity() {
         // 渠道级放行（不接管 = 白名单 包名|渠道ID）：已放行的渠道列出来，可取消
         if (chanAllow.isNotEmpty()) {
             val ac = card(c, c.surfaceContainerLow, 20, 0)
-            ac.addView(text(Str.s(R.string.channels_007, chanAllow.size), c.onSurfaceVariant, Typo.label, true)
+            ac.addView(text(Str.q(R.plurals.channels_007, chanAllow.size, chanAllow.size), c.onSurfaceVariant, Typo.label, true)
                 .apply { setPadding(dp(18), dp(12), dp(18), dp(4)) })
             chanAllow.forEachIndexed { i, key ->
                 val chId = RuleKey.split(key)?.second ?: return@forEachIndexed
@@ -280,7 +280,7 @@ class ChannelsActivity : Activity() {
         head.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         if (notifs.isNotEmpty()) {
-            head.addView(tag(Str.s(R.string.channels_015, notifs.size), c.primary, c.isDark),
+            head.addView(tag(Str.q(R.plurals.channels_015, notifs.size, notifs.size), c.primary, c.isDark),
                 lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
         }
         if (isChannel && snoozeNow.containsKey(RuleKey.of(pkg, ch.id, userId))) {
@@ -408,7 +408,7 @@ class ChannelsActivity : Activity() {
                 6 -> doSnoozeChannel(ch, PERMANENT_MS, Str.s(R.string.channels_048))
                 snIdx -> {
                     val back = cancelSnoozeTypeNow(this, pkg, ch.id, userId)
-                    toast(Str.s(R.string.channels_049) + if (back > 0) Str.s(R.string.channels_050, back) else Str.s(R.string.channels_051))
+                    toast(Str.s(R.string.channels_049) + if (back > 0) Str.q(R.plurals.channels_050, back, back) else Str.s(R.string.channels_051))
                     forceRefresh()
                 }
             }
@@ -422,7 +422,7 @@ class ChannelsActivity : Activity() {
         val cnt = History.all(this).count { it.pkg == pkg && it.channel == ch.id && it.userId == userId }
         val doHide = {
             val moved = hideTypeNow(this, pkg, ch.id, userId, chName, ch.imp)
-            toast(Str.s(R.string.channels_052, chName) + if (moved > 0) Str.s(R.string.channels_053, moved) else "")
+            toast(Str.s(R.string.channels_052, chName) + if (moved > 0) Str.q(R.plurals.channels_053, moved, moved) else "")
             forceRefresh()
         }
         if (risky) {
@@ -436,7 +436,7 @@ class ChannelsActivity : Activity() {
             confirmDialog(Str.s(R.string.channels_060),
                 Str.s(R.string.channels_061, chName, ch.id) +
                     Str.s(R.string.channels_062) +
-                    Str.s(R.string.channels_063, cnt) +
+                    Str.q(R.plurals.channels_063, cnt, cnt) +
                     Str.s(R.string.channels_064),
                 Str.s(R.string.channels_065), c) { doHide() }
         } else doHide()
@@ -445,7 +445,7 @@ class ChannelsActivity : Activity() {
     private fun doSnoozeChannel(ch: Chan, ms: Long, label: String) {
         val chName = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id
         val n = snoozeTypeNow(this, pkg, ch.id, chName, ms, userId)
-        toast(Str.s(R.string.channels_066, chName, label) + if (n > 0) Str.s(R.string.channels_067, n) else "")
+        toast(Str.s(R.string.channels_066, chName, label) + if (n > 0) Str.q(R.plurals.channels_067, n, n) else "")
         forceRefresh()
     }
 
@@ -460,7 +460,7 @@ class ChannelsActivity : Activity() {
             Capture.addAllow(this, key)
             val n = Capture.releaseHeldNow(this, pkg, userId, ch.id)
             Diag.d(this, "allow + $key released=$n")
-            toast(if (n > 0) Str.s(R.string.channels_069, name, n) else Str.s(R.string.channels_070, name))
+            toast(if (n > 0) Str.q(R.plurals.channels_069, n, name, n) else Str.s(R.string.channels_070, name))
         }
         forceRefresh()
     }

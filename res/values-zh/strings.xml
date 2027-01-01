@@ -77,9 +77,13 @@
     <string name="actions_054">渠道：%1$s\n该渠道一起延时，之后的新通知也会自动延时；到期自动恢复</string>
     <string name="actions_055">延时这个渠道</string>
     <string name="actions_056">已永久延时这个渠道（可在「回收站 → 延时规则」取消）</string>
-    <string name="actions_057">已延时这个渠道：%1$s（%2$s 条）</string>
+    <plurals name="actions_057">
+        <item quantity="other">已延时这个渠道：%1$s（%2$d 条）</item>
+    </plurals>
     <string name="actions_058">已取消这个渠道的延时</string>
-    <string name="actions_059">，%1$s 条通知已放回</string>
+    <plurals name="actions_059">
+        <item quantity="other">，%1$d 条通知已放回</item>
+    </plurals>
     <string name="actions_060">（没有正在延时的通知）</string>
     <string name="menu_001">回收站</string>
     <string name="menu_002">把收起的通知放回通知栏</string>
@@ -115,27 +119,37 @@
     <string name="menu_032">其它</string>
     <string name="menu_033">没有已收起的通知</string>
     <string name="menu_034">（还有 %1$s 条，可再次点击放回）</string>
-    <string name="menu_035">已将 %1$s 条通知放回通知栏%2$s</string>
+    <plurals name="menu_035">
+        <item quantity="other">已将 %1$d 条通知放回通知栏%2$s</item>
+    </plurals>
     <string name="menu_036">无法放回：通知监听服务未连接</string>
     <string name="menu_037">通知记录是空的</string>
     <string name="menu_038">清空通知栏和全部记录？</string>
-    <string name="menu_039">会把 %1$s 条通知记录移入回收站，并清空通知栏。\n</string>
+    <plurals name="menu_039">
+        <item quantity="other">会把 %1$d 条通知记录移入回收站，并清空通知栏。\n</item>
+    </plurals>
     <string name="menu_040">· 普通通知直接关闭；常驻通知会收起，24 小时后自动放回。\n</string>
     <string name="menu_041">· 屏蔽规则、延时规则和放行设置不受影响。\n</string>
-    <string name="menu_042">· 移入回收站的记录可在回收站恢复（保留 %1$s 天）。</string>
+    <plurals name="menu_042">
+        <item quantity="other">· 移入回收站的记录可在回收站恢复（保留 %1$d 天）。</item>
+    </plurals>
     <string name="menu_043">清空</string>
     <string name="menu_044">；通知栏关闭 %1$s 条、收起 %2$s 条常驻</string>
     <string name="menu_045">；通知栏关闭 %1$s 条</string>
     <string name="menu_046">已把 %1$s 条移入回收站%2$s</string>
     <string name="menu_047">通知栏里没有通知</string>
     <string name="menu_048">只清空通知栏？</string>
-    <string name="menu_049">会关闭通知栏里当前的 %1$s 条通知；通知记录、屏蔽 / 延时规则和放行设置不受影响。\n</string>
+    <plurals name="menu_049">
+        <item quantity="other">会关闭通知栏里当前的 %1$d 条通知；通知记录、屏蔽 \/ 延时规则和放行设置不受影响。\n</item>
+    </plurals>
     <string name="menu_050">· 普通通知直接关闭。\n</string>
     <string name="menu_051">· 常驻通知会收起，24 小时后自动放回；也可在菜单中手动放回。</string>
     <string name="menu_052">清空</string>
     <string name="menu_053">，另有 %1$s 条常驻已收起</string>
     <string name="menu_054">，%1$s 条失败</string>
-    <string name="menu_055">已清除 %1$s 条通知%2$s</string>
+    <plurals name="menu_055">
+        <item quantity="other">已清除 %1$d 条通知%2$s</item>
+    </plurals>
     <string name="menu_056">正在读取…</string>
     <string name="menu_057">正在重新读取渠道…</string>
     <string name="menu_058">已重新读取渠道</string>
@@ -155,7 +169,9 @@
     <string name="nav_004">刷新</string>
     <string name="capture_001">已接管的通知</string>
     <string name="capture_002">把通知栏里的通知收进本应用后，用这条常驻通知汇总</string>
-    <string name="capture_003">已收 %1$s 条通知</string>
+    <plurals name="capture_003">
+        <item quantity="other">已收 %1$d 条通知</item>
+    </plurals>
     <string name="capture_004">接管中 · 暂无新通知</string>
     <string name="capture_005">清除全部</string>
     <string name="capture_006">点开查看通知</string>
@@ -169,7 +185,9 @@
     <string name="channels_004">未读取到通知总开关（需要 Root）。点上面卡片可在系统设置里查看。</string>
     <string name="channels_005">这个应用的通知总开关是关的。</string>
     <string name="channels_006">总开关状态来自 Root 读取；改开关请到系统设置。</string>
-    <string name="channels_007">已放行 %1$s 个渠道（不接管）</string>
+    <plurals name="channels_007">
+        <item quantity="other">已放行 %1$d 个渠道（不接管）</item>
+    </plurals>
     <string name="channels_008">取消放行</string>
     <string name="channels_009">已取消放行此渠道：%1$s</string>
     <string name="channels_010">通知渠道</string>
@@ -177,7 +195,9 @@
     <string name="channels_012">无渠道通知</string>
     <string name="channels_013">点按渠道查看当前通知；长按可打开系统设置、放行、屏蔽或延时。</string>
     <string name="channels_014">无渠道通知</string>
-    <string name="channels_015">%1$s 条</string>
+    <plurals name="channels_015">
+        <item quantity="other">%1$d 条</item>
+    </plurals>
     <string name="channels_016">已延时</string>
     <string name="channels_017">已屏蔽</string>
     <string name="channels_018">(无标题)</string>
@@ -212,10 +232,14 @@
     <string name="channels_047">30 天</string>
     <string name="channels_048">永久（手动取消）</string>
     <string name="channels_049">已取消这个渠道的延时</string>
-    <string name="channels_050">，%1$s 条通知已放回</string>
+    <plurals name="channels_050">
+        <item quantity="other">，%1$d 条通知已放回</item>
+    </plurals>
     <string name="channels_051">（没有正在延时的通知）</string>
     <string name="channels_052">已屏蔽「%1$s」</string>
-    <string name="channels_053"> · %1$s 条记录移入回收站</string>
+    <plurals name="channels_053">
+        <item quantity="other"> · %1$d 条记录移入回收站</item>
+    </plurals>
     <string name="channels_054">屏蔽系统渠道的通知？</string>
     <string name="channels_055">目标：%1$s / %2$s\n\n</string>
     <string name="channels_056">这是系统包或安全相关渠道，屏蔽可能影响安全提示、调试状态或系统功能。\n</string>
@@ -225,13 +249,19 @@
     <string name="channels_060">屏蔽这个渠道？</string>
     <string name="channels_061">渠道：%1$s（%2$s）\n\n</string>
     <string name="channels_062">· 以后这个渠道的通知到达时自动关闭，不再写入通知记录\n</string>
-    <string name="channels_063">· 当前这个渠道的 %1$s 条记录移入回收站（可恢复）\n</string>
+    <plurals name="channels_063">
+        <item quantity="other">· 当前这个渠道的 %1$d 条记录移入回收站（可恢复）\n</item>
+    </plurals>
     <string name="channels_064">· 不改系统的通知渠道设置；规则可在「回收站 → 屏蔽规则」里取消</string>
     <string name="channels_065">屏蔽</string>
     <string name="channels_066">已延时「%1$s」：%2$s</string>
-    <string name="channels_067">（%1$s 条）</string>
+    <plurals name="channels_067">
+        <item quantity="other">（%1$d 条）</item>
+    </plurals>
     <string name="channels_068">已取消放行此渠道：%1$s</string>
-    <string name="channels_069">已放行此渠道：%1$s，并放回了 %2$s 条已收起的通知</string>
+    <plurals name="channels_069">
+        <item quantity="other">已放行此渠道：%1$s，并放回了 %2$d 条已收起的通知</item>
+    </plurals>
     <string name="channels_070">已放行此渠道：%1$s（不接管）</string>
     <string name="channels_071">打不开: %1$s</string>
     <string name="hidden_001">未知</string>
@@ -244,12 +274,18 @@
     <string name="history_007">10 分钟内</string>
     <string name="history_008">今天</string>
     <string name="history_009">昨天</string>
-    <string name="history_010">共 %1$s 条记录 · 仅存本机 · 48 小时后自动移入回收站</string>
-    <string name="history_011">还没有通知记录。\n收到过的通知会保存在这里（仅本机，最多 %1$s 条记录）。</string>
+    <plurals name="history_010">
+        <item quantity="other">共 %1$d 条记录 · 仅存本机 · 48 小时后自动移入回收站</item>
+    </plurals>
+    <plurals name="history_011">
+        <item quantity="other">还没有通知记录。\n收到过的通知会保存在这里（仅本机，最多 %1$d 条记录）。</item>
+    </plurals>
     <string name="history_012">没有匹配「%1$s」的通知记录。\n换个关键词，或清空搜索。</string>
     <string name="history_013">这个时间范围内没有通知记录。\n换个时间范围试试。</string>
     <string name="history_014">上滑加载更多（已显示 %1$s / %2$s）</string>
-    <string name="history_015">%1$s %2$s，%3$s 条</string>
+    <plurals name="history_015">
+        <item quantity="other">%1$s %2$s，%3$d 条</item>
+    </plurals>
     <string name="history_016">已屏蔽</string>
     <string name="history_017">（无标题）</string>
     <string name="history_018">（无内容）</string>
@@ -269,11 +305,15 @@
     <string name="history_032">屏蔽这个渠道？</string>
     <string name="history_033">应用：%1$s\n渠道：%2$s（%3$s）\n\n</string>
     <string name="history_034">· 以后这个渠道的通知到达时自动关闭，不再写入通知记录\n</string>
-    <string name="history_035">· 当前这个渠道的 %1$s 条记录移入回收站（可恢复），通知栏里还在显示的也会一起关闭\n</string>
+    <plurals name="history_035">
+        <item quantity="other">· 当前这个渠道的 %1$d 条记录移入回收站（可恢复），通知栏里还在显示的也会一起关闭\n</item>
+    </plurals>
     <string name="history_036">· 不改系统的通知渠道设置；规则可在「回收站 → 屏蔽规则」里取消</string>
     <string name="history_037">\n\n⚠ 这是系统包或安全相关渠道，屏蔽可能影响系统提示</string>
     <string name="history_038">屏蔽</string>
-    <string name="history_039">已屏蔽「%1$s」· %2$s 条记录移入回收站</string>
+    <plurals name="history_039">
+        <item quantity="other">已屏蔽「%1$s」· %2$d 条记录移入回收站</item>
+    </plurals>
     <string name="history_040">「%1$s」没有可以启动的界面</string>
     <string name="history_041">打不开分身「%1$s」：%2$s</string>
     <string name="history_042">打不开「%1$s」：%2$s</string>
@@ -366,23 +406,34 @@
     <string name="main_036">，屏蔽 %1$s</string>
     <string name="main_037">，延时 %1$s</string>
     <string name="main_038">已取消放行：%1$s（重新接管）</string>
-    <string name="main_039">已放行：%1$s，并放回了 %2$s 条已收起的通知</string>
+    <plurals name="main_039">
+        <item quantity="other">已放行：%1$s，并放回了 %2$d 条已收起的通知</item>
+    </plurals>
     <string name="main_040">已放行：%1$s（不接管）</string>
     <string name="modepick_001">权限模式</string>
     <string name="modepick_002">选择权限模式</string>
     <string name="modepick_003">以后可在「设置 → 权限模式」里切换</string>
     <string name="sheet_001">最近通知</string>
-    <string name="sheet_002">  ·  %1$s 条</string>
+    <plurals name="sheet_002">
+        <item quantity="other">  ·  %1$d 条</item>
+    </plurals>
     <string name="sheet_003">清空通知栏和全部记录</string>
     <string name="sheet_004">清空通知栏和全部记录</string>
     <string name="sheet_005">查看全部 ›</string>
     <string name="sheet_006">还没有收到通知。\n收到过的通知会出现在这里。</string>
     <string name="sheet_007">没有可清空的通知</string>
     <string name="sheet_008">清空通知栏和全部记录？</string>
-    <string name="sheet_009">会把 %1$s 条通知记录移入回收站，并清空通知栏里当前的 %2$s 条。\n</string>
+    <plurals name="sheet_009">
+        <item quantity="other">会把 %1$d 条通知记录移入回收站</item>
+    </plurals>
+    <plurals name="sheet_009b">
+        <item quantity="other">，并清空通知栏里当前的 %1$d 条。\n</item>
+    </plurals>
     <string name="sheet_010">· 普通通知直接关闭；常驻通知会收起，24 小时后自动放回。\n</string>
     <string name="sheet_011">· 屏蔽规则、延时规则和放行设置不受影响。\n</string>
-    <string name="sheet_012">· 移入回收站的记录可在回收站恢复（保留 %1$s 天）。</string>
+    <plurals name="sheet_012">
+        <item quantity="other">· 移入回收站的记录可在回收站恢复（保留 %1$d 天）。</item>
+    </plurals>
     <string name="sheet_013">清空</string>
     <string name="sheet_014">，通知栏关闭 %1$s 条、收起 %2$s 条常驻</string>
     <string name="sheet_015">，通知栏关闭 %1$s 条</string>
@@ -401,7 +452,9 @@
     <string name="sheet_028">昨天</string>
     <string name="sheet_029">%1$s 小时前</string>
     <string name="onboard_001">权限引导</string>
-    <string name="onboard_002">完成以下 %1$s 项后，应用才能稳定接收通知并保持后台运行。\n返回本页会自动重新检测。</string>
+    <plurals name="onboard_002">
+        <item quantity="other">完成以下 %1$d 项后，应用才能稳定接收通知并保持后台运行。\n返回本页会自动重新检测。</item>
+    </plurals>
     <string name="onboard_003">后台常驻（前台服务）</string>
     <string name="onboard_004">在通知栏保留一条常驻通知，避免服务被系统清理；从最近任务中移除后会自动恢复</string>
     <string name="onboard_005">接管通知</string>
@@ -413,9 +466,15 @@
     <string name="perms_001">已开启</string>
     <string name="perms_002">未开启 · %1$s</string>
     <string name="perms_003">需手动确认 · %1$s</string>
-    <string name="perms_004">%1$s 项权限已全部开启</string>
-    <string name="perms_005">自动检测项已通过，%1$s 项需手动确认</string>
-    <string name="perms_006">还有 %1$s 项待处理（已完成 %2$s/%3$s）</string>
+    <plurals name="perms_004">
+        <item quantity="other">%1$d 项权限已全部开启</item>
+    </plurals>
+    <plurals name="perms_005">
+        <item quantity="other">自动检测项已通过，%1$d 项需手动确认</item>
+    </plurals>
+    <plurals name="perms_006">
+        <item quantity="other">还有 %1$d 项待处理（已完成 %2$s\/%3$s）</item>
+    </plurals>
     <string name="perms_007">无法打开通知使用权设置，请手动进入 系统设置 → 通知使用权。</string>
     <string name="perms_008">无法打开系统设置，请手动进入 系统设置 → 通知。</string>
     <string name="perms_009">无法打开电池优化设置，请手动进入 系统设置 → 电池优化。</string>
@@ -517,7 +576,9 @@
     <string name="running_067">执行失败：%1$s</string>
     <string name="running_068">打不开: %1$s</string>
     <string name="runparse_001">没解析到内存数据（ROM 的 dumpsys meminfo 格式可能不同）</string>
-    <string name="check_001">需要处理（%1$s 项）</string>
+    <plurals name="check_001">
+        <item quantity="other">需要处理（%1$d 项）</item>
+    </plurals>
     <string name="check_002">部分可用（%1$s 项受限）</string>
     <string name="check_003">运行正常</string>
     <string name="check_004">通知使用权</string>
@@ -595,9 +656,13 @@
     <string name="settings_027">应用 / 渠道</string>
     <string name="settings_028">应用 %1$s\n渠道 %2$s</string>
     <string name="settings_029">屏蔽规则</string>
-    <string name="settings_030">%1$s 条</string>
+    <plurals name="settings_030">
+        <item quantity="other">%1$d 条</item>
+    </plurals>
     <string name="settings_031">延时规则</string>
-    <string name="settings_032">%1$s 条</string>
+    <plurals name="settings_032">
+        <item quantity="other">%1$d 条</item>
+    </plurals>
     <string name="settings_033">屏蔽规则</string>
     <string name="settings_034">延时规则</string>
     <string name="settings_035">收起自检详情 ▴</string>
@@ -608,7 +673,9 @@
     <string name="settings_040">当前模式：%1$s</string>
     <string name="settings_041">正在读取…</string>
     <string name="settings_042">正在重新读取渠道…</string>
-    <string name="settings_043">已读取，共 %1$s 个应用（含分身空间）</string>
+    <plurals name="settings_043">
+        <item quantity="other">已读取，共 %1$d 个应用（含分身空间）</item>
+    </plurals>
     <string name="settings_044">读取失败：%1$s</string>
     <string name="settings_045">正在运行的应用</string>
     <string name="settings_046">进程 · 服务 · 内存（需要 Root 或 Shizuku）</string>
@@ -743,18 +810,32 @@
     <string name="trash_001">回收站</string>
     <string name="trash_002">清空回收站</string>
     <string name="trash_003">已删除记录 %1$s</string>
-    <string name="trash_004">屏蔽规则 %1$s</string>
-    <string name="trash_005">延时规则 %1$s</string>
+    <plurals name="trash_004">
+        <item quantity="other">屏蔽规则 %1$d</item>
+    </plurals>
+    <plurals name="trash_005">
+        <item quantity="other">延时规则 %1$d</item>
+    </plurals>
     <string name="trash_006">保留</string>
-    <string name="trash_007">%1$s 天</string>
-    <string name="trash_008">已删除记录保留 %1$s 天，到期自动清除</string>
+    <plurals name="trash_007">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
+    <plurals name="trash_008">
+        <item quantity="other">已删除记录保留 %1$d 天，到期自动清除</item>
+    </plurals>
     <string name="trash_009">已删除是空的。\n在「消息」里左滑一条通知 → 删除，就会出现在这里（可恢复）。\n</string>
-    <string name="trash_010">超过 48 小时的通知也会自动移入这里，保留 %1$s 天后自动清除。\n</string>
+    <plurals name="trash_010">
+        <item quantity="other">超过 48 小时的通知也会自动移入这里，保留 %1$d 天后自动清除。\n</item>
+    </plurals>
     <string name="trash_011">屏蔽 / 延时规则在另外两栏，永不过期，清空回收站也不会动它们。</string>
-    <string name="trash_012">共 %1$s 条 · 保留 %2$s 天，到期自动清除 · 点一下恢复，右边「彻底」删掉</string>
+    <plurals name="trash_012">
+        <item quantity="other">共 %1$d 条 · 保留 %2$d 天，到期自动清除 · 点一下恢复，右边「彻底」删掉</item>
+    </plurals>
     <string name="trash_013">回收站没有已删除的记录</string>
     <string name="trash_014">清空已删除记录？</string>
-    <string name="trash_015">会彻底删掉 %1$s 条已删除的记录，不能恢复。\n屏蔽 / 延时规则不受影响。</string>
+    <plurals name="trash_015">
+        <item quantity="other">会彻底删掉 %1$d 条已删除的记录，不能恢复。\n屏蔽 \/ 延时规则不受影响。</item>
+    </plurals>
     <string name="trash_016">清空</string>
     <string name="trash_017">再确认一次</string>
     <string name="trash_018">清空已删除记录不可恢复。</string>
@@ -768,12 +849,16 @@
     <string name="trash_026">确定删除</string>
     <string name="trash_027">已彻底删除</string>
     <string name="trash_028">（无标题）</string>
-    <string name="trash_029">%1$s 条 · 删除于 %2$s · 点一下恢复</string>
+    <plurals name="trash_029">
+        <item quantity="other">%1$d 条 · 删除于 %2$s · 点一下恢复</item>
+    </plurals>
     <string name="trash_030">彻底</string>
     <string name="trash_031">已恢复「%1$s」</string>
     <string name="trash_032">恢复失败：记录已经不在了</string>
     <string name="trash_033">暂无屏蔽规则。\n在「消息」里左滑一条通知 → 屏蔽，该渠道以后到达的通知会自动关闭，规则会列在这里（永不过期）。</string>
-    <string name="trash_034">共 %1$s 条 · 按 应用 + 渠道 生效 · 永不过期 · 点一条可取消</string>
+    <plurals name="trash_034">
+        <item quantity="other">共 %1$d 条 · 按 应用 + 渠道 生效 · 永不过期 · 点一条可取消</item>
+    </plurals>
     <string name="trash_035">取消只删规则：之后该渠道的新通知正常显示，已经关闭的旧通知无法找回。\n</string>
     <string name="trash_036">屏蔽不改系统的通知渠道设置，也不影响回收站里的记录。</string>
     <string name="trash_037">启用中</string>
@@ -790,7 +875,9 @@
     <string name="trash_048">恢复规则</string>
     <string name="trash_049">已恢复：%1$s / %2$s</string>
     <string name="trash_050">暂无延时规则。\n在通知上选「延时这个渠道…」会按渠道设置延时，到期自动失效。</string>
-    <string name="trash_051">共 %1$s 条 · 按渠道生效 · 到期自动恢复 · 点一条可取消</string>
+    <plurals name="trash_051">
+        <item quantity="other">共 %1$d 条 · 按渠道生效 · 到期自动恢复 · 点一条可取消</item>
+    </plurals>
     <string name="trash_052">取消后删掉这条规则，之后这个渠道的新通知正常显示，并把当时延时的通知放回。</string>
     <string name="trash_053">包名：%1$s</string>
     <string name="trash_054"> · 分身（user %1$s）</string>
@@ -805,7 +892,9 @@
     <string name="trash_063">已被延时的通知会立刻放回（个别放不回就等它自然到期）。</string>
     <string name="trash_064">取消延时</string>
     <string name="trash_065">已取消延时</string>
-    <string name="trash_066">，%1$s 条通知已放回</string>
+    <plurals name="trash_066">
+        <item quantity="other">，%1$d 条通知已放回</item>
+    </plurals>
     <string name="trash_067">导出规则</string>
     <string name="trash_068">屏蔽 %1$s 条 · 延时 %2$s 条，保存为 JSON</string>
     <string name="trash_069">导入规则</string>
@@ -813,7 +902,12 @@
     <string name="trash_071">清空全部规则</string>
     <string name="trash_072">已屏蔽 %1$s 条 · 已延时 %2$s 条</string>
     <string name="trash_073">清空全部规则？</string>
-    <string name="trash_074">将删除 %1$s 条屏蔽规则和 %2$s 条延时规则。\n</string>
+    <plurals name="trash_074">
+        <item quantity="other">将删除 %1$d 条屏蔽规则</item>
+    </plurals>
+    <plurals name="trash_074b">
+        <item quantity="other">和 %1$d 条延时规则。\n</item>
+    </plurals>
     <string name="trash_075">· 屏蔽规则删除后，这些渠道的新通知会重新出现；\n</string>
     <string name="trash_076">· 延时规则删除后，该渠道的新通知正常显示，正在延时的通知会尝试放回。\n</string>
     <string name="trash_077">已经关闭的旧通知无法找回。</string>
@@ -822,7 +916,9 @@
     <string name="trash_080">确认清空全部规则？此操作不可恢复。</string>
     <string name="trash_081">全部清空</string>
     <string name="trash_082">已清空全部规则</string>
-    <string name="trash_083">，%1$s 条通知已放回</string>
+    <plurals name="trash_083">
+        <item quantity="other">，%1$d 条通知已放回</item>
+    </plurals>
     <string name="trash_084">没有规则可导出</string>
     <string name="trash_085">打不开文件选择器：%1$s</string>
     <string name="trash_086">打不开文件选择器：%1$s</string>
@@ -835,7 +931,12 @@
     <string name="trash_093">导入失败：%1$s</string>
     <string name="trash_094">\n… 还有 %1$s 条</string>
     <string name="trash_095">导入含敏感规则？</string>
-    <string name="trash_096">共 %1$s 条屏蔽规则、%2$s 条延时规则。\n\n</string>
+    <plurals name="trash_096">
+        <item quantity="other">共 %1$d 条屏蔽规则</item>
+    </plurals>
+    <plurals name="trash_096b">
+        <item quantity="other">、%1$d 条延时规则。\n\n</item>
+    </plurals>
     <string name="trash_097">其中 %1$s 条涉及系统包或安全相关渠道：\n%2$s\n\n</string>
     <string name="trash_098">这些渠道可能影响安全提示、调试状态或系统功能。解析文件不会改动任何设置，点「导入」才会写入。</string>
     <string name="trash_099">导入</string>
@@ -845,7 +946,9 @@
     <string name="trash_103">刚刚</string>
     <string name="trash_104">%1$s 分钟前</string>
     <string name="trash_105">%1$s 小时前</string>
-    <string name="trash_106">%1$s 天前</string>
+    <plurals name="trash_106">
+        <item quantity="other">%1$d 天前</item>
+    </plurals>
     <string name="uictl_001">返回</string>
     <string name="uictl_002">刷新</string>
     <string name="uictl_003">刷新</string>

@@ -409,11 +409,17 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 - `res/values/strings.xml` = **英文**（默认语言，其他语言回退到它）
 - `res/values-zh/strings.xml` = **中文**（简体；`values-zh` 对任意 zh-* 生效）
-- 两边 key 必须完全对齐（各 875 条：`app_name` + 870 条抽取 + 4 条 `misc_*`）。
+- 两边 key 必须完全对齐（各 828 条 `<string>` + 50 条 `<plurals>`）。
+- 计数文案用 `<plurals>`（英文 one / other；中文 `values-zh` 只写 `other` 一项），数量占位符统一写 `%1$d`。
 
 取文案一律走 `Str.s(R.string.xxx, args...)`（`Str.kt`；`NotifApp.onCreate` 里 `Str.init(this)` 拿 applicationContext）。
 - **不要**在代码里写中文字面量（除了 `@Deprecated` 注解这类非 UI 文字）；新文案先加 string 资源，再用 `Str.s`。
-- 占位符用 `%1$s` / `%2$s`…（统一 `%s`，数字也走 `%s`，别用 `%d`）；`Str.s(id, a, b)` 的参数个数要和占位符对齐。
+- 占位符用 `%1$s` / `%2$s`…（`<string>` 里统一 `%s`，数字也走 `%s`，别用 `%d`）；`Str.s(id, a, b)` 的参数个数要和占位符对齐。
+- 复数走 `Str.q(R.plurals.xxx, n, args...)`：`n` 决定 one / other，`args` 按占位符顺序传且**数量本身也要传**
+  （对应 `%1$d`），所以最常见的形态是 `Str.q(R.plurals.x, n, n)`；数量不在第 1 位时照样传，如
+  `Str.q(R.plurals.actions_057, keys.size, names[k], keys.size)`（对应 `%1$s (%2$d items)`）。
+- 一句里有**两个数量**（各自会变单复数）时拆成两段 plurals、第二段以 `b` 结尾去拼：`sheet_009` + `sheet_009b`、
+  `trash_074` + `trash_074b`、`trash_096` + `trash_096b`（中文段尾标点跟着拆）。
 - 文案里有「」引号 / 全角标点；英文用 ASCII 引号 `"`（XML 里写成 `\"`）、撇号 `'` 写成 `\'`。
 - 不要在代码中对**文案文字**做比较（`== Str.s(...)` / `startsWith(Str.s(...))` 这类）：要用结构化字段
   （如 `SelfCheck.CheckItem.key`、`Sh.usable(c)`、`SettingsActivity` 里的 `Tile.jump`）。单测同理：
@@ -423,7 +429,10 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   也可以用 `<file>_<n>` 的规则手工补）；同一句话在不同文件出现会各有一条 key（不跨文件复用）。
 - Android 13+ 按应用语言：`res/xml/locales_config.xml` + manifest `android:localeConfig`；
   真机验证可用 `cmd locale set-app-locales com.eta.notifmgr --user 0 --locales en-US`，清掉用不带 `--locales` 的同命令。
-- 已知未做：英文复数没上 `<plurals>`（`1 items` 这类偶尔会不地道），后续可把最显眼的计数串改成 plurals。
+- 还没上 plurals 的多数量串：`settings_028`、`check_026`、`running_030`、`running_035`、`check_044`、
+  `trash_068` / `trash_072` / `trash_101`（「3 block · 2 snooze」这类名词无单复数变化的算可接受）。
+- 复数真机验证：`cmd locale set-app-locales com.eta.notifmgr --user 0 --locales en-US`，看回收站 / 设置页的
+  `1 item` / `0 items` / `Block rule 1` 等，验完用不带 `--locales` 的同命令清掉。
 
 ## 文案规范（用户规则，改文案前先看）
 

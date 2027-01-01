@@ -179,7 +179,7 @@ src/com/eta/notifmgr/
   LogSink.kt                 # 日志落盘（内存缓冲 + log-sink 单线程，listener.log / diag.log 共用）
   Diag.kt                    # 操作日志（写走 LogSink）
   LogExport.kt               # 日志导出
-  Str.kt                     # 全局文案解析（Str.s(R.string.x, args)）
+  Str.kt                     # 全局文案解析（Str.s(R.string.x, args) / Str.q(R.plurals.x, n, args)）
   NotifApp.kt                # Application：只做 Str.init(this)
   M3.kt / Theme.kt           # Material 3 色板（含玻璃三色 token）与主题偏好
   Tags.kt                    # 非主题语义色（tag 基色 + 前景/淡底派生）

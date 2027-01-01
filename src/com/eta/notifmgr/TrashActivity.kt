@@ -82,7 +82,7 @@ class TrashActivity : Activity() {
 
         content.removeAllViews()
         content.addView(segment(
-            arrayOf(Str.s(R.string.trash_003, trash.size), Str.s(R.string.trash_004, hidden.size), Str.s(R.string.trash_005, snoozed.size)), tab) { tab = it; refresh() })
+            arrayOf(Str.s(R.string.trash_003, trash.size), Str.q(R.plurals.trash_004, hidden.size, hidden.size), Str.q(R.plurals.trash_005, snoozed.size, snoozed.size)), tab) { tab = it; refresh() })
 
         when (tab) {
             0 -> refreshTrash(trash)
@@ -129,10 +129,10 @@ class TrashActivity : Activity() {
         chips.addView(text(Str.s(R.string.trash_006), c.onSurfaceVariant, Typo.label)
             .apply { setPadding(0, 0, dp(8), 0) })
         arrayOf(3, 7, 30).forEach { d ->
-            chips.addView(dayChip(Str.s(R.string.trash_007, d), days == d) {
+            chips.addView(dayChip(Str.q(R.plurals.trash_007, d, d), days == d) {
                 getSharedPreferences("cfg", MODE_PRIVATE).edit().putInt("trash_days", d).apply()
                 refresh()
-                toast(Str.s(R.string.trash_008, d))
+                toast(Str.q(R.plurals.trash_008, d, d))
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { marginEnd = dp(8) })
         }
@@ -144,12 +144,12 @@ class TrashActivity : Activity() {
         if (list.isEmpty()) {
             content.addView(text(
                 Str.s(R.string.trash_009) +
-                    Str.s(R.string.trash_010, days) +
+                    Str.q(R.plurals.trash_010, days, days) +
                     Str.s(R.string.trash_011),
                 c.onSurfaceVariant, Typo.bodySmall).apply { setPadding(0, dp(8), 0, 0) })
             return
         }
-        content.addView(text(Str.s(R.string.trash_012, list.size, days),
+        content.addView(text(Str.q(R.plurals.trash_012, list.size, list.size, days),
             c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(4), dp(4), dp(10)) })
 
         val now = System.currentTimeMillis()
@@ -162,7 +162,7 @@ class TrashActivity : Activity() {
         val n = History.trash(this).size
         if (n == 0) { toast(Str.s(R.string.trash_013)); return }
         confirmDialog(Str.s(R.string.trash_014),
-            Str.s(R.string.trash_015, n), Str.s(R.string.trash_016), c) {
+            Str.q(R.plurals.trash_015, n, n), Str.s(R.string.trash_016), c) {
             confirmDialog(Str.s(R.string.trash_017), Str.s(R.string.trash_018), Str.s(R.string.trash_019), c) {
                 History.clearTrash(this)
                 refresh()
@@ -212,7 +212,7 @@ class TrashActivity : Activity() {
         col.addView(text(app, c.onSurfaceVariant, Typo.label))
         col.addView(text(g.title.ifEmpty { g.latestText }.ifEmpty { Str.s(R.string.trash_028) }, c.onSurface, Typo.body, true)
             .apply { setPadding(0, dp(2), 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-        col.addView(text(Str.s(R.string.trash_029, g.count, rel(g.delTs, now)), c.onSurfaceVariant, Typo.micro)
+        col.addView(text(Str.q(R.plurals.trash_029, g.count, g.count, rel(g.delTs, now)), c.onSurfaceVariant, Typo.micro)
             .apply { setPadding(0, dp(2), 0, 0) })
         card.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
 
@@ -240,7 +240,7 @@ class TrashActivity : Activity() {
                 Str.s(R.string.trash_033),
                 c.onSurfaceVariant, Typo.bodySmall).apply { setPadding(0, dp(12), 0, 0) })
         } else {
-            content.addView(text(Str.s(R.string.trash_034, hidden.size),
+            content.addView(text(Str.q(R.plurals.trash_034, hidden.size, hidden.size),
                 c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(8), dp(4), dp(8)) })
             val box = card(c, c.surfaceContainerLow, 20, 0)
             hidden.sortedByDescending { Hidden.info(this, it)?.createdAt ?: 0L }
@@ -306,7 +306,7 @@ class TrashActivity : Activity() {
                 Str.s(R.string.trash_050),
                 c.onSurfaceVariant, Typo.bodySmall).apply { setPadding(0, dp(12), 0, 0) })
         } else {
-            content.addView(text(Str.s(R.string.trash_051, snoozed.size),
+            content.addView(text(Str.q(R.plurals.trash_051, snoozed.size, snoozed.size),
                 c.onSurfaceVariant, Typo.label).apply { setPadding(dp(4), dp(8), dp(4), dp(8)) })
             val box = card(c, c.surfaceContainerLow, 20, 0)
             snoozed.entries.sortedBy { it.value.until }.forEachIndexed { idx, (key, r) ->
@@ -354,7 +354,7 @@ class TrashActivity : Activity() {
             r.keys.forEach { k -> if (ListenerService.unsnoozeKey(k)) back++ }
             Snoozed.remove(this, pkg, chId, uid)
             content.postDelayed({ if (!isFinishing) refresh() }, 600)
-            toast(Str.s(R.string.trash_065) + if (back > 0) Str.s(R.string.trash_066, back) else "")
+            toast(Str.s(R.string.trash_065) + if (back > 0) Str.q(R.plurals.trash_066, back, back) else "")
             refresh()
         }
     }
@@ -377,7 +377,7 @@ class TrashActivity : Activity() {
         val h = Hidden.all(this).size
         val s = Snoozed.all(this).size
         confirmDialog(Str.s(R.string.trash_073),
-            Str.s(R.string.trash_074, h, s) +
+            Str.q(R.plurals.trash_074, h, h) + Str.q(R.plurals.trash_074b, s, s) +
                 Str.s(R.string.trash_075) +
                 Str.s(R.string.trash_076) +
                 Str.s(R.string.trash_077),
@@ -386,7 +386,7 @@ class TrashActivity : Activity() {
                 Hidden.removeAll(this)
                 var back = 0
                 Snoozed.clearAll(this).forEach { r -> r.keys.forEach { k -> if (ListenerService.unsnoozeKey(k)) back++ } }
-                toast(Str.s(R.string.trash_082) + if (back > 0) Str.s(R.string.trash_083, back) else "")
+                toast(Str.s(R.string.trash_082) + if (back > 0) Str.q(R.plurals.trash_083, back, back) else "")
                 refresh()
             }
         }
@@ -472,7 +472,7 @@ class TrashActivity : Activity() {
                             val list = sc.risky.take(8).joinToString("\n") { "· $it" } +
                                 (if (sc.risky.size > 8) Str.s(R.string.trash_094, sc.risky.size - 8) else "")
                             confirmDialog(Str.s(R.string.trash_095),
-                                Str.s(R.string.trash_096, sc.hidden, sc.snooze) +
+                                Str.q(R.plurals.trash_096, sc.hidden, sc.hidden) + Str.q(R.plurals.trash_096b, sc.snooze, sc.snooze) +
                                     Str.s(R.string.trash_097, sc.risky.size, list) +
                                     Str.s(R.string.trash_098),
                                 Str.s(R.string.trash_099), c) { doImport(text!!) }
@@ -537,7 +537,7 @@ class TrashActivity : Activity() {
             d < 60_000L -> Str.s(R.string.trash_103)
             d < 3_600_000L -> Str.s(R.string.trash_104, d / 60_000)
             d < 86_400_000L -> Str.s(R.string.trash_105, d / 3_600_000)
-            else -> Str.s(R.string.trash_106, d / 86_400_000)
+            else -> Str.q(R.plurals.trash_106, (d / 86_400_000).toInt(), d / 86_400_000)
         }
     }
 

@@ -583,7 +583,7 @@ class MainActivity : Activity() {
         } else {
             Capture.addAllow(this, key)
             val n = Capture.releaseHeldNow(this, r.pkg, r.userId)
-            toast(if (n > 0) Str.s(R.string.main_039, r.label, n) else Str.s(R.string.main_040, r.label))
+            toast(if (n > 0) Str.q(R.plurals.main_039, n, r.label, n) else Str.s(R.string.main_040, r.label))
             Diag.d(this, "allow + $tag released=$n")
         }
         forceRefresh()

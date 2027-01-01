@@ -371,7 +371,7 @@ object Capture {
         val list = History.all(c)
         // 计数被「清除全部」归零后，列表里还有记录时按列表条数显示，免得标题写「暂无新通知」却列着 App
         val total = capturedCount(c).let { if (it > 0) it else list.sumOf { g -> g.count } }
-        val title = if (total > 0) Str.s(R.string.capture_003, total) else Str.s(R.string.capture_004)
+        val title = if (total > 0) Str.q(R.plurals.capture_003, total, total) else Str.s(R.string.capture_004)
         val labels = list.take(5).map { AppMeta.label(c.packageManager, it.pkg) }
 
         val b = Notification.Builder(c, CHANNEL)

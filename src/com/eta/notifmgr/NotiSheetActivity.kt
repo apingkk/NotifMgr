@@ -96,7 +96,7 @@ class NotiSheetActivity : Activity() {
             setPadding(dp(12), 0, dp(12), dp(6))
         }
         head.addView(text(Str.s(R.string.sheet_001), c.onSurface, 17f, true))
-        head.addView(text(Str.s(R.string.sheet_002, total), c.onSurfaceVariant, Typo.label),
+        head.addView(text(Str.q(R.plurals.sheet_002, total, total), c.onSurfaceVariant, Typo.label),
             lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         // 右上角：清空通知栏和全部记录
         val clearBtn = roundIconBtn(c, R.drawable.ic_menu_clear, Str.s(R.string.sheet_003)) { askClearAll() }
@@ -170,10 +170,10 @@ class NotiSheetActivity : Activity() {
         val shadeN = ListenerService.items().size
         if (n == 0 && shadeN == 0) { toast(Str.s(R.string.sheet_007)); return }
         confirmDialog(Str.s(R.string.sheet_008),
-            Str.s(R.string.sheet_009, n, shadeN) +
+            Str.q(R.plurals.sheet_009, n, n) + Str.q(R.plurals.sheet_009b, shadeN, shadeN) +
                 Str.s(R.string.sheet_010) +
                 Str.s(R.string.sheet_011) +
-                Str.s(R.string.sheet_012, History.trashDays(this)),
+                Str.q(R.plurals.sheet_012, History.trashDays(this), History.trashDays(this)),
             Str.s(R.string.sheet_013), c) {
             val (moved, cancelled, held) = clearAllNow(this)
             try { Capture.update(this) } catch (_: Throwable) { }

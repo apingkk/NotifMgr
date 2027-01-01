@@ -73,7 +73,7 @@ class OnboardActivity : Activity() {
             Perms.summary(perms.map { it.ok }),
             if (allDone) c.primary else c.onSurface, 18f, true))
         head.addView(text(
-            Str.s(R.string.onboard_002, perms.size),
+            Str.q(R.plurals.onboard_002, perms.size, perms.size),
             c.onSurfaceVariant, Typo.label).apply { setPadding(0, dp(6), 0, 0) })
         content.addView(head, lp().apply { bottomMargin = dp(10) })
 

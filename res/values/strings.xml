@@ -77,9 +77,15 @@
     <string name="actions_054">Channel: %1$s\nSnoozed together; new ones are snoozed too; auto-restores on expiry</string>
     <string name="actions_055">Snooze this channel</string>
     <string name="actions_056">Snoozed this channel permanently (cancel in \"Trash → Snooze rules\")</string>
-    <string name="actions_057">Snoozed this channel: %1$s (%2$s items)</string>
+    <plurals name="actions_057">
+        <item quantity="one">Snoozed this channel: %1$s (%2$d item)</item>
+        <item quantity="other">Snoozed this channel: %1$s (%2$d items)</item>
+    </plurals>
     <string name="actions_058">Snooze cancelled for this channel</string>
-    <string name="actions_059">, %1$s notifications put back</string>
+    <plurals name="actions_059">
+        <item quantity="one">, %1$d notification put back</item>
+        <item quantity="other">, %1$d notifications put back</item>
+    </plurals>
     <string name="actions_060">(no snoozed notifications)</string>
     <string name="menu_001">Trash</string>
     <string name="menu_002">Put held notifications back in the shade</string>
@@ -115,27 +121,42 @@
     <string name="menu_032">More</string>
     <string name="menu_033">No held notifications</string>
     <string name="menu_034">(%1$s more; tap again to put back)</string>
-    <string name="menu_035">Put %1$s notifications back in the shade%2$s</string>
+    <plurals name="menu_035">
+        <item quantity="one">Put %1$d notification back in the shade%2$s</item>
+        <item quantity="other">Put %1$d notifications back in the shade%2$s</item>
+    </plurals>
     <string name="menu_036">Can\'t put back: notification listener service not connected</string>
     <string name="menu_037">Notification history is empty</string>
     <string name="menu_038">Clear the shade and all records?</string>
-    <string name="menu_039">Moves %1$s records to trash and clears the notification shade.\n</string>
+    <plurals name="menu_039">
+        <item quantity="one">Moves %1$d record to trash and clears the notification shade.\n</item>
+        <item quantity="other">Moves %1$d records to trash and clears the notification shade.\n</item>
+    </plurals>
     <string name="menu_040">· Normal notifications are closed directly; ongoing ones are held back and returned after 24 hours.\n</string>
     <string name="menu_041">· Block rules, snooze rules and allow settings are not affected.\n</string>
-    <string name="menu_042">· Records moved to trash can be restored (kept %1$s days).</string>
+    <plurals name="menu_042">
+        <item quantity="one">· Records moved to trash can be restored (kept %1$d day).</item>
+        <item quantity="other">· Records moved to trash can be restored (kept %1$d days).</item>
+    </plurals>
     <string name="menu_043">Clear</string>
     <string name="menu_044">; closed %1$s in the shade and held back %2$s ongoing</string>
     <string name="menu_045">; closed %1$s in the shade</string>
     <string name="menu_046">Moved %1$s to trash%2$s</string>
     <string name="menu_047">No notifications in the shade</string>
     <string name="menu_048">Clear the shade only?</string>
-    <string name="menu_049">Closes the current %1$s notifications in the shade; notification history, block / snooze rules and allow settings are not affected.\n</string>
+    <plurals name="menu_049">
+        <item quantity="one">Closes the current %1$d notification in the shade; notification history, block \/ snooze rules and allow settings are not affected.\n</item>
+        <item quantity="other">Closes the current %1$d notifications in the shade; notification history, block \/ snooze rules and allow settings are not affected.\n</item>
+    </plurals>
     <string name="menu_050">· Normal notifications are closed directly.\n</string>
     <string name="menu_051">· Ongoing notifications are held back and returned after 24 hours; you can also put them back from the menu.</string>
     <string name="menu_052">Clear</string>
     <string name="menu_053">, %1$s ongoing held back</string>
     <string name="menu_054">, %1$s failed</string>
-    <string name="menu_055">Closed %1$s notifications%2$s</string>
+    <plurals name="menu_055">
+        <item quantity="one">Closed %1$d notification%2$s</item>
+        <item quantity="other">Closed %1$d notifications%2$s</item>
+    </plurals>
     <string name="menu_056">Reading…</string>
     <string name="menu_057">Re-reading channels…</string>
     <string name="menu_058">Channels reloaded</string>
@@ -155,7 +176,10 @@
     <string name="nav_004">Refresh</string>
     <string name="capture_001">Collected notifications</string>
     <string name="capture_002">After notifications are collected into this app, this ongoing notification summarises them</string>
-    <string name="capture_003">%1$s notifications collected</string>
+    <plurals name="capture_003">
+        <item quantity="one">%1$d notification collected</item>
+        <item quantity="other">%1$d notifications collected</item>
+    </plurals>
     <string name="capture_004">Collecting · nothing new</string>
     <string name="capture_005">Clear all</string>
     <string name="capture_006">Tap to open notifications</string>
@@ -169,7 +193,10 @@
     <string name="channels_004">Notification master switch not read (needs Root). Tap the card above to check in system settings.</string>
     <string name="channels_005">This app\'s notification master switch is off.</string>
     <string name="channels_006">Master switch state comes from Root; change it in system settings.</string>
-    <string name="channels_007">%1$s channels allowed (not collected)</string>
+    <plurals name="channels_007">
+        <item quantity="one">%1$d channel allowed (not collected)</item>
+        <item quantity="other">%1$d channels allowed (not collected)</item>
+    </plurals>
     <string name="channels_008">Cancel allow</string>
     <string name="channels_009">Stopped allowing this channel: %1$s</string>
     <string name="channels_010">Notification channels</string>
@@ -177,7 +204,10 @@
     <string name="channels_012">Notification without a channel</string>
     <string name="channels_013">Tap a channel to see current notifications; long-press for system settings, allow, block or snooze.</string>
     <string name="channels_014">Notification without a channel</string>
-    <string name="channels_015">%1$s items</string>
+    <plurals name="channels_015">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <string name="channels_016">Snoozed</string>
     <string name="channels_017">Blocked</string>
     <string name="channels_018">(no title)</string>
@@ -212,10 +242,16 @@
     <string name="channels_047">30 days</string>
     <string name="channels_048">Forever (cancel manually)</string>
     <string name="channels_049">Snooze cancelled for this channel</string>
-    <string name="channels_050">, %1$s notifications put back</string>
+    <plurals name="channels_050">
+        <item quantity="one">, %1$d notification put back</item>
+        <item quantity="other">, %1$d notifications put back</item>
+    </plurals>
     <string name="channels_051">(no snoozed notifications)</string>
     <string name="channels_052">Blocked \"%1$s\"</string>
-    <string name="channels_053"> · %1$s records moved to trash</string>
+    <plurals name="channels_053">
+        <item quantity="one"> · %1$d record moved to trash</item>
+        <item quantity="other"> · %1$d records moved to trash</item>
+    </plurals>
     <string name="channels_054">Block notifications from a system channel?</string>
     <string name="channels_055">Target: %1$s / %2$s\n\n</string>
     <string name="channels_056">This is a system package or security-related channel; blocking may affect security alerts, debugging state or system features.\n</string>
@@ -225,13 +261,22 @@
     <string name="channels_060">Block this channel?</string>
     <string name="channels_061">Channel: %1$s (%2$s)\n\n</string>
     <string name="channels_062">· Later notifications on this channel are closed automatically and not recorded\n</string>
-    <string name="channels_063">· %1$s records for this channel moved to trash (recoverable)\n</string>
+    <plurals name="channels_063">
+        <item quantity="one">· %1$d record for this channel moved to trash (recoverable)\n</item>
+        <item quantity="other">· %1$d records for this channel moved to trash (recoverable)\n</item>
+    </plurals>
     <string name="channels_064">· System channel settings are not touched; cancel the rule in \"Trash → Block rules\"</string>
     <string name="channels_065">Block</string>
     <string name="channels_066">Snoozed \"%1$s\": %2$s</string>
-    <string name="channels_067">(%1$s items)</string>
+    <plurals name="channels_067">
+        <item quantity="one">(%1$d item)</item>
+        <item quantity="other">(%1$d items)</item>
+    </plurals>
     <string name="channels_068">Stopped allowing this channel: %1$s</string>
-    <string name="channels_069">Allowed this channel: %1$s, and put back %2$s held notifications</string>
+    <plurals name="channels_069">
+        <item quantity="one">Allowed this channel: %1$s, and put back %2$d held notification</item>
+        <item quantity="other">Allowed this channel: %1$s, and put back %2$d held notifications</item>
+    </plurals>
     <string name="channels_070">Allowed this channel: %1$s (not collected)</string>
     <string name="channels_071">Cannot open: %1$s</string>
     <string name="hidden_001">Unknown</string>
@@ -244,12 +289,21 @@
     <string name="history_007">Last 10 min</string>
     <string name="history_008">Today</string>
     <string name="history_009">Yesterday</string>
-    <string name="history_010">%1$s records · on this device only · moved to trash after 48 hours</string>
-    <string name="history_011">No notification records yet.\nReceived notifications are saved here (on-device only, up to %1$s records).</string>
+    <plurals name="history_010">
+        <item quantity="one">%1$d record · on this device only · moved to trash after 48 hours</item>
+        <item quantity="other">%1$d records · on this device only · moved to trash after 48 hours</item>
+    </plurals>
+    <plurals name="history_011">
+        <item quantity="one">No notification records yet.\nReceived notifications are saved here (on-device only, up to %1$d record).</item>
+        <item quantity="other">No notification records yet.\nReceived notifications are saved here (on-device only, up to %1$d records).</item>
+    </plurals>
     <string name="history_012">No notification records matching \"%1$s\".\nTry another keyword, or clear the search.</string>
     <string name="history_013">No notification records in this time range.\nTry another range.</string>
     <string name="history_014">Pull up to load more (showing %1$s / %2$s)</string>
-    <string name="history_015">%1$s %2$s, %3$s items</string>
+    <plurals name="history_015">
+        <item quantity="one">%1$s %2$s, %3$d item</item>
+        <item quantity="other">%1$s %2$s, %3$d items</item>
+    </plurals>
     <string name="history_016">Blocked</string>
     <string name="history_017">(no title)</string>
     <string name="history_018">(no content)</string>
@@ -269,11 +323,17 @@
     <string name="history_032">Block this channel?</string>
     <string name="history_033">App: %1$s\nChannel: %2$s (%3$s)\n\n</string>
     <string name="history_034">· Later notifications on this channel are closed automatically and not recorded\n</string>
-    <string name="history_035">· %1$s records for this channel moved to trash (recoverable); notifications still showing in the shade are closed too\n</string>
+    <plurals name="history_035">
+        <item quantity="one">· %1$d record for this channel moved to trash (recoverable); notifications still showing in the shade are closed too\n</item>
+        <item quantity="other">· %1$d records for this channel moved to trash (recoverable); notifications still showing in the shade are closed too\n</item>
+    </plurals>
     <string name="history_036">· System channel settings are not touched; cancel the rule in \"Trash → Block rules\"</string>
     <string name="history_037">\n\n⚠ This is a system package or security-related channel; blocking may affect system prompts</string>
     <string name="history_038">Block</string>
-    <string name="history_039">Blocked \"%1$s\" · %2$s records moved to trash</string>
+    <plurals name="history_039">
+        <item quantity="one">Blocked \"%1$s\" · %2$d record moved to trash</item>
+        <item quantity="other">Blocked \"%1$s\" · %2$d records moved to trash</item>
+    </plurals>
     <string name="history_040">\"%1$s\" has no launchable screen</string>
     <string name="history_041">Can\'t open clone \"%1$s\": %2$s</string>
     <string name="history_042">Can\'t open \"%1$s\": %2$s</string>
@@ -366,23 +426,39 @@
     <string name="main_036">, block %1$s</string>
     <string name="main_037">, snooze %1$s</string>
     <string name="main_038">Not allowed: %1$s (collected again)</string>
-    <string name="main_039">Allowed: %1$s, and put back %2$s held notifications</string>
+    <plurals name="main_039">
+        <item quantity="one">Allowed: %1$s, and put back %2$d held notification</item>
+        <item quantity="other">Allowed: %1$s, and put back %2$d held notifications</item>
+    </plurals>
     <string name="main_040">Allowed: %1$s (not collected)</string>
     <string name="modepick_001">Permission mode</string>
     <string name="modepick_002">Choose permission mode</string>
     <string name="modepick_003">You can switch later in Settings → Permission mode</string>
     <string name="sheet_001">Recent notifications</string>
-    <string name="sheet_002">  ·  %1$s items</string>
+    <plurals name="sheet_002">
+        <item quantity="one">  ·  %1$d item</item>
+        <item quantity="other">  ·  %1$d items</item>
+    </plurals>
     <string name="sheet_003">Clear the shade and all records</string>
     <string name="sheet_004">Clear the shade and all records</string>
     <string name="sheet_005">View all ›</string>
     <string name="sheet_006">No notifications received yet.\nNotifications you receive will show up here.</string>
     <string name="sheet_007">No notifications to clear</string>
     <string name="sheet_008">Clear the shade and all records?</string>
-    <string name="sheet_009">Moves %1$s records to trash and clears the current %2$s notifications in the shade.\n</string>
+    <plurals name="sheet_009">
+        <item quantity="one">Moves %1$d record to trash</item>
+        <item quantity="other">Moves %1$d records to trash</item>
+    </plurals>
+    <plurals name="sheet_009b">
+        <item quantity="one"> and clears the current %1$d notification in the shade.\n</item>
+        <item quantity="other"> and clears the current %1$d notifications in the shade.\n</item>
+    </plurals>
     <string name="sheet_010">· Normal notifications are closed directly; ongoing ones are held back and returned after 24 hours.\n</string>
     <string name="sheet_011">· Block rules, snooze rules and allow settings are not affected.\n</string>
-    <string name="sheet_012">· Records moved to trash can be restored (kept %1$s days).</string>
+    <plurals name="sheet_012">
+        <item quantity="one">· Records moved to trash can be restored (kept %1$d day).</item>
+        <item quantity="other">· Records moved to trash can be restored (kept %1$d days).</item>
+    </plurals>
     <string name="sheet_013">Clear</string>
     <string name="sheet_014">, closed %1$s in the shade and held back %2$s ongoing</string>
     <string name="sheet_015">, closed %1$s in the shade</string>
@@ -401,7 +477,10 @@
     <string name="sheet_028">Yesterday</string>
     <string name="sheet_029">%1$s h ago</string>
     <string name="onboard_001">Permissions guide</string>
-    <string name="onboard_002">After the %1$s items below are done, the app can receive notifications reliably and stay in the background.\nReturning to this page re-checks automatically.</string>
+    <plurals name="onboard_002">
+        <item quantity="one">After the %1$d item below is done, the app can receive notifications reliably and stay in the background.\nReturning to this page re-checks automatically.</item>
+        <item quantity="other">After the %1$d items below are done, the app can receive notifications reliably and stay in the background.\nReturning to this page re-checks automatically.</item>
+    </plurals>
     <string name="onboard_003">Background service (foreground service)</string>
     <string name="onboard_004">Keeps a notification in the shade so the service is not killed by the system; returns automatically if removed from recents</string>
     <string name="onboard_005">Capture notifications</string>
@@ -413,9 +492,18 @@
     <string name="perms_001">On</string>
     <string name="perms_002">Off · %1$s</string>
     <string name="perms_003">Needs manual check · %1$s</string>
-    <string name="perms_004">All %1$s permissions are on</string>
-    <string name="perms_005">Auto-detect checks passed; %1$s items need manual confirmation</string>
-    <string name="perms_006">%1$s items to handle (done %2$s/%3$s)</string>
+    <plurals name="perms_004">
+        <item quantity="one">%1$d permission is on</item>
+        <item quantity="other">All %1$d permissions are on</item>
+    </plurals>
+    <plurals name="perms_005">
+        <item quantity="one">Auto-detect checks passed; %1$d item needs manual confirmation</item>
+        <item quantity="other">Auto-detect checks passed; %1$d items need manual confirmation</item>
+    </plurals>
+    <plurals name="perms_006">
+        <item quantity="one">%1$d item to handle (done %2$s\/%3$s)</item>
+        <item quantity="other">%1$d items to handle (done %2$s\/%3$s)</item>
+    </plurals>
     <string name="perms_007">Can\'t open Notification access settings; go to System settings → Notification access manually.</string>
     <string name="perms_008">Can\'t open system settings; go to System settings → Notifications manually.</string>
     <string name="perms_009">Can\'t open battery optimization settings; go to System settings → Battery optimization manually.</string>
@@ -517,7 +605,10 @@
     <string name="running_067">Failed: %1$s</string>
     <string name="running_068">Cannot open: %1$s</string>
     <string name="runparse_001">No memory data parsed (the dumpsys meminfo format may differ on this ROM)</string>
-    <string name="check_001">%1$s items need attention</string>
+    <plurals name="check_001">
+        <item quantity="one">%1$d item needs attention</item>
+        <item quantity="other">%1$d items need attention</item>
+    </plurals>
     <string name="check_002">Partly available (%1$s limited)</string>
     <string name="check_003">All good</string>
     <string name="check_004">Notification access</string>
@@ -595,9 +686,15 @@
     <string name="settings_027">App / channel</string>
     <string name="settings_028">Apps %1$s\nChannels %2$s</string>
     <string name="settings_029">Block rules</string>
-    <string name="settings_030">%1$s items</string>
+    <plurals name="settings_030">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <string name="settings_031">Snooze rules</string>
-    <string name="settings_032">%1$s items</string>
+    <plurals name="settings_032">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <string name="settings_033">Block rules</string>
     <string name="settings_034">Snooze rules</string>
     <string name="settings_035">Hide self-check details ▴</string>
@@ -608,7 +705,10 @@
     <string name="settings_040">Current mode: %1$s</string>
     <string name="settings_041">Reading…</string>
     <string name="settings_042">Re-reading channels…</string>
-    <string name="settings_043">Read %1$s apps (including clone space)</string>
+    <plurals name="settings_043">
+        <item quantity="one">Read %1$d app (including clone space)</item>
+        <item quantity="other">Read %1$d apps (including clone space)</item>
+    </plurals>
     <string name="settings_044">Read failed: %1$s</string>
     <string name="settings_045">Running apps</string>
     <string name="settings_046">Processes · services · memory (needs Root or Shizuku)</string>
@@ -743,18 +843,39 @@
     <string name="trash_001">Trash</string>
     <string name="trash_002">Clear trash</string>
     <string name="trash_003">Deleted %1$s</string>
-    <string name="trash_004">Block rules %1$s</string>
-    <string name="trash_005">Snooze rules %1$s</string>
+    <plurals name="trash_004">
+        <item quantity="one">Block rule %1$d</item>
+        <item quantity="other">Block rules %1$d</item>
+    </plurals>
+    <plurals name="trash_005">
+        <item quantity="one">Snooze rule %1$d</item>
+        <item quantity="other">Snooze rules %1$d</item>
+    </plurals>
     <string name="trash_006">Keep</string>
-    <string name="trash_007">%1$s days</string>
-    <string name="trash_008">Deleted records are kept %1$s days, then removed automatically</string>
+    <plurals name="trash_007">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="trash_008">
+        <item quantity="one">Deleted records are kept %1$d day, then removed automatically</item>
+        <item quantity="other">Deleted records are kept %1$d days, then removed automatically</item>
+    </plurals>
     <string name="trash_009">No deleted records.\nSwipe a notification left in Messages → Delete and it appears here (recoverable).\n</string>
-    <string name="trash_010">Notifications older than 48 hours are moved here automatically, kept %1$s days then deleted.\n</string>
+    <plurals name="trash_010">
+        <item quantity="one">Notifications older than 48 hours are moved here automatically, kept %1$d day then deleted.\n</item>
+        <item quantity="other">Notifications older than 48 hours are moved here automatically, kept %1$d days then deleted.\n</item>
+    </plurals>
     <string name="trash_011">Block / snooze rules live in the other two tabs and never expire; clearing trash doesn\'t touch them.</string>
-    <string name="trash_012">%1$s items · kept %2$s days, auto-deleted when expired · tap to restore, \"Delete\" on the right to purge</string>
+    <plurals name="trash_012">
+        <item quantity="one">%1$d item · kept %2$d days, auto-deleted when expired · tap to restore, \"Delete\" on the right to purge</item>
+        <item quantity="other">%1$d items · kept %2$d days, auto-deleted when expired · tap to restore, \"Delete\" on the right to purge</item>
+    </plurals>
     <string name="trash_013">No deleted records in trash</string>
     <string name="trash_014">Clear deleted records?</string>
-    <string name="trash_015">Permanently deletes %1$s deleted records; this cannot be undone.\nBlock / snooze rules are not affected.</string>
+    <plurals name="trash_015">
+        <item quantity="one">Permanently deletes %1$d deleted record; this cannot be undone.\nBlock \/ snooze rules are not affected.</item>
+        <item quantity="other">Permanently deletes %1$d deleted records; this cannot be undone.\nBlock \/ snooze rules are not affected.</item>
+    </plurals>
     <string name="trash_016">Clear</string>
     <string name="trash_017">Press again to confirm</string>
     <string name="trash_018">Clearing deleted records cannot be undone.</string>
@@ -768,12 +889,18 @@
     <string name="trash_026">Delete</string>
     <string name="trash_027">Deleted permanently</string>
     <string name="trash_028">(no title)</string>
-    <string name="trash_029">%1$s items · deleted %2$s · tap to restore</string>
+    <plurals name="trash_029">
+        <item quantity="one">%1$d item · deleted %2$s · tap to restore</item>
+        <item quantity="other">%1$d items · deleted %2$s · tap to restore</item>
+    </plurals>
     <string name="trash_030">Delete</string>
     <string name="trash_031">Restored \"%1$s\"</string>
     <string name="trash_032">Restore failed: record is gone</string>
     <string name="trash_033">No block rules.\nSwipe a notification left in Messages → Block; later notifications on that channel are closed automatically and the rule is listed here (never expires).</string>
-    <string name="trash_034">%1$s rules · per app + channel · never expires · tap a rule to cancel</string>
+    <plurals name="trash_034">
+        <item quantity="one">%1$d rule · per app + channel · never expires · tap a rule to cancel</item>
+        <item quantity="other">%1$d rules · per app + channel · never expires · tap a rule to cancel</item>
+    </plurals>
     <string name="trash_035">Cancelling only deletes the rule: new notifications on this channel show up again; notifications already closed cannot be recovered.\n</string>
     <string name="trash_036">Blocking does not touch system channel settings, and does not affect records in trash.</string>
     <string name="trash_037">Active</string>
@@ -790,7 +917,10 @@
     <string name="trash_048">Restore rule</string>
     <string name="trash_049">Restored: %1$s / %2$s</string>
     <string name="trash_050">No snooze rules.\nPick \"Snooze this channel…\" on a notification to snooze per channel; it expires automatically.</string>
-    <string name="trash_051">%1$s rules · per channel · auto-restores on expiry · tap a rule to cancel</string>
+    <plurals name="trash_051">
+        <item quantity="one">%1$d rule · per channel · auto-restores on expiry · tap a rule to cancel</item>
+        <item quantity="other">%1$d rules · per channel · auto-restores on expiry · tap a rule to cancel</item>
+    </plurals>
     <string name="trash_052">After cancelling, this rule is deleted, new notifications on this channel show up normally, and snoozed ones are put back.</string>
     <string name="trash_053">Package: %1$s</string>
     <string name="trash_054"> · Clone (user %1$s)</string>
@@ -805,7 +935,10 @@
     <string name="trash_063">Snoozed notifications are put back immediately (any that fail just expire on their own).</string>
     <string name="trash_064">Cancel snooze</string>
     <string name="trash_065">Snooze cancelled</string>
-    <string name="trash_066">, %1$s notifications put back</string>
+    <plurals name="trash_066">
+        <item quantity="one">, %1$d notification put back</item>
+        <item quantity="other">, %1$d notifications put back</item>
+    </plurals>
     <string name="trash_067">Export rules</string>
     <string name="trash_068">%1$s block · %2$s snooze, saved as JSON</string>
     <string name="trash_069">Import rules</string>
@@ -813,7 +946,14 @@
     <string name="trash_071">Clear all rules</string>
     <string name="trash_072">%1$s block · %2$s snooze</string>
     <string name="trash_073">Clear all rules?</string>
-    <string name="trash_074">Deletes %1$s block rules and %2$s snooze rules.\n</string>
+    <plurals name="trash_074">
+        <item quantity="one">Deletes %1$d block rule</item>
+        <item quantity="other">Deletes %1$d block rules</item>
+    </plurals>
+    <plurals name="trash_074b">
+        <item quantity="one"> and %1$d snooze rule.\n</item>
+        <item quantity="other"> and %1$d snooze rules.\n</item>
+    </plurals>
     <string name="trash_075">· After a block rule is deleted, new notifications on these channels show up again;\n</string>
     <string name="trash_076">· After a snooze rule is deleted, new notifications on this channel show up normally, and snoozed ones are put back.\n</string>
     <string name="trash_077">Notifications already closed cannot be recovered.</string>
@@ -822,7 +962,10 @@
     <string name="trash_080">Clear all rules? This cannot be undone.</string>
     <string name="trash_081">Clear all</string>
     <string name="trash_082">Cleared all rules</string>
-    <string name="trash_083">, %1$s notifications put back</string>
+    <plurals name="trash_083">
+        <item quantity="one">, %1$d notification put back</item>
+        <item quantity="other">, %1$d notifications put back</item>
+    </plurals>
     <string name="trash_084">No rules to export</string>
     <string name="trash_085">Can\'t open the file picker: %1$s</string>
     <string name="trash_086">Can\'t open the file picker: %1$s</string>
@@ -835,7 +978,14 @@
     <string name="trash_093">Import failed: %1$s</string>
     <string name="trash_094">\n… %1$s more</string>
     <string name="trash_095">Import risky rules?</string>
-    <string name="trash_096">%1$s block rules and %2$s snooze rules.\n\n</string>
+    <plurals name="trash_096">
+        <item quantity="one">%1$d block rule</item>
+        <item quantity="other">%1$d block rules</item>
+    </plurals>
+    <plurals name="trash_096b">
+        <item quantity="one"> and %1$d snooze rule.\n\n</item>
+        <item quantity="other"> and %1$d snooze rules.\n\n</item>
+    </plurals>
     <string name="trash_097">%1$s of them involve system packages or security-related channels:\n%2$s\n\n</string>
     <string name="trash_098">These channels may affect security alerts, debugging state or system features. Parsing the file changes nothing; only tapping \"Import\" writes it.</string>
     <string name="trash_099">Import</string>
@@ -845,7 +995,10 @@
     <string name="trash_103">Just now</string>
     <string name="trash_104">%1$s min ago</string>
     <string name="trash_105">%1$s h ago</string>
-    <string name="trash_106">%1$s days ago</string>
+    <plurals name="trash_106">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
     <string name="uictl_001">Back</string>
     <string name="uictl_002">Refresh</string>
     <string name="uictl_003">Refresh</string>

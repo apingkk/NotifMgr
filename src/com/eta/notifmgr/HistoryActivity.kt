@@ -265,11 +265,11 @@ class HistoryActivity : Activity() {
         footer = null
         curList = list
         rendered = 0
-        tvSub.text = Str.s(R.string.history_010, all.size)
+        tvSub.text = Str.q(R.plurals.history_010, all.size, all.size)
 
         if (list.isEmpty()) {
             content.addView(text(
-                if (all.isEmpty()) Str.s(R.string.history_011, History.MAX_GROUPS)
+                if (all.isEmpty()) Str.q(R.plurals.history_011, History.MAX_GROUPS, History.MAX_GROUPS)
                 else if (query.isNotEmpty()) Str.s(R.string.history_012, query)
                 else Str.s(R.string.history_013),
                 c.onSurfaceVariant, Typo.bodySmall).apply { setPadding(0, dp(8), 0, 0) })
@@ -361,7 +361,7 @@ class HistoryActivity : Activity() {
                 if (open) expanded.remove(key) else expanded.add(key)
                 forceRefresh()
             }
-            contentDescription = Str.s(R.string.history_015, app, g.title, g.count)
+            contentDescription = Str.q(R.plurals.history_015, g.count, app, g.title, g.count)
         }
 
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
@@ -629,13 +629,13 @@ class HistoryActivity : Activity() {
             Str.s(R.string.history_032),
             Str.s(R.string.history_033, app, chName, ch) +
                 Str.s(R.string.history_034) +
-                Str.s(R.string.history_035, cnt) +
+                Str.q(R.plurals.history_035, cnt, cnt) +
                 Str.s(R.string.history_036) +
                 (if (risky) Str.s(R.string.history_037) else ""),
             Str.s(R.string.history_038), c) {
             val moved = hideTypeNow(this, g.pkg, ch, g.userId, chName, g.entries.firstOrNull()?.imp ?: -1)
             swipeOpenKey = null
-            toast(Str.s(R.string.history_039, chName, moved))
+            toast(Str.q(R.plurals.history_039, moved, chName, moved))
             forceRefresh()
         }
     }

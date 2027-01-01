@@ -126,7 +126,7 @@ fun Activity.releaseHeldAll(refresh: () -> Unit = {}) {
     }
     if (ok > 0) {
         val more = if (pend.size > 30) Str.s(R.string.menu_034, pend.size - 30) else ""
-        tst(Str.s(R.string.menu_035, ok, more))
+        tst(Str.q(R.plurals.menu_035, ok, ok, more))
     } else {
         tst(Str.s(R.string.menu_036))
     }
@@ -138,10 +138,10 @@ fun Activity.askClearAll(c: M3, refresh: () -> Unit = {}) {
     val n = History.all(this).sumOf { it.count }
     if (n == 0) { tst(Str.s(R.string.menu_037)); return }
     confirmDialog(Str.s(R.string.menu_038),
-        Str.s(R.string.menu_039, n) +
+        Str.q(R.plurals.menu_039, n, n) +
             Str.s(R.string.menu_040) +
             Str.s(R.string.menu_041) +
-            Str.s(R.string.menu_042, History.trashDays(this)),
+            Str.q(R.plurals.menu_042, History.trashDays(this), History.trashDays(this)),
         Str.s(R.string.menu_043), c) {
         val (moved, cancelled, held) = clearAllNow(this)
         refresh()
@@ -177,7 +177,7 @@ fun Activity.askClearRecorded(c: M3, refresh: () -> Unit = {}) {
     val n = ListenerService.items().size
     if (n == 0) { tst(Str.s(R.string.menu_047)); return }
     confirmDialog(Str.s(R.string.menu_048),
-        Str.s(R.string.menu_049, n) +
+        Str.q(R.plurals.menu_049, n, n) +
             Str.s(R.string.menu_050) +
             Str.s(R.string.menu_051),
         Str.s(R.string.menu_052), c) {
@@ -188,7 +188,7 @@ fun Activity.askClearRecorded(c: M3, refresh: () -> Unit = {}) {
             failed > 0 -> Str.s(R.string.menu_054, failed)
             else -> ""
         }
-        tst(Str.s(R.string.menu_055, cancelled, tail))
+        tst(Str.q(R.plurals.menu_055, cancelled, cancelled, tail))
     }
 }
 

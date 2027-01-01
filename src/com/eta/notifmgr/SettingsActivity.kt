@@ -199,8 +199,8 @@ class SettingsActivity : Activity() {
                 Tile(Str.s(R.string.settings_021), if (r.connected) Str.s(R.string.settings_022) else Str.s(R.string.settings_023)),
                 Tile(Str.s(R.string.settings_024), r.types?.let { if ((it and 15) == 15) Str.s(R.string.settings_025) else "$it" } ?: Str.s(R.string.settings_026)),
                 Tile(Str.s(R.string.settings_027), if (r.apps > 0) Str.s(R.string.settings_028, r.apps, r.channels) else "—"),
-                Tile(Str.s(R.string.settings_029), Str.s(R.string.settings_030, r.hidden), 1),
-                Tile(Str.s(R.string.settings_031), Str.s(R.string.settings_032, r.snooze), 2)
+                Tile(Str.s(R.string.settings_029), Str.q(R.plurals.settings_030, r.hidden, r.hidden), 1),
+                Tile(Str.s(R.string.settings_031), Str.q(R.plurals.settings_032, r.snooze, r.snooze), 2)
             )
             val tileKey = tiles.joinToString("|") { it.value } + "|" + c.isDark
             val animate = tileKey != lastTileKey
@@ -344,7 +344,7 @@ class SettingsActivity : Activity() {
                 val err = ChanStore.suError
                 runOnUiThread {
                     chansBusy = false
-                    toast(if (err.isEmpty()) Str.s(R.string.settings_043, m.size) else Str.s(R.string.settings_044, err.take(100)))
+                    toast(if (err.isEmpty()) Str.q(R.plurals.settings_043, m.size, m.size) else Str.s(R.string.settings_044, err.take(100)))
                     runSelfCheck()
                     forceRefresh()
                 }

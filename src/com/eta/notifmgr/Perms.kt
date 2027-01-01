@@ -50,9 +50,9 @@ object Perms {
 
     data class Summary(val kind: SumKind, val total: Int, val done: Int, val todo: Int, val manual: Int) {
         fun text(): String = when (kind) {
-            SumKind.ALL_ON -> Str.s(R.string.perms_004, total)
-            SumKind.AUTO_OK_MANUAL -> Str.s(R.string.perms_005, manual)
-            SumKind.PROGRESS -> Str.s(R.string.perms_006, todo, done, total)
+            SumKind.ALL_ON -> Str.q(R.plurals.perms_004, total, total)
+            SumKind.AUTO_OK_MANUAL -> Str.q(R.plurals.perms_005, manual, manual)
+            SumKind.PROGRESS -> Str.q(R.plurals.perms_006, todo, todo, done, total)
         }
     }
 
