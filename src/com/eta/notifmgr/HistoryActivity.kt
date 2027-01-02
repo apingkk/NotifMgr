@@ -346,7 +346,8 @@ class HistoryActivity : Activity() {
 
     /**
      * 应用头：图标 + 应用名 + 最新标题/摘要 + 总条数角标 + 折叠箭头；点击展开/收起。
-     * 取色：左侧 3dp 色条 / 图标圆底 / 描边 / 底板 5% 混色都用应用图标主色（AppAccent，取不到退回主题色）。
+     * 背景：无边框圆角填充 = 主题低饱和容器色；按压态整块加深（不描边、不加阴影）。
+     * 取色只剩图标圆底用应用图标主色（AppAccent，取不到退回主题色）。
      */
     private fun appHeader(b: AppBlock, now: Long): View {
         val pm = packageManager
@@ -355,11 +356,8 @@ class HistoryActivity : Activity() {
         val latest = b.groups.first()
         val accent = AppAccent.of(pm, b.pkg).let { if (it == 0) c.primary else it }
         val box = FrameLayout(this).apply {
-            background = RippleDrawable(
-                ColorStateList.valueOf(tint(c.onSurface, 0.08f)),
-                rounded(this@HistoryActivity, blend(c.surfaceContainerLow, accent, 0.03f), 18,
-                    tint(accent, 0.30f), 1),
-                null)
+            background = pressFill(c.surfaceContainerLow,
+                blend(c.surfaceContainerLow, c.onSurface, 0.10f), 18)
             isClickable = true
             setOnClickListener {
                 // 搜索时强制全展开，点了不改状态
@@ -369,15 +367,11 @@ class HistoryActivity : Activity() {
             }
             contentDescription = Str.q(R.plurals.history_048, b.total, app, b.total)
         }
-        // 左侧 3dp 色条（上下各留 10dp，不顶到圆角）
-        box.addView(View(this).apply { background = rounded(this@HistoryActivity, tint(accent, 0.55f), 2) },
-            FrameLayout.LayoutParams(dp(3), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START)
-                .apply { topMargin = dp(10); bottomMargin = dp(10) })
 
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(12), dp(14), dp(12))
+            setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         // 图标圆底：同应用色 16% 衬在图标后面
         val iconBox = FrameLayout(this).apply {

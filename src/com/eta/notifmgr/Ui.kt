@@ -11,6 +11,7 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.util.TypedValue
 import android.view.View
@@ -54,6 +55,16 @@ fun rounded(ctx: Context, color: Int, radiusDp: Int, strokeColor: Int = 0, strok
         cornerRadius = ctx.dp(radiusDp).toFloat()
         setColor(color)
         if (strokeDp > 0) setStroke(ctx.dp(strokeDp), strokeColor)
+    }
+
+/**
+ * 无边框圆角填充 + 按压整块加深：normal = fill，pressed = pressedFill。
+ * pressedFill 用 `blend(fill, onSurface, 0.10)` —— 浅色模式向深色混（变暗），深色模式向浅色混（变亮），两边都是「加深」。
+ */
+fun Context.pressFill(fill: Int, pressedFill: Int, radiusDp: Int): Drawable =
+    StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), rounded(this@pressFill, pressedFill, radiusDp))
+        addState(intArrayOf(), rounded(this@pressFill, fill, radiusDp))
     }
 
 // ---------------- 文本 & 标签 ----------------

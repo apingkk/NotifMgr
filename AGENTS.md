@@ -637,3 +637,6 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   应用头去掉「N 组」chip，`plurals.history_049` 已删（资源现为各 845 string + 66 plurals）。
 - **顶部空白 bug（NavHider → BottomNav.kt）**：旧规则 `y <= 6dp` 才 show；刷新重建 / 恢复滚动位置时 scrollY 落在 `0 < y < 顶栏高度`，顶栏保持 hidden 而内容区顶部还有 `paddingTop = 顶栏高度` → 顶部露出一整截空白。
   改为 `y <= (header?.height ?: 0) + 6dp` 一律 show（顶栏整块滚出去之后才跟随上滑收起）。真机验证：滚一小段顶栏仍显示、滚过顶栏高度后隐藏，无空白。
+- **样式调整（同日晚）**：应用头改成「无边框圆角填充」——去掉左侧 3dp 色条、去掉 1dp 描边、底板不再混应用色；
+  `pressFill(fill, pressedFill, radius)`（Ui.kt，StateListDrawable）normal = `c.surfaceContainerLow`、pressed = `blend(c.surfaceContainerLow, c.onSurface, 0.10)`（浅色变暗/深色变亮），无阴影。
+  应用色现在只用于图标 16% 圆底。消息行仍是透明 + 浅涟漪。
