@@ -103,6 +103,7 @@
         <item quantity="other">，%1$d 条通知已放回</item>
     </plurals>
     <string name="actions_060">（没有正在延时的通知）</string>
+    <string name="actions_061">自定义时间…</string>
     <string name="menu_001">回收站</string>
     <string name="menu_002">把收起的通知放回通知栏</string>
     <string name="menu_003">只清空通知栏</string>
@@ -282,6 +283,7 @@
     </plurals>
     <string name="channels_070">已放行此渠道：%1$s（不接管）</string>
     <string name="channels_071">打不开: %1$s</string>
+    <string name="channels_072">自定义时间…</string>
     <string name="hidden_001">未知</string>
     <string name="history_001">有新记录 · 点这里刷新</string>
     <string name="history_002">消息</string>
@@ -340,6 +342,12 @@
     <string name="history_045">%1$s 小时前</string>
     <string name="history_046">昨天</string>
     <string name="history_047">%1$s 小时前</string>
+    <plurals name="history_048">
+        <item quantity="other">%1$s，%2$d 条通知</item>
+    </plurals>
+    <plurals name="history_049">
+        <item quantity="other">%1$d 组</item>
+    </plurals>
     <string name="keep_001">后台常驻</string>
     <string name="keep_002">保持通知监听服务在线用的低优先级通知</string>
     <string name="keep_003">通知收纳正在运行</string>
@@ -659,7 +667,12 @@
     <string name="check_041">需 Root / Shizuku 才能读</string>
     <string name="check_042">普通模式下读不到 notification_policy.xml</string>
     <string name="check_043">本地规则</string>
-    <string name="check_044">屏蔽规则 %1$s 条 · 延时规则 %2$s 条</string>
+    <plurals name="check_044">
+        <item quantity="other">屏蔽规则 %1$d 条</item>
+    </plurals>
+    <plurals name="check_044b">
+        <item quantity="other">延时规则 %1$d 条</item>
+    </plurals>
     <string name="check_045">对话</string>
     <string name="check_046">提醒</string>
     <string name="check_047">静默</string>
@@ -935,11 +948,21 @@
         <item quantity="other">，%1$d 条通知已放回</item>
     </plurals>
     <string name="trash_067">导出规则</string>
-    <string name="trash_068">屏蔽 %1$s 条 · 延时 %2$s 条，保存为 JSON</string>
+    <plurals name="trash_068">
+        <item quantity="other">屏蔽 %1$d 条</item>
+    </plurals>
+    <plurals name="trash_068b">
+        <item quantity="other">延时 %1$d 条，保存为 JSON</item>
+    </plurals>
     <string name="trash_069">导入规则</string>
     <string name="trash_070">从 JSON 合并进来，已存在的不覆盖</string>
     <string name="trash_071">清空全部规则</string>
-    <string name="trash_072">已屏蔽 %1$s 条 · 已延时 %2$s 条</string>
+    <plurals name="trash_072">
+        <item quantity="other">已屏蔽 %1$d 条</item>
+    </plurals>
+    <plurals name="trash_072b">
+        <item quantity="other">已延时 %1$d 条</item>
+    </plurals>
     <string name="trash_073">清空全部规则？</string>
     <plurals name="trash_074">
         <item quantity="other">将删除 %1$d 条屏蔽规则</item>
@@ -980,7 +1003,12 @@
     <string name="trash_098">这些渠道可能影响安全提示、调试状态或系统功能。解析文件不会改动任何设置，点「导入」才会写入。</string>
     <string name="trash_099">导入</string>
     <string name="trash_100">导入失败：%1$s</string>
-    <string name="trash_101">已导入：屏蔽 %1$s 条 · 延时 %2$s 条</string>
+    <plurals name="trash_101">
+        <item quantity="other">已导入：屏蔽 %1$d 条</item>
+    </plurals>
+    <plurals name="trash_101b">
+        <item quantity="other">延时 %1$d 条</item>
+    </plurals>
     <string name="trash_102">（跳过 %1$s 条）</string>
     <string name="trash_103">刚刚</string>
     <string name="trash_104">%1$s 分钟前</string>
@@ -1017,4 +1045,5 @@
     <string name="misc_002">没有输出（su/Shizuku 不可用？）</string>
     <string name="misc_003">未知错误</string>
     <string name="misc_004">未授权或弹窗被拒绝</string>
+    <string name="misc_005">请选择晚于现在的时间</string>
 </resources>

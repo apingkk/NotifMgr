@@ -461,11 +461,14 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 - `res/values/strings.xml` = **英文**（默认语言，其他语言回退到它）
 - `res/values-zh/strings.xml` = **中文**（简体；`values-zh` 对任意 zh-* 生效）
-- 两边 key 必须完全对齐（各 846 条 `<string>` + 57 条 `<plurals>`）。
+- 两边 key 必须完全对齐（各 845 条 `<string>` + 67 条 `<plurals>`）。
 - **⚠ 资源会自动 trim 首尾空格**（aapt2）：值开头/结尾用到的空格要写 `\u0020`（如 `\u0020· Clone`、`Exported at:\u0020`），
   直接写空格编译后会被吃掉，拼接出来就是 `微信· 分身`、`apps/ 657`、`off· 13 allowed` 这种粘连。改完可用
   `aapt2 dump resources <apk> | grep -A2 <key>` 确认空格还在。
 - 计数文案用 `<plurals>`（英文 one / other；中文 `values-zh` 只写 `other` 一项），数量占位符统一写 `%1$d`。
+- **一句里有两个计数**（屏蔽 N 条 · 延时 N 条）时拆成两条 plurals：主键 + `xxxb`（如 `check_044` / `check_044b`、
+  `trash_068` / `trash_068b`、`trash_072` / `trash_072b`、`trash_101` / `trash_101b`），Kotlin 里用 `" · "` 拼起来
+  （`getQuantityString` 只能按一个数量选词，单条资源没法同时处理两个数）。全量 plurals 已补齐，无遗留（2026-01-02）。
 
 取文案一律走 `Str.s(R.string.xxx, args...)`（`Str.kt`；`NotifApp.onCreate` 里 `Str.init(this)` 拿 applicationContext）。
 - **不要**在代码里写中文字面量（除了 `@Deprecated` 注解这类非 UI 文字）；新文案先加 string 资源，再用 `Str.s`。
@@ -600,3 +603,27 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - **v1.1.0（11）** 底部导航改成**小号居中胶囊**（图标 20dp + 10.5sp 字，`minimumWidth 68dp`，elevation 3dp）；`NavHider` 上滑隐藏 / 下拉显示（三个一级页面都接）；Main + Running 加 `SwipeRefreshLayout` 下拉刷新；设置页权限方式改三格分段选择器；设置 / 关于标题精简到 3–5 字（关于页「第三方库→依赖」「开源许可→许可」「源码/反馈→源码」）。
 - **v1.0.9（10）** 底部胶囊导航 `BottomNav.kt`（参考 KernelSU）：`Tab` 枚举 + `bottomNav(c, current) { switchTab(it) }` + `pageHeader(c, title, actions)`；三个一级页面（Main / Running / Settings）都挂导航栏，`switchTab` 用 FLAG_ACTIVITY_NO_ANIMATION + overridePendingTransition(0,0) + finish()（不叠返回栈）；去掉「▶ 运行」胶囊与 ☰ 里的「运行中应用 / 设置」项；**坑**：竖排 LinearLayout 里 `addView(text(...))` 默认宽 MATCH_PARENT，标签要 `gravity = Gravity.CENTER_HORIZONTAL` 才会居中。
 - 已装机的那个版本永远以 `dumpsys package com.eta.notifmgr | grep versionName` 为准。
+
+## 延时到自定义时间（2026-01-02，未发版）
+
+- `Actions.kt`：`pickUntilThen(onPicked: (Long) -> Unit)`（先 `DatePickerDialog` 再 `TimePickerDialog`，minDate=现在，
+  结果 ≤ 现在只 toast `misc_005` 不回调）；`snoozeTypeUntil(a, pkg, ch, chName, until, userId)`，`snoozeTypeNow` 改为
+  调它（`until = now + ms`），`Snoozed.put` 的 until 本来就是绝对毫秒，**数据结构没动、旧规则兼容**。
+- 入口两处：渠道页长按菜单尾部「自定义时间…」（`channels_072`，`ChannelsActivity.doSnoozeChannelUntil`）；
+  单条通知的延时对话框（`actions_061`，无渠道和按渠道两条路径都加了，按渠道那条在 `names` 末尾）。
+- 新文案：`actions_061` / `channels_072` / `misc_005`（中英各一份）。
+- 真机验收：微信渠道长按 → 自定义时间… → 日期（1月1日灰掉，minDate 生效）→ 时间对话框；取消后 `snooze.xml` 没有写入。
+
+## 消息页按应用折叠（2026-01-02，方案 A）
+
+- 只动展示层（`HistoryActivity`），`History` 的 `HistGroup` 归组键（包 + 槽位 + 标题 / 常驻按包 + 渠道）和 `history.json` 一律没动。
+- `refresh()` 里在时间排序之后再 `groupBy { "${pkg}|${userId}" }` → `curApps: List<AppBlock>`（key / pkg / userId / groups / total=条数合计 / lastTs=max）；
+  应用头按 `lastTs` 排（ asc 一致）。`CHUNK` 现在按**应用段**计（一个应用头 + 展开时它下面的组卡算一段）。
+- 折叠状态 `openApps: HashSet<String>`（key = `pkg|uN`，进程内保持，已进 `sig` 哈希）；默认折叠。
+  **`query` 非空时 `isOpen()` 恒 true**（搜索自动展开，点应用头不改状态）。
+- `appHeader()`：实心 `surfaceContainerLow` 圆角 18 + 细边（区别于玻璃卡片）；应用名 + 组数 chip（>1 才显示）+ 相对时间 / 最新标题 / 最新摘要一行 / 右侧总条数角标 + ⌃⌄；
+  `contentDescription` 用 `plurals.history_048`（"%1$s，%2$d 条通知"）。
+- 应用头下面的组卡 `card(g, now, showApp = false)`：不重复应用图标 / 应用名 / 左侧 12dp 缩进，`content.addView` 时 `marginStart/End = 12`。
+- 新 plurals：`history_048`（应用 + 条数，无障碍用）、`history_049`（%1$d 组）；中英各一份。
+- 有新记录暂停自动刷新的条件改成 `expanded.isNotEmpty() || openApps.isNotEmpty()`。
+- 真机验收：消息页 10 个应用头默认折叠（Nagram 132 条 / 29 组）；点 Nagram 展开出 29 张无图标组卡；搜「Mafari」只剩 1 组且自动展开；清空搜索恢复列表。

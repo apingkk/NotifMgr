@@ -105,6 +105,7 @@
         <item quantity="other">, %1$d notifications put back</item>
     </plurals>
     <string name="actions_060">(no snoozed notifications)</string>
+    <string name="actions_061">Custom time…</string>
     <string name="menu_001">Trash</string>
     <string name="menu_002">Put held notifications back in the shade</string>
     <string name="menu_003">Clear the shade only</string>
@@ -297,6 +298,7 @@
     </plurals>
     <string name="channels_070">Allowed this channel: %1$s (not collected)</string>
     <string name="channels_071">Cannot open: %1$s</string>
+    <string name="channels_072">Custom time…</string>
     <string name="hidden_001">Unknown</string>
     <string name="history_001">New records · tap to refresh</string>
     <string name="history_002">Messages</string>
@@ -360,6 +362,14 @@
     <string name="history_045">%1$s h ago</string>
     <string name="history_046">Yesterday</string>
     <string name="history_047">%1$s h ago</string>
+    <plurals name="history_048">
+        <item quantity="one">%1$s, %2$d notification</item>
+        <item quantity="other">%1$s, %2$d notifications</item>
+    </plurals>
+    <plurals name="history_049">
+        <item quantity="one">%1$d thread</item>
+        <item quantity="other">%1$d threads</item>
+    </plurals>
     <string name="keep_001">Background service</string>
     <string name="keep_002">Low-priority notification that keeps the listener service online</string>
     <string name="keep_003">NotifMgr is running</string>
@@ -696,7 +706,14 @@
     <string name="check_041">Needs Root / Shizuku</string>
     <string name="check_042">Notification access can\'t be read in Normal mode</string>
     <string name="check_043">Local rules</string>
-    <string name="check_044">Block rules %1$s · Snooze rules %2$s</string>
+    <plurals name="check_044">
+        <item quantity="one">Block rule %1$d</item>
+        <item quantity="other">Block rules %1$d</item>
+    </plurals>
+    <plurals name="check_044b">
+        <item quantity="one">Snooze rule %1$d</item>
+        <item quantity="other">Snooze rules %1$d</item>
+    </plurals>
     <string name="check_045">Conversation</string>
     <string name="check_046">Alert</string>
     <string name="check_047">Silent</string>
@@ -986,11 +1003,25 @@
         <item quantity="other">, %1$d notifications put back</item>
     </plurals>
     <string name="trash_067">Export rules</string>
-    <string name="trash_068">%1$s block · %2$s snooze, saved as JSON</string>
+    <plurals name="trash_068">
+        <item quantity="one">%1$d block rule</item>
+        <item quantity="other">%1$d block rules</item>
+    </plurals>
+    <plurals name="trash_068b">
+        <item quantity="one">%1$d snooze rule, saved as JSON</item>
+        <item quantity="other">%1$d snooze rules, saved as JSON</item>
+    </plurals>
     <string name="trash_069">Import rules</string>
     <string name="trash_070">Merged from JSON; existing rules are not overwritten</string>
     <string name="trash_071">Clear all rules</string>
-    <string name="trash_072">%1$s block · %2$s snooze</string>
+    <plurals name="trash_072">
+        <item quantity="one">%1$d block rule</item>
+        <item quantity="other">%1$d block rules</item>
+    </plurals>
+    <plurals name="trash_072b">
+        <item quantity="one">%1$d snooze rule</item>
+        <item quantity="other">%1$d snooze rules</item>
+    </plurals>
     <string name="trash_073">Clear all rules?</string>
     <plurals name="trash_074">
         <item quantity="one">Deletes %1$d block rule</item>
@@ -1036,7 +1067,14 @@
     <string name="trash_098">These channels may affect security alerts, debugging state or system features. Parsing the file changes nothing; only tapping \"Import\" writes it.</string>
     <string name="trash_099">Import</string>
     <string name="trash_100">Import failed: %1$s</string>
-    <string name="trash_101">Imported: %1$s block · %2$s snooze</string>
+    <plurals name="trash_101">
+        <item quantity="one">Imported: %1$d block rule</item>
+        <item quantity="other">Imported: %1$d block rules</item>
+    </plurals>
+    <plurals name="trash_101b">
+        <item quantity="one">%1$d snooze rule</item>
+        <item quantity="other">%1$d snooze rules</item>
+    </plurals>
     <string name="trash_102">(%1$s skipped)</string>
     <string name="trash_103">Just now</string>
     <string name="trash_104">%1$s min ago</string>
@@ -1074,4 +1112,5 @@
     <string name="misc_002">no output (su/Shizuku unavailable?)</string>
     <string name="misc_003">Unknown error</string>
     <string name="misc_004">Not authorized, or prompt dismissed</string>
+    <string name="misc_005">Pick a time later than now</string>
 </resources>

@@ -33,6 +33,16 @@ import java.util.Locale
  * - 时间：刚刚 / N 分钟前 / N 小时前 / 昨天 / MM-dd；支持筛选与时间倒序
  */
 class HistoryActivity : Activity() {
+    /** 消息页里一个应用（含分身空间）的一段：应用头 + 它下面的通知组 */
+    private class AppBlock(
+        val key: String,
+        val pkg: String,
+        val userId: Int,
+        val groups: List<HistGroup>,
+        val total: Int,
+        val lastTs: Long
+    )
+
     private lateinit var c: M3
     private lateinit var content: LinearLayout
     private lateinit var filterRow: LinearLayout
@@ -48,6 +58,8 @@ class HistoryActivity : Activity() {
     /** 搜索词（匹配应用名 / 标题 / 通知内容 / 包名）；不持久化，切页面会清空 */
     private var query = ""
     private val expanded = HashSet<String>()
+    /** 已展开的应用头（按 pkg + 用户空间；默认折叠，进程内保持） *\/ */
+    private val openApps = HashSet<String>()
     /** 当前左滑展开的卡片 key（同时只开一个） */
     private var swipeOpenKey: String? = null
     /** key → 可平移的卡片 View（重建后要重新登记，才能把已展开的卡复位） */
@@ -61,7 +73,7 @@ class HistoryActivity : Activity() {
         override fun run() {
             val changed = History.stamp() != builtStamp
             // 有展开的组时暂停自动刷新，免得正在看的内容被重建、点错条目
-            if (changed && expanded.isNotEmpty()) {
+            if (changed && (expanded.isNotEmpty() || openApps.isNotEmpty())) {
                 // 正在展开看内容 → 不重建列表，只提示有新记录
                 if (newBar.visibility != View.VISIBLE) {
                     newBar.visibility = View.VISIBLE
@@ -75,9 +87,9 @@ class HistoryActivity : Activity() {
     }
     /** 上一次真正建列表时的版本号 */
     private var builtStamp = ""
-    /** 当前列表（懒加载用；最多 200 组，一次全建会有 200 张带左滑手势的卡） */
-    private var curList: List<HistGroup> = emptyList()
-    /** 当前已经建出多少张卡 */
+    /** 当前列表（懒加载用；按应用分包，一次全建会有 200 张带左滑手势的卡） */
+    private var curApps: List<AppBlock> = emptyList()
+    /** 当前已经建出多少个应用段（应用头 + 展开时下面的组卡） */
     private var rendered = 0
     /** 「上滑加载更多」提示行（永远是 content 的最后一个子 View） */
     private var footer: TextView? = null
@@ -245,7 +257,8 @@ class HistoryActivity : Activity() {
 
     private fun refresh() {
         History.sweep(this)   // 超 48 小时移入回收站、回收站到期清除
-        val sig = History.stamp() + "|" + c.isDark + "|" + filter + "|" + asc + "|" + query + "|" + expanded.hashCode()
+        val sig = History.stamp() + "|" + c.isDark + "|" + filter + "|" + asc + "|" + query +
+            "|" + expanded.hashCode() + "|" + openApps.hashCode()
         if (sig == lastSig) return
         lastSig = sig
         builtStamp = History.stamp()
@@ -257,13 +270,19 @@ class HistoryActivity : Activity() {
         val all = History.all(this)
         val list = all.filter { match(it, now) }
             .let { if (asc) it.sortedBy { g -> g.lastTs } else it.sortedByDescending { g -> g.lastTs } }
+        // 按应用（含用户空间）二次分组：应用头按组内最新一条的时间排；组内顺序沿用上面的时间序
+        val blocks = list.groupBy { "${it.pkg}|${it.userId}" }
+            .map { (k, gs) ->
+                AppBlock(k, gs[0].pkg, gs[0].userId, gs, gs.sumOf { it.count }, gs.maxOf { it.lastTs })
+            }
+            .sortedWith(if (asc) compareBy { it.lastTs } else compareByDescending { it.lastTs })
 
         content.removeAllViews()
         swipeViews.clear()
         swipeRows.clear()
         swipeBg.clear()
         footer = null
-        curList = list
+        curApps = blocks
         rendered = 0
         tvSub.text = Str.q(R.plurals.history_010, all.size, all.size)
 
@@ -285,31 +304,104 @@ class HistoryActivity : Activity() {
         footer = f
         content.addView(f, lp())
         appendNext()
-        // 刷新前已经滚得很下面：把建过的条数补齐，滚动位置才不会跳回上面
-        while (rendered < prevRendered && rendered < curList.size) appendNext()
+        // 刷新前已经滚得很下面：把建过的段数补齐，滚动位置才不会跳回上面
+        while (rendered < prevRendered && rendered < curApps.size) appendNext()
         // 重建后尽量回到原位置（不是展开/收起导致的跳动）
         scroll.post { scroll.scrollTo(0, keepY.coerceAtMost(scroll.getChildAt(0)?.height ?: keepY)) }
     }
 
-    /** 追加一批历史卡片（footer 始终是 content 的最后一个子 View，插在它前面） */
+    /** 这个应用段现在是否展开：搜索时全部强制展开（否则命中的内容看不见） */
+    private fun isOpen(b: AppBlock): Boolean = query.isNotEmpty() || openApps.contains(b.key)
+
+    /** 追加一批应用段（footer 始终是 content 的最后一个子 View，插在它前面） */
     private fun appendNext() {
-        if (rendered >= curList.size) return
+        if (rendered >= curApps.size) return
         val now = System.currentTimeMillis()
-        val end = minOf(rendered + CHUNK, curList.size)
+        val end = minOf(rendered + CHUNK, curApps.size)
         for (i in rendered until end) {
-            val g = curList[i]
-            val idx = (content.childCount - 1).coerceAtLeast(0)
-            content.addView(swipeWrap(g, card(g, now)), idx, lp().apply { bottomMargin = dp(8) })
+            val b = curApps[i]
+            content.addView(appHeader(b, now), (content.childCount - 1).coerceAtLeast(0),
+                lp().apply { bottomMargin = if (isOpen(b)) dp(4) else dp(8) })
+            if (!isOpen(b)) continue
+            b.groups.forEach { g ->
+                val idx = (content.childCount - 1).coerceAtLeast(0)
+                content.addView(swipeWrap(g, card(g, now, showApp = false)), idx, lp().apply {
+                    topMargin = dp(2); bottomMargin = dp(8)
+                    marginStart = dp(12); marginEnd = dp(12)
+                })
+            }
         }
         rendered = end
         footer?.let { f ->
-            if (rendered < curList.size) {
+            if (rendered < curApps.size) {
+                val total = curApps.sumOf { it.groups.size }
+                val shown = curApps.take(rendered).sumOf { it.groups.size }
                 f.visibility = View.VISIBLE
-                f.text = Str.s(R.string.history_014, rendered, curList.size)
+                f.text = Str.s(R.string.history_014, shown, total)
             } else {
                 f.visibility = View.GONE
             }
         }
+    }
+
+    /** 应用头：图标 + 应用名 + 组数 + 最新标题/摘要 + 总条数角标 + 折叠箭头；点击展开/收起 */
+    private fun appHeader(b: AppBlock, now: Long): View {
+        val pm = packageManager
+        val app = AppMeta.labelFor(pm, b.pkg, b.userId)
+        val open = isOpen(b)
+        val latest = b.groups.first()
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = RippleDrawable(
+                ColorStateList.valueOf(tint(c.onSurface, 0.08f)),
+                rounded(this@HistoryActivity, c.surfaceContainerLow, 18,
+                    tint(c.outlineVariant, 0.55f), 1),
+                null)
+            isClickable = true
+            setOnClickListener {
+                // 搜索时强制全展开，点了不改状态
+                if (query.isNotEmpty()) return@setOnClickListener
+                if (!openApps.remove(b.key)) openApps.add(b.key)
+                forceRefresh()
+            }
+            contentDescription = Str.q(R.plurals.history_048, b.total, app, b.total)
+        }
+        head.addView(appIcon(pm, b.pkg, 40))
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val line1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        line1.addView(text(app, c.onSurface, Typo.label, true), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (b.groups.size > 1) {
+            line1.addView(text(Str.q(R.plurals.history_049, b.groups.size, b.groups.size),
+                c.onSurfaceVariant, Typo.micro).apply {
+                setPadding(dp(6), dp(1), dp(6), dp(1))
+                background = rounded(this@HistoryActivity, tint(c.onSurfaceVariant, 0.12f), 8)
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { marginEnd = dp(8) })
+        }
+        line1.addView(text(relTime(latest.lastTs, now), c.onSurfaceVariant, Typo.label))
+        col.addView(line1)
+        col.addView(text(latest.title.ifEmpty { Str.s(R.string.history_017) }, c.onSurfaceVariant, Typo.body)
+            .apply { setPadding(0, dp(3), 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        if (latest.latestText.isNotEmpty()) {
+            col.addView(text(latest.latestText, c.onSurfaceVariant, Typo.caption).apply {
+                setPadding(0, dp(2), 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+            })
+        }
+        head.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
+
+        val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        right.addView(text("${b.total}", c.primary, Typo.label, true).apply {
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+            background = rounded(this@HistoryActivity, tint(c.primary, 0.14f), 9)
+        })
+        right.addView(text(if (open) "⌃" else "⌄", c.onSurfaceVariant, Typo.bodyLarge)
+            .apply { setPadding(0, dp(2), 0, 0) })
+        head.addView(right, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+        return head
     }
 
     /** 筛选命中：按这组最近一次的时间算 */
@@ -336,7 +428,7 @@ class HistoryActivity : Activity() {
         return label.contains(q, true)
     }
 
-    private fun card(g: HistGroup, now: Long): View {
+    private fun card(g: HistGroup, now: Long, showApp: Boolean = true): View {
         val pm = packageManager
         val app = AppMeta.labelFor(pm, g.pkg, g.userId)
         val key = g.key()
@@ -365,10 +457,13 @@ class HistoryActivity : Activity() {
         }
 
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
-        head.addView(appIcon(pm, g.pkg, 36))
+        // 在应用头下面时不再重复应用图标 / 应用名（应用头已经写了）
+        if (showApp) head.addView(appIcon(pm, g.pkg, 36))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val line1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        line1.addView(text(app, c.onSurfaceVariant, Typo.label), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // 在应用头下面时不再重复应用名（应用头已经写了），只留时间右对齐
+        if (showApp) line1.addView(text(app, c.onSurfaceVariant, Typo.label), lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        else line1.addView(View(this), lp(0, 1, 1f))
         if (!g.channel.isNullOrEmpty() && Hidden.contains(this, g.pkg, g.channel, g.userId)) {
             line1.addView(text(Str.s(R.string.history_016), c.tertiary, Typo.micro, true).apply {
                 setPadding(dp(6), dp(1), dp(6), dp(1))
@@ -386,7 +481,7 @@ class HistoryActivity : Activity() {
                 setPadding(0, dp(3), 0, 0); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
             })
         }
-        head.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
+        head.addView(col, lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = if (showApp) dp(12) else 0 })
 
         // 右侧：条数角标 + 折叠箭头
         val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }

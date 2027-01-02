@@ -363,12 +363,14 @@ class TrashActivity : Activity() {
 
     private fun rulesFooter(hidden: Int, snoozed: Int) {
         val box = card(c, c.surfaceContainerLow, 20, 0)
-        box.addView(actionRow(Str.s(R.string.trash_067), Str.s(R.string.trash_068, hidden, snoozed)) { exportRules() })
+        box.addView(actionRow(Str.s(R.string.trash_067),
+            Str.q(R.plurals.trash_068, hidden, hidden) + " · " + Str.q(R.plurals.trash_068b, snoozed, snoozed)) { exportRules() })
         box.addView(divider())
         box.addView(actionRow(Str.s(R.string.trash_069), Str.s(R.string.trash_070)) { importRules() })
         if (hidden + snoozed > 0) {
             box.addView(divider())
-            box.addView(actionRow(Str.s(R.string.trash_071), Str.s(R.string.trash_072, hidden, snoozed)) { askClearAllRules() })
+            box.addView(actionRow(Str.s(R.string.trash_071),
+                Str.q(R.plurals.trash_072, hidden, hidden) + " · " + Str.q(R.plurals.trash_072b, snoozed, snoozed)) { askClearAllRules() })
         }
         content.addView(box, lp().apply { topMargin = dp(14) })
     }
@@ -495,7 +497,8 @@ class TrashActivity : Activity() {
             runOnUiThread {
                 val r = res
                 if (r == null) { toast(Str.s(R.string.trash_100, err)); return@runOnUiThread }
-                toast(Str.s(R.string.trash_101, r.hidden, r.snooze) +
+                toast(Str.q(R.plurals.trash_101, r.hidden, r.hidden) + " · " +
+                    Str.q(R.plurals.trash_101b, r.snooze, r.snooze) +
                     (if (r.skipped > 0) Str.s(R.string.trash_102, r.skipped) else ""))
                 refresh()
             }

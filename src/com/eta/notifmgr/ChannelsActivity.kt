@@ -378,6 +378,7 @@ class ChannelsActivity : Activity() {
         opts += Str.s(R.string.channels_033)
         opts += Str.s(R.string.channels_034)
         opts += Str.s(R.string.channels_035)
+        opts += Str.s(R.string.channels_072)
         if (snooze != null) opts += Str.s(R.string.channels_036)
         val snIdx = if (snooze != null) opts.size - 1 else -1
 
@@ -406,6 +407,7 @@ class ChannelsActivity : Activity() {
                 4 -> doSnoozeChannel(ch, MS_1D, Str.s(R.string.channels_046))
                 5 -> doSnoozeChannel(ch, MS_30D, Str.s(R.string.channels_047))
                 6 -> doSnoozeChannel(ch, PERMANENT_MS, Str.s(R.string.channels_048))
+                7 -> pickUntilThen { until -> doSnoozeChannelUntil(ch, until) }
                 snIdx -> {
                     val back = cancelSnoozeTypeNow(this, pkg, ch.id, userId)
                     toast(Str.s(R.string.channels_049) + if (back > 0) Str.q(R.plurals.channels_050, back, back) else Str.s(R.string.channels_051))
@@ -446,6 +448,13 @@ class ChannelsActivity : Activity() {
         val chName = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id
         val n = snoozeTypeNow(this, pkg, ch.id, chName, ms, userId)
         toast(Str.s(R.string.channels_066, chName, label) + if (n > 0) Str.q(R.plurals.channels_067, n, n) else "")
+        forceRefresh()
+    }
+
+    private fun doSnoozeChannelUntil(ch: Chan, until: Long) {
+        val chName = ch.name?.takeIf { it.isNotEmpty() } ?: ch.id
+        val n = snoozeTypeUntil(this, pkg, ch.id, chName, until, userId)
+        toast(Str.s(R.string.channels_066, chName, Hidden.fmtTime(until)) + if (n > 0) Str.q(R.plurals.channels_067, n, n) else "")
         forceRefresh()
     }
 

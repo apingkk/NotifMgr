@@ -156,12 +156,37 @@ internal fun hideTypeNow(a: Activity, pkg: String, ch: String, userId: Int, chNa
 }
 
 /** 按类型延时：先把通知栏里这个类型当前的通知延后，再写规则（之后同类型新通知到达也会自动延时）。返回延时的条数 */
-internal fun snoozeTypeNow(a: Activity, pkg: String, ch: String, chName: String, ms: Long, userId: Int = 0): Int {
+internal fun snoozeTypeNow(a: Activity, pkg: String, ch: String, chName: String, ms: Long, userId: Int = 0): Int =
+    snoozeTypeUntil(a, pkg, ch, chName, System.currentTimeMillis() + ms, userId)
+
+/** 按类型延时到指定时刻（自定义时间用）。返回延时的条数 */
+internal fun snoozeTypeUntil(a: Activity, pkg: String, ch: String, chName: String, until: Long, userId: Int = 0): Int {
     val keys = ListenerService.items().filter { it.pkg == pkg && it.channel == ch && it.userId == userId }.map { it.key }
+    val ms = (until - System.currentTimeMillis()).coerceAtLeast(1L)
     keys.forEach { ListenerService.snoozeKey(it, ms) }
-    Snoozed.put(a, pkg, ch, System.currentTimeMillis() + ms, chName, keys, userId)
-    Diag.d(a, "act snooze-type ${RuleKey.of(pkg, ch, userId)} ms=$ms keys=${keys.size}")
+    Snoozed.put(a, pkg, ch, until, chName, keys, userId)
+    Diag.d(a, "act snooze-type ${RuleKey.of(pkg, ch, userId)} until=$until ms=$ms keys=${keys.size}")
     return keys.size
+}
+
+/**
+ * 选一个「日期 + 时间」（到分钟）作为延时到期时刻；结果必须晚于现在，否则提示后不回调。
+ * 先弹日期再弹时间，两步都是系统原生对话框。
+ */
+internal fun Activity.pickUntilThen(onPicked: (Long) -> Unit) {
+    val now = Calendar.getInstance()
+    val dp = android.app.DatePickerDialog(this, { _, y, m, d ->
+        val tp = android.app.TimePickerDialog(this, { _, hh, mm ->
+            val t = Calendar.getInstance()
+            t.set(y, m, d, hh, mm, 0)
+            t.set(Calendar.MILLISECOND, 0)
+            val until = t.timeInMillis
+            if (until <= System.currentTimeMillis()) toast(Str.s(R.string.misc_005)) else onPicked(until)
+        }, now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), true)
+        tp.show()
+    }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH))
+    dp.datePicker.minDate = System.currentTimeMillis()
+    dp.show()
 }
 
 /** 取消某类型的延时：删规则 + 把当时被延时的通知用极短 snooze 拉回来，返回拉回条数 */
@@ -183,8 +208,18 @@ private fun Activity.snoozeDialog(i: ListenerService.Item, c: M3, onChanged: () 
     val now = System.currentTimeMillis()
     if (chId.isNullOrEmpty()) {
         // 没有渠道：退化为单条
-        val opts = listOf(Str.s(R.string.actions_032), Str.s(R.string.actions_033), Str.s(R.string.actions_034), Str.s(R.string.actions_035), Str.s(R.string.actions_036), Str.s(R.string.actions_037), Str.s(R.string.actions_038))
+        val opts = listOf(Str.s(R.string.actions_032), Str.s(R.string.actions_033), Str.s(R.string.actions_034), Str.s(R.string.actions_035), Str.s(R.string.actions_036), Str.s(R.string.actions_037), Str.s(R.string.actions_038), Str.s(R.string.actions_061))
+        val custom = opts.size - 1
         optionsDialog(Str.s(R.string.actions_039), opts, c, Str.s(R.string.actions_040)) { which ->
+            if (which == custom) {
+                pickUntilThen { until ->
+                    val ok = ListenerService.snoozeKey(i.key, until - System.currentTimeMillis())
+                    Diag.d(this, "act snooze-key ${i.pkg}|- until=$until ok=$ok")
+                    toast(if (ok) Str.s(R.string.actions_041, Hidden.fmtTime(until)) else Str.s(R.string.actions_042))
+                    onChanged()
+                }
+                return@optionsDialog
+            }
             val ms = if (which == 3) msUntilTomorrow9() else durMs(which)
             val ok = ListenerService.snoozeKey(i.key, ms)
             Diag.d(this, "act snooze-key ${i.pkg}|- ms=$ms ok=$ok")
@@ -195,7 +230,8 @@ private fun Activity.snoozeDialog(i: ListenerService.Item, c: M3, onChanged: () 
     }
     val rule = Snoozed.get(this, i.pkg, chId, i.userId)
     val chName = ChanStore.chanName(this, i.pkg, chId, i.userId).takeIf { it.isNotEmpty() } ?: chId
-    val names = listOf(Str.s(R.string.actions_043), Str.s(R.string.actions_044), Str.s(R.string.actions_045), Str.s(R.string.actions_046), Str.s(R.string.actions_047), Str.s(R.string.actions_048), Str.s(R.string.actions_049), Str.s(R.string.actions_050))
+    val names = listOf(Str.s(R.string.actions_043), Str.s(R.string.actions_044), Str.s(R.string.actions_045), Str.s(R.string.actions_046), Str.s(R.string.actions_047), Str.s(R.string.actions_048), Str.s(R.string.actions_049), Str.s(R.string.actions_050), Str.s(R.string.actions_061))
+    val custom = names.size - 1
     val opts = ArrayList<String>()
     if (rule != null) opts.add(Str.s(R.string.actions_051))
     opts.addAll(names)
@@ -207,6 +243,14 @@ private fun Activity.snoozeDialog(i: ListenerService.Item, c: M3, onChanged: () 
         val off = if (rule != null) 1 else 0
         if (rule != null && which == 0) { cancelTypeSnooze(i.pkg, chId, i.userId); onChanged(); return@optionsDialog }
         val k = which - off
+        if (k == custom) {
+            pickUntilThen { until ->
+                val n = snoozeTypeUntil(this, i.pkg, chId, chName, until, i.userId)
+                toast(Str.q(R.plurals.actions_057, n, Hidden.fmtTime(until), n))
+                onChanged()
+            }
+            return@optionsDialog
+        }
         val ms = if (k == 3) msUntilTomorrow9() else durMs(k)
         val until = now + ms
         val keys = ListenerService.items().filter { it.pkg == i.pkg && it.channel == chId && it.userId == i.userId }.map { it.key }
@@ -214,7 +258,7 @@ private fun Activity.snoozeDialog(i: ListenerService.Item, c: M3, onChanged: () 
         Snoozed.put(this, i.pkg, chId, until, chName, keys, i.userId)
         Diag.d(this, "act snooze-type ${RuleKey.of(i.pkg, chId, i.userId)} idx=$k ms=$ms keys=${keys.size}")
         toast(
-            if (k == names.size - 1) Str.s(R.string.actions_056)
+            if (k == names.size - 2) Str.s(R.string.actions_056)
             else Str.q(R.plurals.actions_057, keys.size, names[k], keys.size)
         )
         onChanged()

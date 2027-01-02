@@ -128,7 +128,8 @@ object SelfCheck {
 
         val hidden = Hidden.all(c).size
         val snooze = Snoozed.all(c).size
-        items.add(CheckItem(Str.s(R.string.check_043), OK, Str.s(R.string.check_044, hidden, snooze)))
+        items.add(CheckItem(Str.s(R.string.check_043), OK,
+            Str.q(R.plurals.check_044, hidden, hidden) + " · " + Str.q(R.plurals.check_044b, snooze, snooze)))
 
         return Report(
             items = items, granted = granted, connected = conn, mode = mode,
