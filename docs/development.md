@@ -159,7 +159,8 @@ src/com/eta/notifmgr/
   RunningActivity.kt         # 正在运行的应用
   SettingsActivity.kt        # 设置（权限模式 / 状态自检 / 屏蔽规则 / 延时规则）
   SelfCheck.kt               # 状态自检
-  AboutActivity.kt           # 关于（原生 View）
+  AboutActivity.kt           # 关于（原生 View：身份区 + 权限说明弹窗 / 开源许可 / 源码 / 技术信息展开）
+  LicenseActivity.kt         # 开源许可页（GPL-3.0 + 第三方组件 + 协议正文，正文来自 res/raw/gpl3.txt）
   ListenerService.kt         # 通知监听
   Actions.kt                 # 关闭 / 延时 / 屏蔽 对话框
   Running.kt                 # 运行中应用数据读取（shell 调用）

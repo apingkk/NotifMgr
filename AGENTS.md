@@ -86,7 +86,7 @@ sleep 1
 cmd notification allow_listener com.eta.notifmgr/com.eta.notifmgr.ListenerService
 # 首次 allow 前最好先 am start 打开一次 App（新装应用是 stopped 状态）
 
-# 3) 换签名 / 卸载重装后，KernelSU 里要在「超级用户 → 通知管理器」详情页重新打开「超级用户」开关
+# 3) 换签名 / 卸载重装后，KernelSU 里要在「超级用户 → 通知收纳」详情页重新打开「超级用户」开关
 #    （.allowlist 里要有 notifmgr，否则 Sh.kt 读 dumpsys 全部失败，主页类别数会变少）
 
 # 4) 检查
@@ -133,7 +133,8 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 | `Running.kt` | 运行中数据的**读取**（dumpsys activity lru / services / ps / smaps_rollup 的 shell 调用与组装）；纯文本解析在 `RunningParse.kt` |
 | `RunningParse.kt` | 运行页的纯文本解析（`kindOf(adj)`、`load()/snap()` 的 dumpsys 行解析、`memDetail(text)`）——不碰 Context / 线程，JVM 单测 `RunningParseTest`（16 个）覆盖；跨 ROM 格式变动先看这里 |
 | `SettingsActivity.kt` | 设置：状态卡 + 可折叠分组（权限与后台 / 常用操作 / 外观 / 关于 / 工作原理与限制）。「权限与后台」一组里依次是：权限方式分段、4 项权限、后台常驻开关、**接管全部通知开关 + 「接管怎么工作 ▾」折叠说明 + 接管白名单行**（v1.10.0 起接管不再单独成组；白名单行跳到应用页已放行）；`actionRow(title, sub)` 带副标题 + › |
-| `AboutActivity.kt` | 关于页（原生 View：图标 + 名称 + 版本 + 信息卡） |
+| `AboutActivity.kt` | 关于页（原生 View：图标 `ic_about_badge` + 名称 + 版本 + 一句话，四行入口：权限说明弹窗 / 开源许可页 / 源码外链 / 技术信息展开；展开区放版本构建号、Kotlin、第三方组件、致谢、构建工具链、最低系统） |
+| `LicenseActivity.kt` | 开源许可页：本应用 GPL-3.0（gnu.org 链接）、第三方组件许可（Kotlin/Shizuku API/AndroidX Core/SwipeRefreshLayout）、GPL-3.0 协议正文（`res/raw/gpl3.txt`，从 LICENSE 复制） |
 | `Tags.kt` | 非主题语义色（GREEN/BLUE/PURPLE/GRAY/AMBER/INK + `fg/bg/bgOn` 派生）；页面只用 `Tags.XXX`，不写 `0xFF…` |
 | `ListenerService.kt` | NotificationListenerService；维护 items（按 key 幂等）、隐藏渠道自动 cancel、`files/listener.log` 调试日志 |
 | `Actions.kt` | 单条通知的操作对话框（关闭当前 / 延时 / 隐藏此类） |

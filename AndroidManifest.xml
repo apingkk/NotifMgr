@@ -41,6 +41,7 @@
         <activity android:name=".ThemeActivity" android:exported="false" />
         <activity android:name=".RunningActivity" android:exported="false" />
         <activity android:name=".AboutActivity" android:exported="false" />
+        <activity android:name=".LicenseActivity" android:exported="false" />
         <activity android:name=".OnboardActivity" android:exported="false" />
         <activity android:name=".TrashActivity" android:exported="false" />
         <activity
