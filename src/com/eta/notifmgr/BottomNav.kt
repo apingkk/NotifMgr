@@ -125,7 +125,11 @@ class NavHider(private val nav: View, private val header: View? = null, private 
     private var hidden = false
 
     fun onScroll(y: Int, oldY: Int) {
-        if (y <= dpOf(6)) { show(); return }
+        // 滚动位置还在顶栏高度以内时一律显示顶栏：
+        // 内容区顶部留的 padding = 顶栏高度，顶栏若这时隐藏，顶部会露出一整截空白。
+        // 刷新重建列表 / 恢复滚动位置都会让 scrollY 落在 0 < y < 顶栏高度（2026-01-02 真机踩到），
+        // 所以只能等顶栏整块滚出去（y > 顶栏高度）才跟随上滑收起。
+        if (y <= (header?.height ?: 0) + dpOf(6)) { show(); return }
         val dy = y - oldY
         if (dy > dpOf(8) && !hidden) hide()
         else if (dy < -dpOf(8) && hidden) show()

@@ -461,7 +461,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 - `res/values/strings.xml` = **英文**（默认语言，其他语言回退到它）
 - `res/values-zh/strings.xml` = **中文**（简体；`values-zh` 对任意 zh-* 生效）
-- 两边 key 必须完全对齐（各 845 条 `<string>` + 67 条 `<plurals>`）。
+- 两边 key 必须完全对齐（各 845 条 `<string>` + 66 条 `<plurals>`）。
 - **⚠ 资源会自动 trim 首尾空格**（aapt2）：值开头/结尾用到的空格要写 `\u0020`（如 `\u0020· Clone`、`Exported at:\u0020`），
   直接写空格编译后会被吃掉，拼接出来就是 `微信· 分身`、`apps/ 657`、`off· 13 allowed` 这种粘连。改完可用
   `aapt2 dump resources <apk> | grep -A2 <key>` 确认空格还在。
@@ -627,3 +627,13 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 - 新 plurals：`history_048`（应用 + 条数，无障碍用）、`history_049`（%1$d 组）；中英各一份。
 - 有新记录暂停自动刷新的条件改成 `expanded.isNotEmpty() || openApps.isNotEmpty()`。
 - 真机验收：消息页 10 个应用头默认折叠（Nagram 132 条 / 29 组）；点 Nagram 展开出 29 张无图标组卡；搜「Mafari」只剩 1 组且自动展开；清空搜索恢复列表。
+
+## 消息页应用头取色 + 展开平铺消息行 + 顶部空白修复（2026-01-02）
+
+- **应用色（AppAccent.kt）**：图标缩 24×24 → 丢低透明/近白/近黑/近灰 → 色相 12 档按 S×V 加权取最高档平均色 → 归一化（S≥0.55，V 夹 0.62–0.86）；进程内按包名缓存，取不到返回 0 退回 `c.primary`。
+  只当 accent 用：应用头左侧 3dp 色条（alpha 0.55，上下各留 10dp）、图标 16% 圆底（FrameLayout padding 4dp 包 appIcon）、描边 `tint(accent,.30)`、底板 `blend(surfaceContainerLow, accent, 0.03)`（0.05 在真机偏重，已降）。
+  应用头改成 FrameLayout（色条 + head），点击/无障碍描述挂外层 box。不要用 `androidx.palette`（只为取色不引依赖）。
+- **展开不再按组出卡**：`card(g, now)` 改成平铺消息行（透明 + ripple，无 glassBg、无图标、无箭头列）：第一行 标题(weight1)+[屏蔽][条数]+时间+[⌄/⌃，条数>1 才有]，第二行最新内容（收起时 2 行封顶），展开后仍是 entries 行 + 打开应用按钮；`swipeWrap` 不变（左滑仍 放行/屏蔽/删除）。
+  应用头去掉「N 组」chip，`plurals.history_049` 已删（资源现为各 845 string + 66 plurals）。
+- **顶部空白 bug（NavHider → BottomNav.kt）**：旧规则 `y <= 6dp` 才 show；刷新重建 / 恢复滚动位置时 scrollY 落在 `0 < y < 顶栏高度`，顶栏保持 hidden 而内容区顶部还有 `paddingTop = 顶栏高度` → 顶部露出一整截空白。
+  改为 `y <= (header?.height ?: 0) + 6dp` 一律 show（顶栏整块滚出去之后才跟随上滑收起）。真机验证：滚一小段顶栏仍显示、滚过顶栏高度后隐藏，无空白。

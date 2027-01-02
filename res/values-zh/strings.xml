@@ -345,9 +345,6 @@
     <plurals name="history_048">
         <item quantity="other">%1$s，%2$d 条通知</item>
     </plurals>
-    <plurals name="history_049">
-        <item quantity="other">%1$d 组</item>
-    </plurals>
     <string name="keep_001">后台常驻</string>
     <string name="keep_002">保持通知监听服务在线用的低优先级通知</string>
     <string name="keep_003">通知收纳正在运行</string>
