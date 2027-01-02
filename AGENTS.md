@@ -434,6 +434,17 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
   所以两行小表那格不会比同排的格子矮/高。
 - 原来 `settings_028`（「%1$s / %2$s」）已删；`r.apps == 0` 时仍退回 `settings_027` + 「—」。
 
+## 关于页（v2.4.0 重做）
+
+主页面只有身份区（`ic_about_badge` 自绘矢量 + 名称 + `vX.Y.Z` + 一句话）+ 四行入口：
+权限说明（弹窗，`about_021` 正文）、开源许可（`LicenseActivity`）、源码（`↗` 外链 GitHub）、技术信息（`▾` 展开，状态存 `KEY_TECH`，重画时 `setContentView`）。
+- 技术信息展开区：版本+构建号（`about_012`）、语言 Kotlin（链 kotlinlang.org）、第三方组件（Shizuku / AndroidX Core / SwipeRefreshLayout，各带链）、
+  致谢（Running Services Monitor）、构建工具链、最低系统。细节别搬回主页面。
+- `LicenseActivity`：GPL-3.0（链 gnu.org，`license_003/011`）+ 第三方组件 + GPL-3.0 协议正文（`res/raw/gpl3.txt`，从 LICENSE 复制；
+  **改 LICENSE 要一起改它**）。
+- 关于页图标不要用 `system loadIcon()`：AdaptiveIconDrawable 画在浅色页面上白图形会融进白底（v2.3.2 踩过），要用 `ic_about_badge`。
+- 旧名清理：品牌名只叫「通知收纳」（中文）/ NotifMgr（英文）；`通知管理` 只作泛称（如 README「通知管理工具」）。
+
 ## 应用名与图标（2026-01-02 定）
 
 - 应用名：中文 **通知收纳**（`app_name`、`about_002`），英文 **NotifMgr**；包名 `com.eta.notifmgr` 不动（改了老用户不能覆盖升级）。
@@ -450,7 +461,7 @@ abx2xml /data/system/notification_policy.xml /data/local/tmp/p.xml && grep -A2 r
 
 - `res/values/strings.xml` = **英文**（默认语言，其他语言回退到它）
 - `res/values-zh/strings.xml` = **中文**（简体；`values-zh` 对任意 zh-* 生效）
-- 两边 key 必须完全对齐（各 828 条 `<string>` + 57 条 `<plurals>`）。
+- 两边 key 必须完全对齐（各 846 条 `<string>` + 57 条 `<plurals>`）。
 - **⚠ 资源会自动 trim 首尾空格**（aapt2）：值开头/结尾用到的空格要写 `\u0020`（如 `\u0020· Clone`、`Exported at:\u0020`），
   直接写空格编译后会被吃掉，拼接出来就是 `微信· 分身`、`apps/ 657`、`off· 13 allowed` 这种粘连。改完可用
   `aapt2 dump resources <apk> | grep -A2 <key>` 确认空格还在。
